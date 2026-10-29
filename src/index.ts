@@ -1,0 +1,92 @@
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { config } from './config.js';
+import { db } from './db.js';
+import { sessionMiddleware } from './auth.js';
+import { authRouter } from './auth-routes.js';
+import { appsRouter } from './apps-routes.js';
+import { versionsRouter } from './versions-routes.js';
+import { quotaRouter } from './quota-routes.js';
+import './migrate.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+
+// Middleware
+app.use(express.json());
+app.use(cookieParser());
+app.use(sessionMiddleware);
+
+// Auth routes
+app.use('/api/auth', authRouter);
+
+// Apps routes
+app.use('/api/apps', appsRouter);
+
+// Versions routes
+app.use('/api/apps', versionsRouter);
+
+// Quota routes
+app.use('/api/quota', quotaRouter);
+
+// Serve static files
+app.use(express.static(path.join(__dirname, '../public')));
+
+// Health check
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Root route - redirect to console or login
+app.get('/', (req, res) => {
+  if (req.user) {
+    res.redirect('/console.html');
+  } else {
+    res.redirect('/login.html');
+  }
+});
+
+// Console route - serve console page
+app.get('/console', (req, res) => {
+  if (!req.user) {
+    res.redirect('/login.html');
+    return;
+  }
+  res.sendFile(path.join(__dirname, '../public/console.html'));
+});
+
+// Start server only when run directly (not during tests)
+const isMainModule = import.meta.url === `file://${process.argv[1]}`;
+if (isMainModule) {
+  const server = app.listen(config.port, () => {
+    console.log(`Server running on port ${config.port}`);
+    console.log(`Environment: ${config.env}`);
+    console.log(`Database: ${config.database.path}`);
+    console.log(`Sites root: ${config.sites.root}`);
+  });
+
+  // Graceful shutdown
+  process.on('SIGTERM', () => {
+    console.log('SIGTERM received, shutting down gracefully');
+    server.close(() => {
+      db.close();
+      console.log('Server closed');
+      process.exit(0);
+    });
+  });
+
+  process.on('SIGINT', () => {
+    console.log('SIGINT received, shutting down gracefully');
+    server.close(() => {
+      db.close();
+      console.log('Server closed');
+      process.exit(0);
+    });
+  });
+}
+
+export { app };

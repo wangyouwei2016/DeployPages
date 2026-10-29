@@ -1,0 +1,235 @@
+import { Router, Request, Response } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { db } from './db.js';
+import { requireAuth } from './auth.js';
+import { validateZip, extractZip } from './zip-validator.js';
+import { config } from './config.js';
+
+const router = Router();
+
+// Configure multer for file uploads
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: config.upload.maxZipSize,
+  },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype === 'application/zip' || file.originalname.endsWith('.zip')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only zip files are allowed'));
+    }
+  },
+});
+
+// POST /api/apps/:slug/versions - Upload and publish new version
+router.post('/:slug/versions', requireAuth, (req: Request, res: Response) => {
+  upload.single('bundle')(req, res, (err: any) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(400).json({ error: 'File too large' });
+        return;
+      }
+      if (err.message === 'Only zip files are allowed') {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: 'Upload error' });
+      return;
+    }
+
+    try {
+      const { slug } = req.params;
+
+      if (!req.file) {
+        res.status(400).json({ error: 'No file uploaded' });
+        return;
+      }
+
+      // Find app
+      const app = db.prepare('SELECT * FROM apps WHERE slug = ?').get(slug) as any;
+      
+      if (!app) {
+        res.status(404).json({ error: 'App not found' });
+        return;
+      }
+
+      // Check ownership
+      if (app.user_id !== req.user!.userId) {
+        res.status(403).json({ error: 'Forbidden' });
+        return;
+      }
+
+      // Validate zip
+      const validationResult = validateZip(req.file.buffer);
+      if (!validationResult.valid) {
+        res.status(400).json({ error: validationResult.error });
+        return;
+      }
+
+      // Check disk quota
+      const totalSize = db.prepare('SELECT COALESCE(SUM(bundle_size), 0) as total FROM versions').get() as any;
+      if (totalSize.total + validationResult.totalSize! > config.quota.maxDiskBytes) {
+        res.status(403).json({ error: 'Disk quota exceeded' });
+        return;
+      }
+
+      // Get next version number
+      const maxVersion = db.prepare('SELECT MAX(version_number) as max FROM versions WHERE app_id = ?').get(app.id) as any;
+      const nextVersion = (maxVersion.max || 0) + 1;
+
+      // Create version directory
+      const versionDir = path.resolve(config.sites.root, slug, 'versions', String(nextVersion));
+      fs.mkdirSync(versionDir, { recursive: true });
+
+      // Extract zip to version directory
+      extractZip(req.file.buffer, versionDir);
+
+      // Create symlink for current version
+      const currentLink = path.resolve(config.sites.root, slug, 'current');
+      try {
+        fs.unlinkSync(currentLink);
+      } catch (e) {
+        // Ignore if doesn't exist
+      }
+      fs.symlinkSync(versionDir, currentLink, 'dir');
+
+      // Insert version record
+      const result = db
+        .prepare('INSERT INTO versions (app_id, version_number, bundle_size) VALUES (?, ?, ?)')
+        .run(app.id, nextVersion, validationResult.totalSize);
+
+      const versionId = result.lastInsertRowid as number;
+
+      // Update app's active version
+      db.prepare('UPDATE apps SET active_version_id = ? WHERE id = ?').run(versionId, app.id);
+
+      res.status(201).json({
+        version: {
+          id: versionId,
+          appId: app.id,
+          versionNumber: nextVersion,
+          bundleSize: validationResult.totalSize,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    } catch (error) {
+      console.error('Upload version error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+});
+
+// GET /api/apps/:slug/versions - List versions
+router.get('/:slug/versions', requireAuth, (req: Request, res: Response) => {
+  try {
+    const { slug } = req.params;
+
+    // Find app
+    const app = db.prepare('SELECT * FROM apps WHERE slug = ?').get(slug) as any;
+    
+    if (!app) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
+
+    // Check ownership
+    if (app.user_id !== req.user!.userId) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
+    // Get versions
+    const versions = db
+      .prepare('SELECT * FROM versions WHERE app_id = ? ORDER BY version_number DESC')
+      .all(app.id) as any[];
+
+    res.status(200).json({
+      versions: versions.map(v => ({
+        id: v.id,
+        appId: v.app_id,
+        versionNumber: v.version_number,
+        bundleSize: v.bundle_size,
+        createdAt: v.created_at,
+      })),
+    });
+  } catch (error) {
+    console.error('List versions error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/apps/:slug/rollback - Rollback to a specific version
+router.post('/:slug/rollback', requireAuth, (req: Request, res: Response) => {
+  try {
+    const { slug } = req.params;
+    const { versionNumber } = req.body;
+
+    if (!versionNumber) {
+      res.status(400).json({ error: 'Version number is required' });
+      return;
+    }
+
+    // Find app
+    const app = db.prepare('SELECT * FROM apps WHERE slug = ?').get(slug) as any;
+    
+    if (!app) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
+
+    // Check ownership
+    if (app.user_id !== req.user!.userId) {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
+    // Find the version
+    const version = db
+      .prepare('SELECT * FROM versions WHERE app_id = ? AND version_number = ?')
+      .get(app.id, versionNumber) as any;
+
+    if (!version) {
+      res.status(404).json({ error: 'Version not found' });
+      return;
+    }
+
+    // Check if already active
+    if (app.active_version_id === version.id) {
+      res.status(200).json({ message: 'Version is already active', version: { id: version.id, versionNumber: version.version_number } });
+      return;
+    }
+
+    // Update current symlink
+    const versionDir = path.resolve(config.sites.root, slug, 'versions', String(versionNumber));
+    const currentLink = path.resolve(config.sites.root, slug, 'current');
+    
+    try {
+      fs.unlinkSync(currentLink);
+    } catch (e) {
+      // Ignore if doesn't exist
+    }
+    fs.symlinkSync(versionDir, currentLink, 'dir');
+
+    // Update app's active version
+    db.prepare('UPDATE apps SET active_version_id = ? WHERE id = ?').run(version.id, app.id);
+
+    res.status(200).json({
+      message: 'Rolled back successfully',
+      version: {
+        id: version.id,
+        appId: version.app_id,
+        versionNumber: version.version_number,
+        bundleSize: version.bundle_size,
+        createdAt: version.created_at,
+      },
+    });
+  } catch (error) {
+    console.error('Rollback error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+export { router as versionsRouter };

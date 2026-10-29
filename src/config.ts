@@ -1,0 +1,37 @@
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+export const config = {
+  env: process.env.NODE_ENV || 'development',
+  port: parseInt(process.env.PORT || '3000', 10),
+  database: {
+    path: process.env.DATABASE_PATH || './data/platform.db',
+  },
+  sites: {
+    root: process.env.SITES_ROOT || '/var/www/sites',
+  },
+  domains: {
+    console: process.env.CONSOLE_DOMAIN || 'console.example.com',
+    site: process.env.SITE_DOMAIN || 'apps.example.net',
+  },
+  session: {
+    secret: process.env.SESSION_SECRET || 'change-this-in-production',
+    maxAge: 24 * 60 * 60 * 1000, // 24 hours
+  },
+  quota: {
+    maxAppsPerUser: parseInt(process.env.MAX_APPS_PER_USER || '10', 10),
+    maxDiskBytes: parseInt(process.env.MAX_DISK_BYTES || '10737418240', 10), // 10GB
+  },
+  upload: {
+    maxZipSize: 50 * 1024 * 1024, // 50MB
+    maxExtractedSize: 200 * 1024 * 1024, // 200MB
+    maxFileCount: 2000,
+    allowedExtensions: [
+      '.html', '.css', '.js', '.json', '.svg',
+      '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.ico',
+      '.woff', '.woff2', '.ttf',
+      '.map',
+    ],
+  },
+};

@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>控制台 - Static Publish Platform</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; }
+    .header { background: white; padding: 1rem 2rem; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; }
+    .header h1 { color: #333; font-size: 1.5rem; }
+    .user-info { display: flex; align-items: center; gap: 1rem; }
+    .user-info span { color: #666; }
+    .logout-btn { padding: 0.5rem 1rem; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    .logout-btn:hover { background: #c82333; }
+    .container { max-width: 1200px; margin: 2rem auto; padding: 0 2rem; }
+    .section { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 2rem; }
+    .section h2 { margin-bottom: 1rem; color: #333; }
+    .btn { padding: 0.5rem 1rem; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 1rem; }
+    .btn:hover { background: #0056b3; }
+    .btn-danger { background: #dc3545; }
+    .btn-danger:hover { background: #c82333; }
+    .btn-warning { background: #ffc107; color: #333; }
+    .btn-warning:hover { background: #e0a800; }
+    .apps-list { margin-top: 1rem; }
+    .app-item { padding: 1rem; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 0.5rem; }
+    .app-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .app-info h3 { color: #333; margin-bottom: 0.25rem; }
+    .app-info p { color: #666; font-size: 0.9rem; }
+    .app-actions { display: flex; gap: 0.5rem; }
+    .versions-section { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #eee; display: none; }
+    .versions-section.active { display: block; }
+    .version-item { padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
+    .version-item.active { border-color: #28a745; background: #f8fff8; }
+    .version-info { flex: 1; }
+    .version-info h4 { color: #333; margin-bottom: 0.25rem; font-size: 1rem; }
+    .version-info p { color: #666; font-size: 0.85rem; }
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+    .modal.active { display: flex; }
+    .modal-content { background: white; padding: 2rem; border-radius: 8px; width: 100%; max-width: 500px; }
+    .modal-content h3 { margin-bottom: 1rem; }
+    .form-group { margin-bottom: 1rem; }
+    .form-group label { display: block; margin-bottom: 0.5rem; color: #555; }
+    .form-group input { width: 100%; padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px; }
+    .form-group small { color: #999; font-size: 0.85rem; margin-top: 0.25rem; display: block; }
+    .modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.5rem; }
+    .error { background: #fee; color: #c33; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; display: none; }
+    .success { background: #efe; color: #3c3; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; display: none; }
+    .empty-state { text-align: center; padding: 2rem; color: #999; }
+    .progress { width: 100%; height: 20px; background: #eee; border-radius: 4px; overflow: hidden; margin-top: 1rem; display: none; }
+    .progress-bar { height: 100%; background: #007bff; transition: width 0.3s; }
+    .badge { display: inline-block; padding: 0.25rem 0.5rem; background: #28a745; color: white; border-radius: 3px; font-size: 0.75rem; margin-left: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>Static Publish Platform</h1>
+    <div class="user-info">
+      <span id="userEmail"></span>
+      <button class="logout-btn" id="logoutBtn">退出</button>
+    </div>
+  </div>
+  
+  <div class="container">
+    <div class="section">
+      <h2>配额使用</h2>
+      <div id="quotaInfo" style="display: flex; gap: 2rem; margin-top: 1rem;">
+        <div>
+          <strong>应用数量：</strong><span id="appQuota">0/10</span>
+        </div>
+        <div>
+          <strong>磁盘占用：</strong><span id="diskQuota">0 B/10 GB</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="section">
+      <h2>我的应用</h2>
+      <button class="btn" id="createAppBtn">创建应用</button>
+      <div class="apps-list" id="appsList">
+        <div class="empty-state">暂无应用</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create App Modal -->
+  <div class="modal" id="createModal">
+    <div class="modal-content">
+      <h3>创建应用</h3>
+      <div class="error" id="createError"></div>
+      <form id="createForm">
+        <div class="form-group">
+          <label for="slug">Slug</label>
+          <input type="text" id="slug" name="slug" required pattern="[a-z][a-z0-9-]*">
+          <small>小写字母开头，只能包含小写字母、数字和连字符</small>
+        </div>
+        <div class="form-group">
+          <label for="title">标题</label>
+          <input type="text" id="title" name="title" required>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="cancelCreateBtn">取消</button>
+          <button type="submit" class="btn">创建</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Upload Modal -->
+  <div class="modal" id="uploadModal">
+    <div class="modal-content">
+      <h3>发布新版本</h3>
+      <div class="error" id="uploadError"></div>
+      <div class="success" id="uploadSuccess"></div>
+      <form id="uploadForm">
+        <div class="form-group">
+          <label for="bundle">选择 Zip 文件</label>
+          <input type="file" id="bundle" name="bundle" accept=".zip" required>
+          <small>最大 50MB，解压后最大 200MB，最多 2000 个文件</small>
+        </div>
+        <div class="progress" id="progress">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="cancelUploadBtn">取消</button>
+          <button type="submit" class="btn">上传并发布</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Rollback Confirmation Modal -->
+  <div class="modal" id="rollbackModal">
+    <div class="modal-content">
+      <h3>确认回滚</h3>
+      <p>确定要回滚到版本 <strong id="rollbackVersion"></strong> 吗？当前版本将被替换。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="cancelRollbackBtn">取消</button>
+        <button type="button" class="btn btn-warning" id="confirmRollbackBtn">确认回滚</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div class="modal" id="deleteModal">
+    <div class="modal-content">
+      <h3>确认删除</h3>
+      <p>确定要删除应用 "<span id="deleteAppName"></span>" 吗？此操作不可撤销，slug 将被永久占用。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="cancelDeleteBtn">取消</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteBtn">删除</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentDeleteSlug = null;
+    let currentUploadSlug = null;
+    let currentRollbackSlug = null;
+    let currentRollbackVersion = null;
+
+    // Check authentication and load user info
+    async function init() {
+      try {
+        const response = await fetch('/api/auth/me');
+        if (!response.ok) {
+          window.location.href = '/login.html';
+          return;
+        }
+        
+        const data = await response.json();
+        document.getElementById('userEmail').textContent = data.user.email;
+        
+        // Load quota info
+        await loadQuota();
+        
+        // Load apps
+        await loadApps();
+      } catch (error) {
+        window.location.href = '/login.html';
+      }
+    }
+    
+    // Load quota info
+    async function loadQuota() {
+      try {
+        const response = await fetch('/api/quota');
+        const data = await response.json();
+        
+        document.getElementById('appQuota').textContent = `${data.apps.used}/${data.apps.limit}`;
+        document.getElementById('diskQuota').textContent = `${formatSize(data.disk.used)}/${formatSize(data.disk.limit)}`;
+      } catch (error) {
+        console.error('Load quota error:', error);
+      }
+    }
+    
+    // Load apps
+    async function loadApps() {
+      try {
+        const response = await fetch('/api/apps');
+        const data = await response.json();
+        
+        const appsList = document.getElementById('appsList');
+        if (data.apps.length === 0) {
+          appsList.innerHTML = '<div class="empty-state">暂无应用</div>';
+          return;
+        }
+        
+        appsList.innerHTML = data.apps.map(app => `
+          <div class="app-item">
+            <div class="app-header">
+              <div class="app-info">
+                <h3>${escapeHtml(app.title)}</h3>
+                <p>slug: ${escapeHtml(app.slug)} | 创建时间: ${new Date(app.createdAt).toLocaleString('zh-CN')}</p>
+              </div>
+              <div class="app-actions">
+                <button class="btn" onclick="showUploadModal('${escapeHtml(app.slug)}')">发布</button>
+                <button class="btn" onclick="toggleVersions('${escapeHtml(app.slug)}')">版本</button>
+                <button class="btn btn-danger" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">删除</button>
+              </div>
+            </div>
+            <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
+          </div>
+        `).join('');
+      } catch (error) {
+        console.error('Load apps error:', error);
+      }
+    }
+    
+    // Toggle versions section
+    window.toggleVersions = async function(slug) {
+      const versionsSection = document.getElementById(`versions-${slug}`);
+      
+      if (versionsSection.classList.contains('active')) {
+        versionsSection.classList.remove('active');
+        return;
+      }
+      
+      versionsSection.classList.add('active');
+      await loadVersions(slug);
+    };
+    
+    // Load versions
+    async function loadVersions(slug) {
+      try {
+        const response = await fetch(`/api/apps/${slug}/versions`);
+        const data = await response.json();
+        
+        const versionsSection = document.getElementById(`versions-${slug}`);
+        
+        if (data.versions.length === 0) {
+          versionsSection.innerHTML = '<div class="empty-state">暂无版本</div>';
+          return;
+        }
+        
+        // Get current active version
+        const appsResponse = await fetch('/api/apps');
+        const appsData = await appsResponse.json();
+        const app = appsData.apps.find(a => a.slug === slug);
+        const activeVersionId = app ? app.activeVersionId : null;
+        
+        versionsSection.innerHTML = data.versions.map(v => `
+          <div class="version-item ${v.id === activeVersionId ? 'active' : ''}">
+            <div class="version-info">
+              <h4>版本 ${v.versionNumber} ${v.id === activeVersionId ? '<span class="badge">当前</span>' : ''}</h4>
+              <p>发布时间: ${new Date(v.createdAt).toLocaleString('zh-CN')} | 大小: ${formatSize(v.bundleSize)}</p>
+            </div>
+            ${v.id !== activeVersionId ? `<button class="btn btn-warning" onclick="showRollbackModal('${slug}', ${v.versionNumber})">回滚</button>` : ''}
+          </div>
+        `).join('');
+      } catch (error) {
+        console.error('Load versions error:', error);
+      }
+    }
+    
+    // Format file size
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+    
+    // Escape HTML
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+    
+    // Show create modal
+    document.getElementById('createAppBtn').addEventListener('click', () => {
+      document.getElementById('createModal').classList.add('active');
+      document.getElementById('createError').style.display = 'none';
+      document.getElementById('createForm').reset();
+    });
+    
+    // Hide create modal
+    document.getElementById('cancelCreateBtn').addEventListener('click', () => {
+      document.getElementById('createModal').classList.remove('active');
+    });
+    
+    // Create app
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const slug = document.getElementById('slug').value;
+      const title = document.getElementById('title').value;
+      const errorDiv = document.getElementById('createError');
+      
+      try {
+        const response = await fetch('/api/apps', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug, title })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          document.getElementById('createModal').classList.remove('active');
+          await loadApps();
+          await loadQuota();
+        } else {
+          errorDiv.textContent = data.error || '创建失败';
+          errorDiv.style.display = 'block';
+        }
+      } catch (error) {
+        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.style.display = 'block';
+      }
+    });
+    
+    // Show upload modal
+    window.showUploadModal = function(slug) {
+      currentUploadSlug = slug;
+      document.getElementById('uploadModal').classList.add('active');
+      document.getElementById('uploadError').style.display = 'none';
+      document.getElementById('uploadSuccess').style.display = 'none';
+      document.getElementById('uploadForm').reset();
+      document.getElementById('progress').style.display = 'none';
+    };
+    
+    // Hide upload modal
+    document.getElementById('cancelUploadBtn').addEventListener('click', () => {
+      document.getElementById('uploadModal').classList.remove('active');
+      currentUploadSlug = null;
+    });
+    
+    // Upload and publish
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById('bundle');
+      const file = fileInput.files[0];
+      const errorDiv = document.getElementById('uploadError');
+      const successDiv = document.getElementById('uploadSuccess');
+      const progressDiv = document.getElementById('progress');
+      const progressBar = document.getElementById('progressBar');
+      
+      if (!file) {
+        errorDiv.textContent = '请选择文件';
+        errorDiv.style.display = 'block';
+        return;
+      }
+      
+      const formData = new FormData();
+      formData.append('bundle', file);
+      
+      try {
+        progressDiv.style.display = 'block';
+        progressBar.style.width = '0%';
+        
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/apps/${currentUploadSlug}/versions`, true);
+        
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const percent = (e.loaded / e.total) * 100;
+            progressBar.style.width = percent + '%';
+          }
+        };
+        
+        xhr.onload = async () => {
+          if (xhr.status === 201) {
+            errorDiv.style.display = 'none';
+            successDiv.textContent = '发布成功！';
+            successDiv.style.display = 'block';
+            setTimeout(async () => {
+              document.getElementById('uploadModal').classList.remove('active');
+              currentUploadSlug = null;
+              await loadApps();
+              await loadQuota();
+            }, 1500);
+          } else {
+            const data = JSON.parse(xhr.responseText);
+            errorDiv.textContent = data.error || '上传失败';
+            errorDiv.style.display = 'block';
+            successDiv.style.display = 'none';
+          }
+        };
+        
+        xhr.onerror = () => {
+          errorDiv.textContent = '网络错误，请重试';
+          errorDiv.style.display = 'block';
+          successDiv.style.display = 'none';
+        };
+        
+        xhr.send(formData);
+      } catch (error) {
+        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.style.display = 'block';
+        successDiv.style.display = 'none';
+      }
+    });
+    
+    // Show rollback modal
+    window.showRollbackModal = function(slug, versionNumber) {
+      currentRollbackSlug = slug;
+      currentRollbackVersion = versionNumber;
+      document.getElementById('rollbackVersion').textContent = versionNumber;
+      document.getElementById('rollbackModal').classList.add('active');
+    };
+    
+    // Hide rollback modal
+    document.getElementById('cancelRollbackBtn').addEventListener('click', () => {
+      document.getElementById('rollbackModal').classList.remove('active');
+      currentRollbackSlug = null;
+      currentRollbackVersion = null;
+    });
+    
+    // Confirm rollback
+    document.getElementById('confirmRollbackBtn').addEventListener('click', async () => {
+      if (!currentRollbackSlug || !currentRollbackVersion) return;
+      
+      try {
+        const response = await fetch(`/api/apps/${currentRollbackSlug}/rollback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ versionNumber: currentRollbackVersion })
+        });
+        
+        if (response.ok) {
+          document.getElementById('rollbackModal').classList.remove('active');
+          currentRollbackSlug = null;
+          currentRollbackVersion = null;
+          await loadApps();
+        } else {
+          alert('回滚失败');
+        }
+      } catch (error) {
+        alert('网络错误，请重试');
+      }
+    });
+    
+    // Show delete modal
+    window.showDeleteModal = function(slug, title) {
+      currentDeleteSlug = slug;
+      document.getElementById('deleteAppName').textContent = title;
+      document.getElementById('deleteModal').classList.add('active');
+    };
+    
+    // Hide delete modal
+    document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+      document.getElementById('deleteModal').classList.remove('active');
+      currentDeleteSlug = null;
+    });
+    
+    // Delete app
+    document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+      if (!currentDeleteSlug) return;
+      
+      try {
+        const response = await fetch(`/api/apps/${currentDeleteSlug}`, {
+          method: 'DELETE'
+        });
+        
+        if (response.ok) {
+          document.getElementById('deleteModal').classList.remove('active');
+          currentDeleteSlug = null;
+          await loadApps();
+          await loadQuota();
+        } else {
+          alert('删除失败');
+        }
+      } catch (error) {
+        alert('网络错误，请重试');
+      }
+    });
+    
+    // Logout
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      try {
+        await fetch('/api/auth/logout', { method: 'POST' });
+        window.location.href = '/login.html';
+      } catch (error) {
+        alert('退出失败，请重试');
+      }
+    });
+    
+    init();
+  </script>
+</body>
+</html>

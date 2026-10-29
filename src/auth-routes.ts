@@ -1,0 +1,147 @@
+import { Router, Request, Response } from 'express';
+import { db } from './db.js';
+import {
+  createSession,
+  deleteSession,
+  hashPassword,
+  verifyPassword,
+  isValidEmail,
+  isValidPassword,
+  requireAuth,
+} from './auth.js';
+import { config } from './config.js';
+
+const router = Router();
+
+// POST /api/auth/register
+router.post('/register', async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body;
+
+    // Validate input
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required' });
+      return;
+    }
+
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Invalid email format' });
+      return;
+    }
+
+    if (!isValidPassword(password)) {
+      res.status(400).json({ error: 'Password must be at least 6 characters' });
+      return;
+    }
+
+    // Check if email already exists
+    const existingUser = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    if (existingUser) {
+      res.status(409).json({ error: 'Email already registered' });
+      return;
+    }
+
+    // Hash password and create user
+    const passwordHash = await hashPassword(password);
+    const result = db
+      .prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)')
+      .run(email, passwordHash);
+
+    const userId = result.lastInsertRowid as number;
+
+    // Create session (auto-login)
+    const token = createSession(userId, email);
+
+    // Set session cookie
+    res.cookie('session', token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.env === 'production',
+      maxAge: config.session.maxAge,
+    });
+
+    // Return user info
+    const user = { id: userId, email, createdAt: new Date().toISOString() };
+    res.status(201).json({ user });
+  } catch (error) {
+    console.error('Register error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/auth/login
+router.post('/login', async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body;
+
+    // Validate input
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required' });
+      return;
+    }
+
+    // Find user
+    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email) as any;
+    if (!user) {
+      res.status(401).json({ error: 'Invalid credentials' });
+      return;
+    }
+
+    // Verify password
+    const validPassword = await verifyPassword(password, user.password_hash);
+    if (!validPassword) {
+      res.status(401).json({ error: 'Invalid credentials' });
+      return;
+    }
+
+    // Create session
+    const token = createSession(user.id, user.email);
+
+    // Set session cookie
+    res.cookie('session', token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: config.env === 'production',
+      maxAge: config.session.maxAge,
+    });
+
+    // Return user info
+    const userInfo = { id: user.id, email: user.email, createdAt: user.created_at };
+    res.status(200).json({ user: userInfo });
+  } catch (error) {
+    console.error('Login error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/auth/logout
+router.post('/logout', (req: Request, res: Response) => {
+  const token = req.cookies.session;
+  if (token) {
+    deleteSession(token);
+  }
+
+  // Clear session cookie
+  res.clearCookie('session', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: config.env === 'production',
+  });
+
+  res.status(200).json({ message: 'Logged out successfully' });
+});
+
+// GET /api/auth/me
+router.get('/me', requireAuth, (req: Request, res: Response) => {
+  const user = db.prepare('SELECT id, email, created_at FROM users WHERE id = ?').get(req.user!.userId) as any;
+  
+  if (!user) {
+    res.status(404).json({ error: 'User not found' });
+    return;
+  }
+
+  const userInfo = { id: user.id, email: user.email, createdAt: user.created_at };
+  res.status(200).json({ user: userInfo });
+});
+
+export { router as authRouter };
