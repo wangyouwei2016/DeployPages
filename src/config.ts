@@ -32,6 +32,7 @@ export const config = {
       '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif', '.ico',
       '.woff', '.woff2', '.ttf',
       '.map',
+      '.mp3', '.ogg', '.wav', '.aac', '.m4a',
     ],
   },
 };

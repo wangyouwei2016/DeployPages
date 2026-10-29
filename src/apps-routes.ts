@@ -5,6 +5,11 @@ import { config } from './config.js';
 
 const router = Router();
 
+// GET /api/apps/config - Return site domain for URL display
+router.get('/config', (req: Request, res: Response) => {
+  res.json({ siteDomain: config.domains.site });
+});
+
 // Validate slug format
 function isValidSlug(slug: string): boolean {
   const slugRegex = /^[a-z][a-z0-9-]*$/;

@@ -16,9 +16,6 @@ declare global {
   }
 }
 
-// In-memory session store (for MVP; use Redis in production)
-const sessions = new Map<string, { userId: number; email: string; expiresAt: number }>();
-
 export function generateSessionToken(): string {
   return crypto.randomBytes(32).toString('hex');
 }
@@ -26,22 +23,23 @@ export function generateSessionToken(): string {
 export function createSession(userId: number, email: string): string {
   const token = generateSessionToken();
   const expiresAt = Date.now() + config.session.maxAge;
-  sessions.set(token, { userId, email, expiresAt });
+  db.prepare('INSERT INTO sessions (token, user_id, email, expires_at) VALUES (?, ?, ?, ?)')
+    .run(token, userId, email, expiresAt);
   return token;
 }
 
 export function getSession(token: string): { userId: number; email: string } | null {
-  const session = sessions.get(token);
+  const session = db.prepare('SELECT * FROM sessions WHERE token = ?').get(token) as any;
   if (!session) return null;
-  if (Date.now() > session.expiresAt) {
-    sessions.delete(token);
+  if (Date.now() > session.expires_at) {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return null;
   }
-  return { userId: session.userId, email: session.email };
+  return { userId: session.user_id, email: session.email };
 }
 
 export function deleteSession(token: string): void {
-  sessions.delete(token);
+  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
 }
 
 export function sessionMiddleware(req: Request, res: Response, next: NextFunction): void {

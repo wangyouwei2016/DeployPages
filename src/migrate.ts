@@ -49,4 +49,15 @@ db.exec(`CREATE INDEX IF NOT EXISTS idx_apps_user_id ON apps(user_id)`);
 db.exec(`CREATE INDEX IF NOT EXISTS idx_apps_slug ON apps(slug)`);
 db.exec(`CREATE INDEX IF NOT EXISTS idx_versions_app_id ON versions(app_id)`);
 
+// Create sessions table
+db.exec(`
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    email TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )
+`);
+
 console.log('Database schema initialized');

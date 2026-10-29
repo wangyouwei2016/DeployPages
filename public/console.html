@@ -50,6 +50,14 @@
     .progress { width: 100%; height: 20px; background: #eee; border-radius: 4px; overflow: hidden; margin-top: 1rem; display: none; }
     .progress-bar { height: 100%; background: #007bff; transition: width 0.3s; }
     .badge { display: inline-block; padding: 0.25rem 0.5rem; background: #28a745; color: white; border-radius: 3px; font-size: 0.75rem; margin-left: 0.5rem; }
+    .site-url { margin-top: 0.5rem; padding: 0.5rem 0.75rem; background: #f0f7ff; border: 1px solid #d0e3ff; border-radius: 4px; font-size: 0.9rem; display: flex; align-items: center; gap: 0.5rem; }
+    .site-url a { color: #0066cc; text-decoration: none; word-break: break-all; }
+    .site-url a:hover { text-decoration: underline; }
+    .site-url .copy-btn { padding: 0.25rem 0.5rem; background: #007bff; color: white; border: none; border-radius: 3px; cursor: pointer; font-size: 0.8rem; white-space: nowrap; }
+    .site-url .copy-btn:hover { background: #0056b3; }
+    .success-url { margin-top: 0.75rem; padding: 0.75rem; background: #f0fff0; border: 1px solid #c3e6c3; border-radius: 4px; }
+    .success-url a { color: #0066cc; font-weight: bold; text-decoration: none; word-break: break-all; }
+    .success-url a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -158,6 +166,7 @@
     let currentUploadSlug = null;
     let currentRollbackSlug = null;
     let currentRollbackVersion = null;
+    let siteDomain = '';
 
     // Check authentication and load user info
     async function init() {
@@ -170,6 +179,15 @@
         
         const data = await response.json();
         document.getElementById('userEmail').textContent = data.user.email;
+        
+        // Load site domain config
+        try {
+          const configResp = await fetch('/api/apps/config');
+          const configData = await configResp.json();
+          siteDomain = configData.siteDomain;
+        } catch (e) {
+          console.error('Load config error:', e);
+        }
         
         // Load quota info
         await loadQuota();
@@ -206,7 +224,9 @@
           return;
         }
         
-        appsList.innerHTML = data.apps.map(app => `
+        appsList.innerHTML = data.apps.map(app => {
+          const siteUrl = app.activeVersionId ? `https://${app.slug}.${siteDomain}` : '';
+          return `
           <div class="app-item">
             <div class="app-header">
               <div class="app-info">
@@ -219,9 +239,10 @@
                 <button class="btn btn-danger" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">删除</button>
               </div>
             </div>
+            ${siteUrl ? `<div class="site-url"><span>访问地址：</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="copy-btn" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
             <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
           </div>
-        `).join('');
+        `}).join('');
       } catch (error) {
         console.error('Load apps error:', error);
       }
@@ -381,14 +402,15 @@
         xhr.onload = async () => {
           if (xhr.status === 201) {
             errorDiv.style.display = 'none';
-            successDiv.textContent = '发布成功！';
+            const siteUrl = `https://${currentUploadSlug}.${siteDomain}`;
+            successDiv.innerHTML = `发布成功！<div class="success-url">访问地址：<a href="${siteUrl}" target="_blank">${siteUrl}</a></div>`;
             successDiv.style.display = 'block';
             setTimeout(async () => {
               document.getElementById('uploadModal').classList.remove('active');
               currentUploadSlug = null;
               await loadApps();
               await loadQuota();
-            }, 1500);
+            }, 3000);
           } else {
             const data = JSON.parse(xhr.responseText);
             errorDiv.textContent = data.error || '上传失败';
@@ -495,6 +517,16 @@
       }
     });
     
+    // Copy URL to clipboard
+    window.copyUrl = function(url) {
+      navigator.clipboard.writeText(url).then(() => {
+        const btn = event.target;
+        const original = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(() => btn.textContent = original, 1500);
+      });
+    };
+
     init();
   </script>
 </body>

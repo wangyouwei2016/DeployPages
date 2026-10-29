@@ -60,7 +60,9 @@ app.get('/console', (req, res) => {
 });
 
 // Start server only when run directly (not during tests)
-const isMainModule = import.meta.url === `file://${process.argv[1]}`;
+const isMainModule = import.meta.url.endsWith(process.argv[1]) ||
+                     process.argv[1]?.includes('dist/index.js') ||
+                     process.env.NODE_ENV === 'production';
 if (isMainModule) {
   const server = app.listen(config.port, () => {
     console.log(`Server running on port ${config.port}`);
