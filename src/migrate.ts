@@ -1,4 +1,5 @@
 import { db } from './db.js';
+import bcrypt from 'bcryptjs';
 
 // Create users table
 db.exec(`
@@ -9,6 +10,16 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )
 `);
+
+// Add is_admin column if it doesn't exist
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0`);
+} catch (e: any) {
+  // Column already exists, ignore the error
+  if (!e.message.includes('duplicate column name')) {
+    throw e;
+  }
+}
 
 // Create apps table
 db.exec(`
@@ -59,5 +70,51 @@ db.exec(`
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   )
 `);
+
+// Create api_keys table
+db.exec(`
+  CREATE TABLE IF NOT EXISTS api_keys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    key_hash TEXT UNIQUE NOT NULL,
+    key_prefix TEXT NOT NULL,
+    key_value TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used_at TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  )
+`);
+
+// Add key_value column if it doesn't exist (for existing databases)
+try {
+  db.exec(`ALTER TABLE api_keys ADD COLUMN key_value TEXT NOT NULL DEFAULT ''`);
+} catch (e: any) {
+  if (!e.message.includes('duplicate column name')) {
+    throw e;
+  }
+}
+
+db.exec(`CREATE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)`);
+db.exec(`CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id)`);
+
+// Create default admin user if no admin exists
+const adminExists = db.prepare('SELECT COUNT(*) as count FROM users WHERE is_admin = 1').get() as any;
+if (adminExists.count === 0) {
+  const passwordHash = bcrypt.hashSync('admin123', 10);
+  try {
+    db.prepare('INSERT INTO users (email, password_hash, is_admin) VALUES (?, ?, 1)')
+      .run('admin@example.com', passwordHash);
+    console.log('Default admin user created: admin@example.com / admin123');
+  } catch (e: any) {
+    // User might already exist without is_admin flag
+    if (e.message.includes('UNIQUE constraint failed')) {
+      db.prepare('UPDATE users SET is_admin = 1 WHERE email = ?').run('admin@example.com');
+      console.log('Existing user admin@example.com promoted to admin');
+    } else {
+      throw e;
+    }
+  }
+}
 
 console.log('Database schema initialized');

@@ -1,0 +1,55 @@
+import { Router, Request, Response } from 'express';
+import { db } from './db.js';
+import { requireAdmin } from './auth.js';
+
+const router = Router();
+
+// GET /api/admin/users - List all users (admin only)
+router.get('/users', requireAdmin, (req: Request, res: Response) => {
+  const users = db.prepare(`
+    SELECT id, email, created_at, is_admin,
+           (SELECT COUNT(*) FROM apps WHERE user_id = users.id) as app_count
+    FROM users
+    ORDER BY created_at DESC
+  `).all() as any[];
+
+  res.status(200).json({ users });
+});
+
+// GET /api/admin/apps - List all apps from all users (admin only)
+router.get('/apps', requireAdmin, (req: Request, res: Response) => {
+  const apps = db.prepare(`
+    SELECT 
+      a.id,
+      a.slug,
+      a.title,
+      a.created_at,
+      a.active_version_id,
+      u.id as user_id,
+      u.email as user_email,
+      (SELECT COUNT(*) FROM versions WHERE app_id = a.id) as version_count,
+      (SELECT SUM(bundle_size) FROM versions WHERE app_id = a.id) as total_size
+    FROM apps a
+    JOIN users u ON u.id = a.user_id
+    ORDER BY a.created_at DESC
+  `).all() as any[];
+
+  res.status(200).json({ apps });
+});
+
+// GET /api/admin/stats - Get system statistics (admin only)
+router.get('/stats', requireAdmin, (req: Request, res: Response) => {
+  const userCount = (db.prepare('SELECT COUNT(*) as count FROM users').get() as any).count;
+  const appCount = (db.prepare('SELECT COUNT(*) as count FROM apps').get() as any).count;
+  const versionCount = (db.prepare('SELECT COUNT(*) as count FROM versions').get() as any).count;
+  const totalDiskUsage = (db.prepare('SELECT COALESCE(SUM(bundle_size), 0) as total FROM versions').get() as any).total;
+
+  res.status(200).json({
+    users: userCount,
+    apps: appCount,
+    versions: versionCount,
+    totalDiskUsage,
+  });
+});
+
+export { router as adminRouter };

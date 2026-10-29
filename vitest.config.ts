@@ -13,5 +13,7 @@ export default defineConfig({
         singleFork: true,
       },
     },
+    // Use separate test database
+    setupFiles: ['./src/test-setup.ts'],
   },
 });

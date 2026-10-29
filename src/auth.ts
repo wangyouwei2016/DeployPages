@@ -11,6 +11,7 @@ declare global {
       user?: {
         userId: number;
         email: string;
+        isAdmin?: boolean;
       };
     }
   }
@@ -28,21 +29,48 @@ export function createSession(userId: number, email: string): string {
   return token;
 }
 
-export function getSession(token: string): { userId: number; email: string } | null {
-  const session = db.prepare('SELECT * FROM sessions WHERE token = ?').get(token) as any;
+export function getSession(token: string): { userId: number; email: string; isAdmin: boolean } | null {
+  const session = db.prepare(`
+    SELECT s.user_id, s.email, u.is_admin 
+    FROM sessions s 
+    JOIN users u ON u.id = s.user_id 
+    WHERE s.token = ?
+  `).get(token) as any;
   if (!session) return null;
   if (Date.now() > session.expires_at) {
     db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return null;
   }
-  return { userId: session.user_id, email: session.email };
+  return { userId: session.user_id, email: session.email, isAdmin: session.is_admin === 1 };
 }
 
 export function deleteSession(token: string): void {
   db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
 }
 
+export function generateApiKey(): { rawKey: string; keyHash: string; keyPrefix: string } {
+  const rawKey = 'spk_' + crypto.randomBytes(32).toString('hex');
+  const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
+  return { rawKey, keyHash, keyPrefix: rawKey.slice(0, 12) + '...' };
+}
+
 export function sessionMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    const token = authHeader.slice(7);
+    const keyHash = crypto.createHash('sha256').update(token).digest('hex');
+    const keyRow = db.prepare(
+      'SELECT ak.user_id, u.email, u.is_admin FROM api_keys ak JOIN users u ON u.id = ak.user_id WHERE ak.key_hash = ?'
+    ).get(keyHash) as { user_id: number; email: string; is_admin: number } | undefined;
+
+    if (keyRow) {
+      db.prepare("UPDATE api_keys SET last_used_at = datetime('now') WHERE key_hash = ?").run(keyHash);
+      req.user = { userId: keyRow.user_id, email: keyRow.email, isAdmin: keyRow.is_admin === 1 };
+    }
+    next();
+    return;
+  }
+
   const token = req.cookies.session;
   if (!token) {
     next();
@@ -62,6 +90,14 @@ export function sessionMiddleware(req: Request, res: Response, next: NextFunctio
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   if (!req.user) {
     res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+  next();
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user || !req.user.isAdmin) {
+    res.status(403).json({ error: 'Admin access required' });
     return;
   }
   next();

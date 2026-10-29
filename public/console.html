@@ -4,60 +4,572 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>控制台 - Static Publish Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --color-eggshell: #fdfcfc;
+      --color-warm-taupe: #f5f3f1;
+      --color-stone: #ebe8e4;
+      --color-ink: #000000;
+      --color-graphite: #44403b;
+      --color-smoke: #777169;
+      --color-ash: #a59f97;
+      --color-border: #e5e5e5;
+      --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --radius-cards: 20px;
+      --radius-inputs: 4px;
+      --radius-buttons: 9999px;
+      --radius-tags: 9999px;
+      --shadow-subtle: rgba(0, 0, 0, 0.4) 0px 0px 1px 0px, rgba(0, 0, 0, 0.04) 0px 1px 1px 0px, rgba(0, 0, 0, 0.04) 0px 2px 4px 0px;
+      --shadow-inset: rgba(0, 0, 0, 0.075) 0px 0px 0px 0.5px inset;
+    }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; }
-    .header { background: white; padding: 1rem 2rem; box-shadow: 0 2px 4px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; }
-    .header h1 { color: #333; font-size: 1.5rem; }
-    .user-info { display: flex; align-items: center; gap: 1rem; }
-    .user-info span { color: #666; }
-    .logout-btn { padding: 0.5rem 1rem; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer; }
-    .logout-btn:hover { background: #c82333; }
-    .container { max-width: 1200px; margin: 2rem auto; padding: 0 2rem; }
-    .section { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-bottom: 2rem; }
-    .section h2 { margin-bottom: 1rem; color: #333; }
-    .btn { padding: 0.5rem 1rem; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 1rem; }
-    .btn:hover { background: #0056b3; }
-    .btn-danger { background: #dc3545; }
-    .btn-danger:hover { background: #c82333; }
-    .btn-warning { background: #ffc107; color: #333; }
-    .btn-warning:hover { background: #e0a800; }
-    .apps-list { margin-top: 1rem; }
-    .app-item { padding: 1rem; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 0.5rem; }
-    .app-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
-    .app-info h3 { color: #333; margin-bottom: 0.25rem; }
-    .app-info p { color: #666; font-size: 0.9rem; }
-    .app-actions { display: flex; gap: 0.5rem; }
-    .versions-section { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #eee; display: none; }
-    .versions-section.active { display: block; }
-    .version-item { padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
-    .version-item.active { border-color: #28a745; background: #f8fff8; }
-    .version-info { flex: 1; }
-    .version-info h4 { color: #333; margin-bottom: 0.25rem; font-size: 1rem; }
-    .version-info p { color: #666; font-size: 0.85rem; }
-    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
-    .modal.active { display: flex; }
-    .modal-content { background: white; padding: 2rem; border-radius: 8px; width: 100%; max-width: 500px; }
-    .modal-content h3 { margin-bottom: 1rem; }
-    .form-group { margin-bottom: 1rem; }
-    .form-group label { display: block; margin-bottom: 0.5rem; color: #555; }
-    .form-group input { width: 100%; padding: 0.5rem; border: 1px solid #ddd; border-radius: 4px; }
-    .form-group small { color: #999; font-size: 0.85rem; margin-top: 0.25rem; display: block; }
-    .modal-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.5rem; }
-    .error { background: #fee; color: #c33; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; display: none; }
-    .success { background: #efe; color: #3c3; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; display: none; }
-    .empty-state { text-align: center; padding: 2rem; color: #999; }
-    .progress { width: 100%; height: 20px; background: #eee; border-radius: 4px; overflow: hidden; margin-top: 1rem; display: none; }
-    .progress-bar { height: 100%; background: #007bff; transition: width 0.3s; }
-    .badge { display: inline-block; padding: 0.25rem 0.5rem; background: #28a745; color: white; border-radius: 3px; font-size: 0.75rem; margin-left: 0.5rem; }
-    .site-url { margin-top: 0.5rem; padding: 0.5rem 0.75rem; background: #f0f7ff; border: 1px solid #d0e3ff; border-radius: 4px; font-size: 0.9rem; display: flex; align-items: center; gap: 0.5rem; }
-    .site-url a { color: #0066cc; text-decoration: none; word-break: break-all; }
+
+    body {
+      font-family: var(--font-inter);
+      background: var(--color-eggshell);
+      color: var(--color-ink);
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: var(--color-eggshell);
+      padding: 0 48px;
+      height: 56px;
+      border-bottom: 1px solid var(--color-stone);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header h1 {
+      font-weight: 300;
+      font-size: 18px;
+      letter-spacing: -0.01em;
+      color: var(--color-ink);
+    }
+
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .user-info span {
+      color: var(--color-smoke);
+      font-size: 14px;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 20px;
+      background: var(--color-ink);
+      color: var(--color-eggshell);
+      border: 1px solid var(--color-ink);
+      border-radius: var(--radius-buttons);
+      font-family: var(--font-inter);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover { opacity: 0.85; }
+
+    .btn-outline {
+      background: var(--color-eggshell);
+      color: var(--color-ink);
+      border: 1px solid var(--color-border);
+    }
+
+    .btn-outline:hover {
+      background: var(--color-warm-taupe);
+      opacity: 1;
+    }
+
+    .btn-danger {
+      background: #dc2626;
+      color: white;
+      border-color: #dc2626;
+    }
+
+    .btn-danger:hover { opacity: 0.85; }
+
+    .btn-warning {
+      background: var(--color-eggshell);
+      color: var(--color-ink);
+      border: 1px solid var(--color-border);
+    }
+
+    .btn-warning:hover {
+      background: var(--color-warm-taupe);
+      opacity: 1;
+    }
+
+    .btn-sm {
+      padding: 6px 14px;
+      font-size: 13px;
+    }
+
+    /* ── Container ── */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 48px;
+    }
+
+    /* ── Sections ── */
+    .section {
+      background: var(--color-warm-taupe);
+      padding: 32px;
+      border-radius: var(--radius-cards);
+      margin-bottom: 24px;
+    }
+
+    .section-compact {
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .section-compact .section-header {
+      margin-bottom: 12px;
+    }
+
+    .section-compact .section-header h2 {
+      font-size: 22px;
+      letter-spacing: -0.44px;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+
+    .section h2 {
+      font-weight: 300;
+      font-size: 32px;
+      line-height: 1.13;
+      letter-spacing: -0.64px;
+      color: var(--color-ink);
+    }
+
+    /* ── Quota ── */
+    .quota-grid {
+      display: flex;
+      gap: 24px;
+      margin-top: 8px;
+    }
+
+    .quota-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .quota-label {
+      font-size: 13px;
+      color: var(--color-smoke);
+      font-weight: 400;
+    }
+
+    .quota-value {
+      font-size: 20px;
+      font-weight: 300;
+      color: var(--color-ink);
+      letter-spacing: -0.01em;
+    }
+
+    .quota-value span {
+      color: var(--color-ash);
+      font-size: 14px;
+    }
+
+    /* ── Quota + API Keys (compact) ── */
+    .quota-keys-layout {
+      display: grid;
+      grid-template-columns: 1fr 1.5fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .quota-keys-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .quota-panel {
+      padding: 16px;
+      background: var(--color-eggshell);
+      border: 1px solid var(--color-stone);
+      border-radius: 12px;
+    }
+
+    .keys-panel {
+      padding: 16px;
+      background: var(--color-eggshell);
+      border: 1px solid var(--color-stone);
+      border-radius: 12px;
+    }
+
+    .keys-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .key-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--color-warm-taupe);
+      border: 1px solid var(--color-stone);
+      border-radius: 8px;
+    }
+
+    .key-item-info {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .key-item-info h4 {
+      font-weight: 500;
+      font-size: 13px;
+      color: var(--color-ink);
+    }
+
+    .key-item-info span {
+      font-size: 11px;
+      color: var(--color-ash);
+      font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .key-item-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* ── App List ── */
+    .apps-list {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .app-item {
+      padding: 24px;
+      background: var(--color-eggshell);
+      border: 1px solid var(--color-stone);
+      border-radius: 16px;
+      transition: border-color 0.15s ease;
+    }
+
+    .app-item:hover {
+      border-color: var(--color-ash);
+    }
+
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .app-info h3 {
+      font-weight: 500;
+      font-size: 18px;
+      color: var(--color-ink);
+      margin-bottom: 4px;
+    }
+
+    .app-info p {
+      color: var(--color-smoke);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .app-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* ── Site URL ── */
+    .site-url {
+      margin-top: 16px;
+      padding: 10px 16px;
+      background: var(--color-warm-taupe);
+      border: 1px solid var(--color-stone);
+      border-radius: 10px;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .site-url span {
+      color: var(--color-smoke);
+      white-space: nowrap;
+      font-size: 13px;
+    }
+
+    .site-url a {
+      color: var(--color-ink);
+      text-decoration: none;
+      word-break: break-all;
+      font-weight: 500;
+    }
+
     .site-url a:hover { text-decoration: underline; }
-    .site-url .copy-btn { padding: 0.25rem 0.5rem; background: #007bff; color: white; border: none; border-radius: 3px; cursor: pointer; font-size: 0.8rem; white-space: nowrap; }
-    .site-url .copy-btn:hover { background: #0056b3; }
-    .success-url { margin-top: 0.75rem; padding: 0.75rem; background: #f0fff0; border: 1px solid #c3e6c3; border-radius: 4px; }
-    .success-url a { color: #0066cc; font-weight: bold; text-decoration: none; word-break: break-all; }
+
+    .copy-btn {
+      padding: 4px 12px;
+      background: var(--color-ink);
+      color: var(--color-eggshell);
+      border: none;
+      border-radius: var(--radius-buttons);
+      cursor: pointer;
+      font-family: var(--font-inter);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: opacity 0.15s ease;
+    }
+
+    .copy-btn:hover { opacity: 0.85; }
+
+    /* ── Versions ── */
+    .versions-section {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--color-stone);
+      display: none;
+    }
+
+    .versions-section.active { display: block; }
+
+    .version-item {
+      padding: 16px;
+      border: 1px solid var(--color-stone);
+      border-radius: 12px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--color-warm-taupe);
+    }
+
+    .version-item.active {
+      border-color: var(--color-ink);
+      background: var(--color-eggshell);
+    }
+
+    .version-info h4 {
+      font-weight: 500;
+      font-size: 14px;
+      color: var(--color-ink);
+      margin-bottom: 2px;
+    }
+
+    .version-info p {
+      color: var(--color-smoke);
+      font-size: 13px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      background: var(--color-ink);
+      color: var(--color-eggshell);
+      border-radius: var(--radius-tags);
+      font-size: 11px;
+      font-weight: 500;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    /* ── Modal ── */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(4px);
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+
+    .modal.active { display: flex; }
+
+    .modal-content {
+      background: var(--color-eggshell);
+      padding: 40px;
+      border-radius: var(--radius-cards);
+      width: 100%;
+      max-width: 480px;
+      box-shadow: var(--shadow-subtle);
+    }
+
+    .modal-content h3 {
+      font-weight: 300;
+      font-size: 28px;
+      letter-spacing: -0.56px;
+      margin-bottom: 8px;
+      color: var(--color-ink);
+    }
+
+    .modal-content p {
+      color: var(--color-smoke);
+      font-size: 15px;
+      line-height: 1.5;
+      margin-bottom: 4px;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    .form-group label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--color-graphite);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .form-group input {
+      width: 100%;
+      padding: 12px 16px;
+      border: 1px solid var(--color-stone);
+      border-radius: var(--radius-inputs);
+      font-family: var(--font-inter);
+      font-size: 15px;
+      color: var(--color-ink);
+      background: var(--color-eggshell);
+      transition: border-color 0.15s ease;
+    }
+
+    .form-group input:focus {
+      outline: none;
+      border-color: var(--color-ink);
+    }
+
+    .form-group small {
+      color: var(--color-ash);
+      font-size: 13px;
+      margin-top: 6px;
+      display: block;
+    }
+
+    .form-group input[type="file"] {
+      padding: 10px;
+      cursor: pointer;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 28px;
+    }
+
+    /* ── Alerts ── */
+    .error {
+      background: #fef2f2;
+      color: #b91c1c;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      display: none;
+      font-size: 14px;
+      border: 1px solid #fecaca;
+    }
+
+    .success {
+      background: #f0fdf4;
+      color: #166534;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      display: none;
+      font-size: 14px;
+      border: 1px solid #bbf7d0;
+    }
+
+    .success-url {
+      margin-top: 8px;
+      padding: 10px 14px;
+      background: var(--color-warm-taupe);
+      border-radius: 8px;
+    }
+
+    .success-url a {
+      color: var(--color-ink);
+      font-weight: 500;
+      text-decoration: none;
+      word-break: break-all;
+    }
+
     .success-url a:hover { text-decoration: underline; }
+
+    /* ── Empty State ── */
+    .empty-state {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--color-ash);
+      font-size: 15px;
+    }
+
+    /* ── Progress ── */
+    .progress {
+      width: 100%;
+      height: 4px;
+      background: var(--color-stone);
+      border-radius: 2px;
+      margin-top: 16px;
+      display: none;
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: var(--color-ink);
+      border-radius: 2px;
+      transition: width 0.3s ease;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 768px) {
+      .header { padding: 0 20px; }
+      .container { padding: 24px 20px; }
+      .section { padding: 24px; }
+      .quota-grid { flex-direction: column; gap: 16px; }
+      .app-header { flex-direction: column; }
+      .app-actions { width: 100%; }
+      .modal-content { margin: 16px; padding: 28px; }
+    }
   </style>
 </head>
 <body>
@@ -65,26 +577,45 @@
     <h1>Static Publish Platform</h1>
     <div class="user-info">
       <span id="userEmail"></span>
-      <button class="logout-btn" id="logoutBtn">退出</button>
+      <a href="/admin" class="btn btn-outline btn-sm" id="adminLink" style="display: none;">管理员控制台</a>
+      <button class="btn btn-outline btn-sm" id="logoutBtn">退出</button>
     </div>
   </div>
-  
+
   <div class="container">
-    <div class="section">
-      <h2>配额使用</h2>
-      <div id="quotaInfo" style="display: flex; gap: 2rem; margin-top: 1rem;">
-        <div>
-          <strong>应用数量：</strong><span id="appQuota">0/10</span>
+    <div class="section section-compact">
+      <div class="section-header">
+        <h2>配额与 API Keys</h2>
+        <button class="btn btn-sm" id="createKeyBtn">创建 API Key</button>
+      </div>
+      <div class="quota-keys-layout">
+        <div class="quota-panel">
+          <h3 style="font-weight: 500; font-size: 13px; margin-bottom: 12px; color: var(--color-graphite);">配额使用</h3>
+          <div class="quota-grid" id="quotaInfo">
+            <div class="quota-item">
+              <span class="quota-label">应用</span>
+              <span class="quota-value" id="appQuota" style="font-size:16px;">0<span style="font-size:12px;">/10</span></span>
+            </div>
+            <div class="quota-item">
+              <span class="quota-label">磁盘</span>
+              <span class="quota-value" id="diskQuota" style="font-size:16px;">0 B<span style="font-size:12px;">/10 GB</span></span>
+            </div>
+          </div>
         </div>
-        <div>
-          <strong>磁盘占用：</strong><span id="diskQuota">0 B/10 GB</span>
+        <div class="keys-panel">
+          <h3 style="font-weight: 500; font-size: 13px; margin-bottom: 8px; color: var(--color-graphite);">API Keys</h3>
+          <div class="keys-list" id="keysList">
+            <div class="empty-state" style="padding:16px;">暂无 API Key</div>
+          </div>
         </div>
       </div>
     </div>
-    
+
     <div class="section">
-      <h2>我的应用</h2>
-      <button class="btn" id="createAppBtn">创建应用</button>
+      <div class="section-header">
+        <h2>我的应用</h2>
+        <button class="btn" id="createAppBtn">创建应用</button>
+      </div>
       <div class="apps-list" id="appsList">
         <div class="empty-state">暂无应用</div>
       </div>
@@ -95,19 +626,20 @@
   <div class="modal" id="createModal">
     <div class="modal-content">
       <h3>创建应用</h3>
+      <p>填写应用信息以创建新站点</p>
       <div class="error" id="createError"></div>
-      <form id="createForm">
+      <form id="createForm" style="margin-top: 24px;">
         <div class="form-group">
           <label for="slug">Slug</label>
-          <input type="text" id="slug" name="slug" required pattern="[a-z][a-z0-9-]*">
+          <input type="text" id="slug" name="slug" required pattern="[a-z][a-z0-9-]*" placeholder="my-app">
           <small>小写字母开头，只能包含小写字母、数字和连字符</small>
         </div>
         <div class="form-group">
           <label for="title">标题</label>
-          <input type="text" id="title" name="title" required>
+          <input type="text" id="title" name="title" required placeholder="我的应用">
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn" id="cancelCreateBtn">取消</button>
+          <button type="button" class="btn btn-outline" id="cancelCreateBtn">取消</button>
           <button type="submit" class="btn">创建</button>
         </div>
       </form>
@@ -118,9 +650,10 @@
   <div class="modal" id="uploadModal">
     <div class="modal-content">
       <h3>发布新版本</h3>
+      <p>上传 Zip 文件以发布新版本</p>
       <div class="error" id="uploadError"></div>
       <div class="success" id="uploadSuccess"></div>
-      <form id="uploadForm">
+      <form id="uploadForm" style="margin-top: 24px;">
         <div class="form-group">
           <label for="bundle">选择 Zip 文件</label>
           <input type="file" id="bundle" name="bundle" accept=".zip" required>
@@ -130,7 +663,7 @@
           <div class="progress-bar" id="progressBar"></div>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn" id="cancelUploadBtn">取消</button>
+          <button type="button" class="btn btn-outline" id="cancelUploadBtn">取消</button>
           <button type="submit" class="btn">上传并发布</button>
         </div>
       </form>
@@ -143,7 +676,7 @@
       <h3>确认回滚</h3>
       <p>确定要回滚到版本 <strong id="rollbackVersion"></strong> 吗？当前版本将被替换。</p>
       <div class="modal-actions">
-        <button type="button" class="btn" id="cancelRollbackBtn">取消</button>
+        <button type="button" class="btn btn-outline" id="cancelRollbackBtn">取消</button>
         <button type="button" class="btn btn-warning" id="confirmRollbackBtn">确认回滚</button>
       </div>
     </div>
@@ -153,11 +686,31 @@
   <div class="modal" id="deleteModal">
     <div class="modal-content">
       <h3>确认删除</h3>
-      <p>确定要删除应用 "<span id="deleteAppName"></span>" 吗？此操作不可撤销，slug 将被永久占用。</p>
+      <p>确定要删除应用 "<span id="deleteAppName" style="font-weight:500;color:var(--color-ink);"></span>" 吗？此操作不可撤销，slug 将被永久占用。</p>
       <div class="modal-actions">
-        <button type="button" class="btn" id="cancelDeleteBtn">取消</button>
+        <button type="button" class="btn btn-outline" id="cancelDeleteBtn">取消</button>
         <button type="button" class="btn btn-danger" id="confirmDeleteBtn">删除</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Create API Key Modal -->
+  <div class="modal" id="createKeyModal">
+    <div class="modal-content">
+      <h3>创建 API Key</h3>
+      <p>为 Agent 或 MCP Server 创建一个 API Key</p>
+      <div class="error" id="createKeyError"></div>
+      <form id="createKeyForm" style="margin-top: 24px;">
+        <div class="form-group">
+          <label for="keyName">名称</label>
+          <input type="text" id="keyName" name="keyName" required placeholder="My Agent Key">
+          <small>用于标识此 key 的用途</small>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-outline" id="cancelCreateKeyBtn">取消</button>
+          <button type="submit" class="btn">创建</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -168,7 +721,6 @@
     let currentRollbackVersion = null;
     let siteDomain = '';
 
-    // Check authentication and load user info
     async function init() {
       try {
         const response = await fetch('/api/auth/me');
@@ -176,11 +728,15 @@
           window.location.href = '/login.html';
           return;
         }
-        
+
         const data = await response.json();
         document.getElementById('userEmail').textContent = data.user.email;
-        
-        // Load site domain config
+
+        // Show admin link if user is admin
+        if (data.user.isAdmin) {
+          document.getElementById('adminLink').style.display = 'inline-flex';
+        }
+
         try {
           const configResp = await fetch('/api/apps/config');
           const configData = await configResp.json();
@@ -188,42 +744,38 @@
         } catch (e) {
           console.error('Load config error:', e);
         }
-        
-        // Load quota info
+
         await loadQuota();
-        
-        // Load apps
+        await loadApiKeys();
         await loadApps();
       } catch (error) {
         window.location.href = '/login.html';
       }
     }
-    
-    // Load quota info
+
     async function loadQuota() {
       try {
         const response = await fetch('/api/quota');
         const data = await response.json();
-        
-        document.getElementById('appQuota').textContent = `${data.apps.used}/${data.apps.limit}`;
-        document.getElementById('diskQuota').textContent = `${formatSize(data.disk.used)}/${formatSize(data.disk.limit)}`;
+
+        document.getElementById('appQuota').innerHTML = `${data.apps.used}<span>/${data.apps.limit}</span>`;
+        document.getElementById('diskQuota').innerHTML = `${formatSize(data.disk.used)}<span>/${formatSize(data.disk.limit)}</span>`;
       } catch (error) {
         console.error('Load quota error:', error);
       }
     }
-    
-    // Load apps
+
     async function loadApps() {
       try {
         const response = await fetch('/api/apps');
         const data = await response.json();
-        
+
         const appsList = document.getElementById('appsList');
         if (data.apps.length === 0) {
           appsList.innerHTML = '<div class="empty-state">暂无应用</div>';
           return;
         }
-        
+
         appsList.innerHTML = data.apps.map(app => {
           const siteUrl = app.activeVersionId ? `https://${app.slug}.${siteDomain}` : '';
           return `
@@ -231,15 +783,15 @@
             <div class="app-header">
               <div class="app-info">
                 <h3>${escapeHtml(app.title)}</h3>
-                <p>slug: ${escapeHtml(app.slug)} | 创建时间: ${new Date(app.createdAt).toLocaleString('zh-CN')}</p>
+                <p>slug: ${escapeHtml(app.slug)} &middot; ${new Date(app.createdAt).toLocaleString('zh-CN')}</p>
               </div>
               <div class="app-actions">
-                <button class="btn" onclick="showUploadModal('${escapeHtml(app.slug)}')">发布</button>
-                <button class="btn" onclick="toggleVersions('${escapeHtml(app.slug)}')">版本</button>
-                <button class="btn btn-danger" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">删除</button>
+                <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">发布</button>
+                <button class="btn btn-outline btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">版本</button>
+                <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">删除</button>
               </div>
             </div>
-            ${siteUrl ? `<div class="site-url"><span>访问地址：</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="copy-btn" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
+            ${siteUrl ? `<div class="site-url"><span>访问地址</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="copy-btn" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
             <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
           </div>
         `}).join('');
@@ -247,95 +799,85 @@
         console.error('Load apps error:', error);
       }
     }
-    
-    // Toggle versions section
+
     window.toggleVersions = async function(slug) {
       const versionsSection = document.getElementById(`versions-${slug}`);
-      
       if (versionsSection.classList.contains('active')) {
         versionsSection.classList.remove('active');
         return;
       }
-      
       versionsSection.classList.add('active');
       await loadVersions(slug);
     };
-    
-    // Load versions
+
     async function loadVersions(slug) {
       try {
         const response = await fetch(`/api/apps/${slug}/versions`);
         const data = await response.json();
-        
+
         const versionsSection = document.getElementById(`versions-${slug}`);
-        
+
         if (data.versions.length === 0) {
           versionsSection.innerHTML = '<div class="empty-state">暂无版本</div>';
           return;
         }
-        
-        // Get current active version
+
         const appsResponse = await fetch('/api/apps');
         const appsData = await appsResponse.json();
         const app = appsData.apps.find(a => a.slug === slug);
         const activeVersionId = app ? app.activeVersionId : null;
-        
+
         versionsSection.innerHTML = data.versions.map(v => `
           <div class="version-item ${v.id === activeVersionId ? 'active' : ''}">
             <div class="version-info">
               <h4>版本 ${v.versionNumber} ${v.id === activeVersionId ? '<span class="badge">当前</span>' : ''}</h4>
-              <p>发布时间: ${new Date(v.createdAt).toLocaleString('zh-CN')} | 大小: ${formatSize(v.bundleSize)}</p>
+              <p>${new Date(v.createdAt).toLocaleString('zh-CN')} &middot; ${formatSize(v.bundleSize)}</p>
             </div>
-            ${v.id !== activeVersionId ? `<button class="btn btn-warning" onclick="showRollbackModal('${slug}', ${v.versionNumber})">回滚</button>` : ''}
+            ${v.id !== activeVersionId ? `<button class="btn btn-warning btn-sm" onclick="showRollbackModal('${slug}', ${v.versionNumber})">回滚</button>` : ''}
           </div>
         `).join('');
       } catch (error) {
         console.error('Load versions error:', error);
       }
     }
-    
-    // Format file size
+
     function formatSize(bytes) {
       if (bytes < 1024) return bytes + ' B';
       if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
       return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
     }
-    
-    // Escape HTML
+
     function escapeHtml(text) {
       const div = document.createElement('div');
       div.textContent = text;
       return div.innerHTML;
     }
-    
-    // Show create modal
+
     document.getElementById('createAppBtn').addEventListener('click', () => {
       document.getElementById('createModal').classList.add('active');
       document.getElementById('createError').style.display = 'none';
       document.getElementById('createForm').reset();
     });
-    
-    // Hide create modal
+
     document.getElementById('cancelCreateBtn').addEventListener('click', () => {
       document.getElementById('createModal').classList.remove('active');
     });
-    
-    // Create app
+
     document.getElementById('createForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const slug = document.getElementById('slug').value;
       const title = document.getElementById('title').value;
       const errorDiv = document.getElementById('createError');
-      
+
       try {
         const response = await fetch('/api/apps', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ slug, title })
         });
-        
+
         const data = await response.json();
-        
+
         if (response.ok) {
           document.getElementById('createModal').classList.remove('active');
           await loadApps();
@@ -349,8 +891,7 @@
         errorDiv.style.display = 'block';
       }
     });
-    
-    // Show upload modal
+
     window.showUploadModal = function(slug) {
       currentUploadSlug = slug;
       document.getElementById('uploadModal').classList.add('active');
@@ -359,14 +900,12 @@
       document.getElementById('uploadForm').reset();
       document.getElementById('progress').style.display = 'none';
     };
-    
-    // Hide upload modal
+
     document.getElementById('cancelUploadBtn').addEventListener('click', () => {
       document.getElementById('uploadModal').classList.remove('active');
       currentUploadSlug = null;
     });
-    
-    // Upload and publish
+
     document.getElementById('uploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const fileInput = document.getElementById('bundle');
@@ -375,30 +914,30 @@
       const successDiv = document.getElementById('uploadSuccess');
       const progressDiv = document.getElementById('progress');
       const progressBar = document.getElementById('progressBar');
-      
+
       if (!file) {
         errorDiv.textContent = '请选择文件';
         errorDiv.style.display = 'block';
         return;
       }
-      
+
       const formData = new FormData();
       formData.append('bundle', file);
-      
+
       try {
         progressDiv.style.display = 'block';
         progressBar.style.width = '0%';
-        
+
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `/api/apps/${currentUploadSlug}/versions`, true);
-        
+
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) {
             const percent = (e.loaded / e.total) * 100;
             progressBar.style.width = percent + '%';
           }
         };
-        
+
         xhr.onload = async () => {
           if (xhr.status === 201) {
             errorDiv.style.display = 'none';
@@ -418,13 +957,13 @@
             successDiv.style.display = 'none';
           }
         };
-        
+
         xhr.onerror = () => {
           errorDiv.textContent = '网络错误，请重试';
           errorDiv.style.display = 'block';
           successDiv.style.display = 'none';
         };
-        
+
         xhr.send(formData);
       } catch (error) {
         errorDiv.textContent = '网络错误，请重试';
@@ -432,33 +971,30 @@
         successDiv.style.display = 'none';
       }
     });
-    
-    // Show rollback modal
+
     window.showRollbackModal = function(slug, versionNumber) {
       currentRollbackSlug = slug;
       currentRollbackVersion = versionNumber;
       document.getElementById('rollbackVersion').textContent = versionNumber;
       document.getElementById('rollbackModal').classList.add('active');
     };
-    
-    // Hide rollback modal
+
     document.getElementById('cancelRollbackBtn').addEventListener('click', () => {
       document.getElementById('rollbackModal').classList.remove('active');
       currentRollbackSlug = null;
       currentRollbackVersion = null;
     });
-    
-    // Confirm rollback
+
     document.getElementById('confirmRollbackBtn').addEventListener('click', async () => {
       if (!currentRollbackSlug || !currentRollbackVersion) return;
-      
+
       try {
         const response = await fetch(`/api/apps/${currentRollbackSlug}/rollback`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ versionNumber: currentRollbackVersion })
         });
-        
+
         if (response.ok) {
           document.getElementById('rollbackModal').classList.remove('active');
           currentRollbackSlug = null;
@@ -471,29 +1007,26 @@
         alert('网络错误，请重试');
       }
     });
-    
-    // Show delete modal
+
     window.showDeleteModal = function(slug, title) {
       currentDeleteSlug = slug;
       document.getElementById('deleteAppName').textContent = title;
       document.getElementById('deleteModal').classList.add('active');
     };
-    
-    // Hide delete modal
+
     document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
       document.getElementById('deleteModal').classList.remove('active');
       currentDeleteSlug = null;
     });
-    
-    // Delete app
+
     document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
       if (!currentDeleteSlug) return;
-      
+
       try {
         const response = await fetch(`/api/apps/${currentDeleteSlug}`, {
           method: 'DELETE'
         });
-        
+
         if (response.ok) {
           document.getElementById('deleteModal').classList.remove('active');
           currentDeleteSlug = null;
@@ -506,8 +1039,7 @@
         alert('网络错误，请重试');
       }
     });
-    
-    // Logout
+
     document.getElementById('logoutBtn').addEventListener('click', async () => {
       try {
         await fetch('/api/auth/logout', { method: 'POST' });
@@ -516,8 +1048,7 @@
         alert('退出失败，请重试');
       }
     });
-    
-    // Copy URL to clipboard
+
     window.copyUrl = function(url) {
       navigator.clipboard.writeText(url).then(() => {
         const btn = event.target;
@@ -526,6 +1057,94 @@
         setTimeout(() => btn.textContent = original, 1500);
       });
     };
+
+    async function loadApiKeys() {
+      try {
+        const response = await fetch('/api/api-keys');
+        const data = await response.json();
+        const keysList = document.getElementById('keysList');
+
+        if (data.keys.length === 0) {
+          keysList.innerHTML = '<div class="empty-state">暂无 API Key</div>';
+          return;
+        }
+
+        keysList.innerHTML = data.keys.map(key => `
+          <div class="key-item">
+            <div class="key-item-info">
+              <h4>${escapeHtml(key.name)}</h4>
+              <span>${escapeHtml(key.key_prefix)}</span>
+            </div>
+            <div class="key-item-actions">
+              <button class="btn btn-outline btn-sm" onclick="copyApiKey('${escapeHtml(key.key_value)}', this)">复制</button>
+              <button class="btn btn-danger btn-sm" onclick="revokeApiKey(${key.id}, '${escapeHtml(key.name)}')">撤销</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (error) {
+        console.error('Load API keys error:', error);
+      }
+    }
+
+    window.copyApiKey = function(keyValue, btn) {
+      navigator.clipboard.writeText(keyValue).then(() => {
+        const original = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(() => btn.textContent = original, 1500);
+      });
+    };
+
+    window.revokeApiKey = async function(id, name) {
+      if (!confirm(`确定要撤销 API Key "${name}" 吗？使用此 key 的 Agent 将无法继续访问。`)) return;
+
+      try {
+        const response = await fetch(`/api/api-keys/${id}`, { method: 'DELETE' });
+        if (response.ok) {
+          await loadApiKeys();
+        } else {
+          alert('撤销失败');
+        }
+      } catch (error) {
+        alert('网络错误，请重试');
+      }
+    };
+
+    document.getElementById('createKeyBtn').addEventListener('click', () => {
+      document.getElementById('createKeyModal').classList.add('active');
+      document.getElementById('createKeyError').style.display = 'none';
+      document.getElementById('createKeyForm').reset();
+    });
+
+    document.getElementById('cancelCreateKeyBtn').addEventListener('click', () => {
+      document.getElementById('createKeyModal').classList.remove('active');
+    });
+
+    document.getElementById('createKeyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('keyName').value;
+      const errorDiv = document.getElementById('createKeyError');
+
+      try {
+        const response = await fetch('/api/api-keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          document.getElementById('createKeyModal').classList.remove('active');
+          await loadApiKeys();
+        } else {
+          errorDiv.textContent = data.error || '创建失败';
+          errorDiv.style.display = 'block';
+        }
+      } catch (error) {
+        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.style.display = 'block';
+      }
+    });
 
     init();
   </script>

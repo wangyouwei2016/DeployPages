@@ -133,14 +133,14 @@ router.post('/logout', (req: Request, res: Response) => {
 
 // GET /api/auth/me
 router.get('/me', requireAuth, (req: Request, res: Response) => {
-  const user = db.prepare('SELECT id, email, created_at FROM users WHERE id = ?').get(req.user!.userId) as any;
+  const user = db.prepare('SELECT id, email, created_at, is_admin FROM users WHERE id = ?').get(req.user!.userId) as any;
   
   if (!user) {
     res.status(404).json({ error: 'User not found' });
     return;
   }
 
-  const userInfo = { id: user.id, email: user.email, createdAt: user.created_at };
+  const userInfo = { id: user.id, email: user.email, createdAt: user.created_at, isAdmin: user.is_admin === 1 };
   res.status(200).json({ user: userInfo });
 });
 

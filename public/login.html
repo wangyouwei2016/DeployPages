@@ -4,35 +4,170 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>登录 - Static Publish Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --color-eggshell: #fdfcfc;
+      --color-warm-taupe: #f5f3f1;
+      --color-stone: #ebe8e4;
+      --color-ink: #000000;
+      --color-graphite: #44403b;
+      --color-smoke: #777169;
+      --color-ash: #a59f97;
+      --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --radius-cards: 20px;
+      --radius-inputs: 4px;
+      --radius-buttons: 9999px;
+      --shadow-subtle: rgba(0, 0, 0, 0.4) 0px 0px 1px 0px, rgba(0, 0, 0, 0.04) 0px 1px 1px 0px, rgba(0, 0, 0, 0.04) 0px 2px 4px 0px;
+    }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
-    .container { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); width: 100%; max-width: 400px; }
-    h1 { margin-bottom: 1.5rem; color: #333; }
-    .form-group { margin-bottom: 1rem; }
-    label { display: block; margin-bottom: 0.5rem; color: #555; font-weight: 500; }
-    input { width: 100%; padding: 0.75rem; border: 1px solid #ddd; border-radius: 4px; font-size: 1rem; }
-    input:focus { outline: none; border-color: #007bff; }
-    button { width: 100%; padding: 0.75rem; background: #007bff; color: white; border: none; border-radius: 4px; font-size: 1rem; cursor: pointer; margin-top: 0.5rem; }
-    button:hover { background: #0056b3; }
-    .error { background: #fee; color: #c33; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem; display: none; }
-    .link { text-align: center; margin-top: 1rem; color: #666; }
-    .link a { color: #007bff; text-decoration: none; }
-    .link a:hover { text-decoration: underline; }
+
+    body {
+      font-family: var(--font-inter);
+      background: var(--color-eggshell);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .container {
+      background: var(--color-warm-taupe);
+      padding: 48px 40px;
+      border-radius: var(--radius-cards);
+      width: 100%;
+      max-width: 420px;
+    }
+
+    .brand {
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: var(--color-ash);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-family: var(--font-inter);
+      font-weight: 300;
+      font-size: 36px;
+      line-height: 1.17;
+      letter-spacing: -0.72px;
+      color: var(--color-ink);
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 15px;
+      line-height: 1.47;
+      color: var(--color-smoke);
+      margin-bottom: 36px;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--color-graphite);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px 16px;
+      border: 1px solid var(--color-stone);
+      border-radius: var(--radius-inputs);
+      font-family: var(--font-inter);
+      font-size: 15px;
+      color: var(--color-ink);
+      background: var(--color-eggshell);
+      transition: border-color 0.15s ease;
+    }
+
+    input::placeholder {
+      color: var(--color-ash);
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--color-ink);
+    }
+
+    button[type="submit"] {
+      width: 100%;
+      padding: 14px 24px;
+      background: var(--color-ink);
+      color: var(--color-eggshell);
+      border: 1px solid var(--color-ink);
+      border-radius: var(--radius-buttons);
+      font-family: var(--font-inter);
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: opacity 0.15s ease;
+    }
+
+    button[type="submit"]:hover {
+      opacity: 0.85;
+    }
+
+    .error {
+      background: #fef2f2;
+      color: #b91c1c;
+      padding: 12px 16px;
+      border-radius: var(--radius-inputs);
+      margin-bottom: 20px;
+      display: none;
+      font-size: 14px;
+      border: 1px solid #fecaca;
+    }
+
+    .link {
+      text-align: center;
+      margin-top: 28px;
+      padding-top: 24px;
+      border-top: 1px solid var(--color-stone);
+      color: var(--color-smoke);
+      font-size: 14px;
+    }
+
+    .link a {
+      color: var(--color-ink);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .link a:hover {
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
   <div class="container">
+    <div class="brand">Static Publish Platform</div>
     <h1>登录</h1>
+    <p class="subtitle">欢迎回来，请登录您的账号</p>
     <div class="error" id="error"></div>
     <form id="loginForm">
       <div class="form-group">
         <label for="email">邮箱</label>
-        <input type="email" id="email" name="email" required>
+        <input type="email" id="email" name="email" placeholder="name@example.com" required>
       </div>
       <div class="form-group">
         <label for="password">密码</label>
-        <input type="password" id="password" name="password" required>
+        <input type="password" id="password" name="password" placeholder="输入密码" required>
       </div>
       <button type="submit">登录</button>
     </form>
@@ -47,16 +182,16 @@
       const email = document.getElementById('email').value;
       const password = document.getElementById('password').value;
       const errorDiv = document.getElementById('error');
-      
+
       try {
         const response = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
         });
-        
+
         const data = await response.json();
-        
+
         if (response.ok) {
           window.location.href = '/console';
         } else {

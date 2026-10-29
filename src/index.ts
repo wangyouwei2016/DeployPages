@@ -9,6 +9,8 @@ import { authRouter } from './auth-routes.js';
 import { appsRouter } from './apps-routes.js';
 import { versionsRouter } from './versions-routes.js';
 import { quotaRouter } from './quota-routes.js';
+import { apiKeyRouter } from './api-key-routes.js';
+import { adminRouter } from './admin-routes.js';
 import './migrate.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -32,6 +34,12 @@ app.use('/api/apps', versionsRouter);
 
 // Quota routes
 app.use('/api/quota', quotaRouter);
+
+// API Key routes
+app.use('/api/api-keys', apiKeyRouter);
+
+// Admin routes
+app.use('/api/admin', adminRouter);
 
 // Serve static files
 app.use(express.static(path.join(__dirname, '../public')));
@@ -57,6 +65,15 @@ app.get('/console', (req, res) => {
     return;
   }
   res.sendFile(path.join(__dirname, '../public/console.html'));
+});
+
+// Admin route - serve admin page (admin only)
+app.get('/admin', (req, res) => {
+  if (!req.user || !req.user.isAdmin) {
+    res.redirect('/login.html');
+    return;
+  }
+  res.sendFile(path.join(__dirname, '../public/admin.html'));
 });
 
 // Start server only when run directly (not during tests)
