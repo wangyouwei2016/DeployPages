@@ -1,6 +1,6 @@
 # Static Publish Platform
 
-自托管多用户静态网站发布平台，支持版本管理、一键回滚，并提供 MCP Server 供 AI Agent 程序化调用。
+自托管多用户静态网站发布平台，支持版本管理、一键回滚，并提供 REST API 供 Agent 程序化调用。
 
 ## 目录
 
@@ -11,7 +11,6 @@
   - [Web 控制台](#web-控制台)
   - [API 接口](#api-接口)
   - [API Key 管理](#api-key-管理)
-  - [MCP Server](#mcp-server)
   - [管理员面板](#管理员面板)
 - [配置参考](#配置参考)
 - [开发指南](#开发指南)
@@ -30,7 +29,6 @@
 | 域名隔离 | 管理域与站点域分离，Cookie 互不干扰 |
 | 配额保护 | 每用户应用数上限 + 全局磁盘配额 |
 | API Key | 创建 Bearer Token，供程序化访问所有 API |
-| MCP Server | AI Agent 通过 MCP 协议调用发布、回滚等操作 |
 | 管理面板 | 管理员查看所有用户和应用，系统统计 |
 
 ---
@@ -43,7 +41,6 @@
 │                                                         │
 │   浏览器 ──→ Web 控制台 (cookie 认证)                     │
 │   curl  ──→ REST API  (Bearer token 认证)                │
-│   AI Agent → MCP Server → REST API (Bearer token 认证)   │
 └──────────────────────┬──────────────────────────────────┘
                        │
                        ▼
@@ -78,7 +75,6 @@
 | 文件存储 | 本地文件系统 + 符号链接 |
 | 反向代理 | Nginx（管理域代理 + 站点域直接服务静态文件） |
 | 前端 | 原生 HTML/CSS/JS，ElevenLabs 风格设计 |
-| MCP | @modelcontextprotocol/sdk，stdio 传输 |
 | 测试 | Vitest + supertest |
 
 ### 文件存储结构
@@ -286,101 +282,6 @@ curl -b cookies.txt -X DELETE http://localhost:3000/api/api-keys/1
 - 请妥善保管，不要提交到代码仓库或分享给他人
 - 怀疑泄露时立即在控制台中撤销
 
-### MCP Server
-
-MCP (Model Context Protocol) Server 让 AI Agent 通过标准 MCP 协议操作发布平台。
-
-#### 架构
-
-```
-AI Agent (Qoder CLI / Claude / etc.)
-  ↕ MCP 协议 (stdio)
-MCP Server (独立 Node.js 进程)
-  ↕ HTTP + Bearer Token
-Platform API (Express, port 3000)
-```
-
-#### 安装与构建
-
-```bash
-cd mcp-server
-npm install
-npm run build
-```
-
-#### 配置
-
-MCP Server 通过环境变量配置：
-
-| 变量 | 默认值 | 说明 |
-|------|--------|------|
-| `PLATFORM_API_URL` | `http://localhost:3000` | 平台 API 地址 |
-| `PLATFORM_API_KEY` | (必填) | `spk_...` 格式的 API Key |
-
-#### 注册到 Qoder CLI
-
-在 `.qoder/settings.local.json` 中添加：
-
-```json
-{
-  "mcpServers": {
-    "static-publish": {
-      "command": "node",
-      "args": ["/path/to/mcp-server/dist/index.js"],
-      "env": {
-        "PLATFORM_API_URL": "http://localhost:3000",
-        "PLATFORM_API_KEY": "spk_your-api-key-here"
-      }
-    }
-  }
-}
-```
-
-#### 可用工具 (7 个)
-
-| 工具 | 参数 | 说明 |
-|------|------|------|
-| `list_apps` | 无 | 列出当前用户所有应用及站点 URL |
-| `create_app` | `slug`, `title` | 创建新应用，返回站点 URL |
-| `upload_version` | `slug`, `file_path` | 读取本地 Zip 文件上传为新版本 |
-| `list_versions` | `slug` | 列出应用的所有版本 |
-| `rollback` | `slug`, `version_number` | 回滚到指定版本 |
-| `delete_app` | `slug` | 删除应用（slug 永久保留） |
-| `get_quota` | 无 | 查询配额使用情况 |
-
-#### 使用示例
-
-Agent 调用 MCP 工具的典型流程：
-
-```
-# 1. 创建应用
-Agent → create_app(slug="my-site", title="我的网站")
-← 成功: "应用已创建。访问地址: https://my-site.apps.example.com"
-
-# 2. 上传版本
-Agent → upload_version(slug="my-site", file_path="/path/to/dist.zip")
-← 成功: "版本 1 已发布。访问地址: https://my-site.apps.example.com"
-
-# 3. 查看版本
-Agent → list_versions(slug="my-site")
-← 版本列表: [{version: 1, size: "2.3 MB", date: "2026-10-29"}]
-
-# 4. 回滚
-Agent → rollback(slug="my-site", version_number=1)
-← 成功: "已回滚到版本 1"
-```
-
-#### 错误处理
-
-所有工具不抛异常，统一返回错误信息：
-
-| HTTP 状态码 | 含义 |
-|-------------|------|
-| 401 | API Key 无效或已撤销 |
-| 403 | 配额不足或权限不够 |
-| 404 | 应用不存在 |
-| 409 | Slug 已被占用 |
-
 ### 管理员面板
 
 默认管理员账号：`admin@example.com` / `admin123`
@@ -455,15 +356,11 @@ static-publish-platform/
 │   ├── register.html         # 注册页
 │   ├── console.html          # 控制台
 │   └── admin.html            # 管理员面板
-├── mcp-server/               # MCP Server 独立项目
-│   ├── src/index.ts          # 7 个工具定义
-│   ├── package.json
-│   └── tsconfig.json
 ├── nginx/
 │   └── nginx.conf            # Nginx 配置模板
 ├── data/                     # SQLite 数据库目录
 ├── .qoder/
-│   └── settings.local.json   # MCP 注册配置
+│   └── settings.local.json   # Qoder CLI 本地配置
 ├── .env                      # 环境变量
 ├── package.json
 ├── tsconfig.json
