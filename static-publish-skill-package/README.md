@@ -12,7 +12,7 @@
 ./install.sh
 ```
 
-脚本会自动检测当前项目中的 skill 目录（`.qoder/skills`、`.opencode/skills`、`.agents/skills`）或用户级目录（`~/.qoder-cn/skills`、`~/.config/opencode/skills`），并把 skill 复制过去。
+脚本会自动检测当前项目中的 skill 目录（`.qoder/skills`、`.opencode/skills`、`.agents/skills`）或用户级目录（`~/.qoder-cn/skills`、`~/.config/opencode/skills`），并把 skill 复制过去，同时在 `commands/` 目录写入 `/static-publish` 斜杠命令，确保它出现在命令与 `/skills` 列表中。
 
 也可以手动指定目标目录：
 
