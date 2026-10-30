@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { db } from './db.js';
 import { requireAdmin } from './auth.js';
+import { toIsoUtc } from './time.js';
 
 const router = Router();
 
@@ -13,7 +14,9 @@ router.get('/users', requireAdmin, (req: Request, res: Response) => {
     ORDER BY created_at DESC
   `).all() as any[];
 
-  res.status(200).json({ users });
+  res.status(200).json({
+    users: users.map(u => ({ ...u, created_at: toIsoUtc(u.created_at) })),
+  });
 });
 
 // GET /api/admin/apps - List all apps from all users (admin only)
@@ -34,7 +37,9 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
     ORDER BY a.created_at DESC
   `).all() as any[];
 
-  res.status(200).json({ apps });
+  res.status(200).json({
+    apps: apps.map(a => ({ ...a, created_at: toIsoUtc(a.created_at) })),
+  });
 });
 
 // GET /api/admin/stats - Get system statistics (admin only)

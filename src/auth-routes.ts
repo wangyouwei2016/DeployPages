@@ -10,6 +10,7 @@ import {
   requireAuth,
 } from './auth.js';
 import { config } from './config.js';
+import { toIsoUtc } from './time.js';
 
 const router = Router();
 
@@ -106,7 +107,7 @@ router.post('/login', async (req: Request, res: Response) => {
     });
 
     // Return user info
-    const userInfo = { id: user.id, email: user.email, createdAt: user.created_at };
+    const userInfo = { id: user.id, email: user.email, createdAt: toIsoUtc(user.created_at) };
     res.status(200).json({ user: userInfo });
   } catch (error) {
     console.error('Login error:', error);
@@ -140,7 +141,7 @@ router.get('/me', requireAuth, (req: Request, res: Response) => {
     return;
   }
 
-  const userInfo = { id: user.id, email: user.email, createdAt: user.created_at, isAdmin: user.is_admin === 1 };
+  const userInfo = { id: user.id, email: user.email, createdAt: toIsoUtc(user.created_at), isAdmin: user.is_admin === 1 };
   res.status(200).json({ user: userInfo });
 });
 

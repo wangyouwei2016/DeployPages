@@ -6,6 +6,7 @@ import { db } from './db.js';
 import { requireAuth } from './auth.js';
 import { validateZip, extractZip } from './zip-validator.js';
 import { config } from './config.js';
+import { toIsoUtc } from './time.js';
 
 const router = Router();
 
@@ -112,7 +113,8 @@ router.post('/:slug/versions', requireAuth, (req: Request, res: Response) => {
           appId: app.id,
           versionNumber: nextVersion,
           bundleSize: validationResult.totalSize,
-          createdAt: new Date().toISOString(),
+          createdAt: toIsoUtc(db.prepare('SELECT created_at FROM versions WHERE id = ?').get(versionId) as any as string)
+            ?? new Date().toISOString(),
         },
       });
     } catch (error) {
@@ -152,7 +154,7 @@ router.get('/:slug/versions', requireAuth, (req: Request, res: Response) => {
         appId: v.app_id,
         versionNumber: v.version_number,
         bundleSize: v.bundle_size,
-        createdAt: v.created_at,
+        createdAt: toIsoUtc(v.created_at),
       })),
     });
   } catch (error) {
@@ -223,7 +225,7 @@ router.post('/:slug/rollback', requireAuth, (req: Request, res: Response) => {
         appId: version.app_id,
         versionNumber: version.version_number,
         bundleSize: version.bundle_size,
-        createdAt: version.created_at,
+        createdAt: toIsoUtc(version.created_at),
       },
     });
   } catch (error) {

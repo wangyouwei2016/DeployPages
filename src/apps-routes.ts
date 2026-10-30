@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db } from './db.js';
 import { requireAuth } from './auth.js';
 import { config } from './config.js';
+import { toIsoUtc } from './time.js';
 
 const router = Router();
 
@@ -66,7 +67,7 @@ router.post('/', requireAuth, (req: Request, res: Response) => {
         slug: app.slug,
         title: app.title,
         activeVersionId: app.active_version_id,
-        createdAt: app.created_at,
+        createdAt: toIsoUtc(app.created_at),
       },
     });
   } catch (error) {
@@ -89,7 +90,7 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
         slug: app.slug,
         title: app.title,
         activeVersionId: app.active_version_id,
-        createdAt: app.created_at,
+        createdAt: toIsoUtc(app.created_at),
       })),
     });
   } catch (error) {

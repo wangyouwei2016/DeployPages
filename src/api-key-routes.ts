@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { db } from './db.js';
 import { generateApiKey, requireAuth } from './auth.js';
+import { toIsoUtc } from './time.js';
 
 const router = Router();
 
@@ -9,7 +10,13 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
     'SELECT id, key_prefix, key_value, name, created_at, last_used_at FROM api_keys WHERE user_id = ? ORDER BY created_at DESC'
   ).all(req.user!.userId) as any[];
 
-  res.status(200).json({ keys });
+  res.status(200).json({
+    keys: keys.map(k => ({
+      ...k,
+      created_at: toIsoUtc(k.created_at),
+      last_used_at: toIsoUtc(k.last_used_at),
+    })),
+  });
 });
 
 router.post('/', requireAuth, (req: Request, res: Response) => {
