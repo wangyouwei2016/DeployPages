@@ -107,14 +107,18 @@ router.post('/:slug/versions', requireAuth, (req: Request, res: Response) => {
       // Update app's active version
       db.prepare('UPDATE apps SET active_version_id = ? WHERE id = ?').run(versionId, app.id);
 
+      // Read back the stored timestamp so the response matches the DB value.
+      const stored = db.prepare('SELECT created_at FROM versions WHERE id = ?').get(versionId) as
+        | { created_at: string }
+        | undefined;
+
       res.status(201).json({
         version: {
           id: versionId,
           appId: app.id,
           versionNumber: nextVersion,
           bundleSize: validationResult.totalSize,
-          createdAt: toIsoUtc(db.prepare('SELECT created_at FROM versions WHERE id = ?').get(versionId) as any as string)
-            ?? new Date().toISOString(),
+          createdAt: toIsoUtc(stored?.created_at) ?? new Date().toISOString(),
         },
       });
     } catch (error) {

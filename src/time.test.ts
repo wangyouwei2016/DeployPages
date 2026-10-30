@@ -28,4 +28,10 @@ describe('toIsoUtc', () => {
   it('returns the original value when unparseable', () => {
     expect(toIsoUtc('not-a-date')).toBe('not-a-date');
   });
+
+  it('never throws for non-string input (defensive)', () => {
+    // Regression: passing a SQLite row object must not throw inside a request handler.
+    expect(toIsoUtc({ created_at: '2026-10-30 06:00:00' } as any)).toBeNull();
+    expect(toIsoUtc(123 as any)).toBeNull();
+  });
 });

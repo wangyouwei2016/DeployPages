@@ -8,7 +8,7 @@
  * makes the timezone explicit so every consumer parses it correctly.
  */
 export function toIsoUtc(value: string | null | undefined): string | null {
-  if (!value) return null;
+  if (typeof value !== 'string' || value === '') return null;
   // Already ISO-8601 with timezone info (e.g. from `new Date().toISOString()`).
   if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(value)) {
     const d = new Date(value);
