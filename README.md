@@ -282,6 +282,124 @@ curl -b cookies.txt -X DELETE http://localhost:3000/api/api-keys/1
 - 请妥善保管，不要提交到代码仓库或分享给他人
 - 怀疑泄露时立即在控制台中撤销
 
+### Qoder CLI Skill
+
+项目内置了 `static-publish` skill，可通过 Qoder CLI 用自然语言把本地静态站点发布到平台。首次使用会交互式引导配置，日常发布只需提供应用 slug 即可。
+
+#### 1. 安装 skill
+
+```bash
+ln -s ../../skills/static-publish .qoder/skills/static-publish
+```
+
+然后重启 Qoder CLI 会话，或运行 `/skills reload` 使 skill 生效。
+
+#### 2. 首次配置 API Key
+
+触发 skill：
+
+```text
+/static-publish
+```
+
+首次使用时会提示：
+
+1. 打开控制台 `https://console.agentic-ai.ali.bba.cloud.bmw/`；
+2. 登录后进入「配额与 API Keys」，点击「创建 API Key」；
+3. 将 Key 粘贴到对话中。
+
+验证通过后，skill 会询问是否把配置写入 `.static-publish.json`。选择「是」则自动生成如下文件：
+
+```json
+{
+  "apiUrl": "https://console.agentic-ai.ali.bba.cloud.bmw",
+  "apiKey": "spk_..."
+}
+```
+
+`.static-publish.json` 已加入 `.gitignore`，不会提交到仓库。
+
+> 如果控制台使用自签名 HTTPS 证书，可在命令或环境变量中加上 `--insecure`：
+> ```bash
+> export STATIC_PUBLISH_INSECURE=1
+> /static-publish
+> ```
+
+#### 3. 发布应用
+
+配置完成后，在要发布的项目目录内触发 skill。skill 会自动识别技术栈、执行构建、打包并上传，**最少只需要填 slug**。
+
+```text
+把当前项目发布到静态平台
+```
+
+交互过程：
+
+1. 选择「发布静态站点」；
+2. 输入应用 slug（如 `my-site`）；
+3. 标题可选，默认与 slug 相同；
+4. skill 自动检测构建输出目录（`dist`/`build`/`out` 或框架默认值），生成 zip 并上传；
+5. 返回版本号和访问地址，例如 `https://my-site.agentic-ai.ali.bba.cloud.bmw`。
+
+#### 4. 常用示例
+
+**Vite / Vue / React 项目**
+
+```text
+/static-publish --app my-site
+```
+
+skill 会自动运行 `npm run build` 并发布 `dist/`。
+
+**已有构建产物目录**
+
+```text
+/static-publish ./dist --app my-site
+```
+
+**纯静态目录（无构建脚本）**
+
+```text
+/static-publish --app my-site
+```
+
+skill 会直接打包当前目录。
+
+**回滚到指定版本**
+
+```text
+回滚 my-site 到版本 1
+```
+
+#### 5. 支持的交互命令
+
+| 自然语言 | 说明 |
+|----------|------|
+| `把当前目录发布到静态平台` | 自动构建、打包、发布 |
+| `列出我的应用` | 查看所有应用 |
+| `查看 my-site 的版本` | 列出应用版本 |
+| `回滚 my-site 到版本 2` | 回滚到指定版本 |
+| `验证 API 连接` | 检查 Key 是否有效 |
+
+#### 6. 手动配置（可选）
+
+如果不使用交互式配置，也可以直接设置环境变量：
+
+```bash
+export STATIC_PUBLISH_API_URL=https://console.agentic-ai.ali.bba.cloud.bmw
+export STATIC_PUBLISH_API_KEY=spk_...
+/static-publish --app my-site
+```
+
+或创建 `.static-publish.json`：
+
+```json
+{
+  "apiUrl": "https://console.agentic-ai.ali.bba.cloud.bmw",
+  "apiKey": "spk_..."
+}
+```
+
 ### 管理员面板
 
 默认管理员账号：`admin@example.com` / `admin123`
