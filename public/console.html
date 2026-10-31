@@ -3,44 +3,72 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>控制台 - Static Publish Platform</title>
+  <title>控制台 - Static Publish</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root {
-      --color-eggshell: #fdfcfc;
-      --color-warm-taupe: #f5f3f1;
-      --color-stone: #ebe8e4;
-      --color-ink: #000000;
-      --color-graphite: #44403b;
-      --color-smoke: #777169;
-      --color-ash: #a59f97;
-      --color-border: #e5e5e5;
-      --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --radius-cards: 20px;
-      --radius-inputs: 4px;
-      --radius-buttons: 9999px;
-      --radius-tags: 9999px;
-      --shadow-subtle: rgba(0, 0, 0, 0.4) 0px 0px 1px 0px, rgba(0, 0, 0, 0.04) 0px 1px 1px 0px, rgba(0, 0, 0, 0.04) 0px 2px 4px 0px;
-      --shadow-inset: rgba(0, 0, 0, 0.075) 0px 0px 0px 0.5px inset;
+      /* Colors */
+      --color-paper-white: #fafafa;
+      --color-pure-white: #ffffff;
+      --color-hairline: #ebebeb;
+      --color-ash: #c9c9c9;
+      --color-smoke: #a8a8a8;
+      --color-graphite: #8f8f8f;
+      --color-slate: #7d7d7d;
+      --color-stone: #666666;
+      --color-charcoal: #4d4d4d;
+      --color-obsidian: #171717;
+      --color-carbon: #000000;
+      --color-terminal-green: #297a3a;
+
+      /* Typography */
+      --font-geist-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-geist-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      /* Spacing */
+      --spacing-4: 4px;
+      --spacing-6: 6px;
+      --spacing-8: 8px;
+      --spacing-12: 12px;
+      --spacing-14: 14px;
+      --spacing-16: 16px;
+      --spacing-20: 20px;
+      --spacing-24: 24px;
+      --spacing-32: 32px;
+      --spacing-40: 40px;
+
+      /* Radius */
+      --radius-cards: 6px;
+      --radius-buttons: 6px;
+      --radius-pills: 9999px;
+      --radius-nav: 2px;
+
+      /* Shadows */
+      --shadow-card: rgba(0, 0, 0, 0.08) 0px 0px 0px 1px, rgb(250, 250, 250) 0px 0px 0px 2px;
+      --shadow-ghost: rgb(235, 235, 235) 0px 0px 0px 1px;
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      font-family: var(--font-inter);
-      background: var(--color-eggshell);
-      color: var(--color-ink);
+      font-family: var(--font-geist-sans);
+      background: var(--color-paper-white);
+      color: var(--color-obsidian);
+      font-size: 14px;
+      line-height: 1.5;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* ── Header ── */
+    /* Header */
     .header {
-      background: var(--color-eggshell);
-      padding: 0 48px;
-      height: 56px;
-      border-bottom: 1px solid var(--color-stone);
+      height: 64px;
+      padding: 0 var(--spacing-24);
+      background: rgba(250, 250, 250, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -49,364 +77,391 @@
       z-index: 100;
     }
 
-    .header h1 {
-      font-weight: 300;
-      font-size: 18px;
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-8);
+      color: var(--color-obsidian);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
       letter-spacing: -0.01em;
-      color: var(--color-ink);
     }
 
-    .user-info {
+    .brand-mark {
+      color: var(--color-carbon);
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .user-actions {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: var(--spacing-12);
     }
 
-    .user-info span {
-      color: var(--color-smoke);
-      font-size: 14px;
+    .user-email {
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-graphite);
+      letter-spacing: 0.02em;
     }
 
-    /* ── Buttons ── */
+    /* Buttons */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 10px 20px;
-      background: var(--color-ink);
-      color: var(--color-eggshell);
-      border: 1px solid var(--color-ink);
+      padding: 8px 16px;
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      border: none;
       border-radius: var(--radius-buttons);
-      font-family: var(--font-inter);
+      font-family: var(--font-geist-sans);
       font-size: 14px;
-      font-weight: 500;
-      letter-spacing: 0.01em;
+      font-weight: 400;
+      line-height: 1.43;
       cursor: pointer;
-      transition: opacity 0.15s ease;
+      transition: background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
       white-space: nowrap;
+      text-decoration: none;
     }
 
-    .btn:hover { opacity: 0.85; }
-
-    .btn-outline {
-      background: var(--color-eggshell);
-      color: var(--color-ink);
-      border: 1px solid var(--color-border);
+    .btn:hover {
+      background: var(--color-carbon);
     }
 
-    .btn-outline:hover {
-      background: var(--color-warm-taupe);
-      opacity: 1;
+    .btn-ghost {
+      background: transparent;
+      color: var(--color-charcoal);
+      box-shadow: var(--shadow-ghost);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(0, 0, 0, 0.02);
+      color: var(--color-obsidian);
     }
 
     .btn-danger {
-      background: #dc2626;
-      color: white;
-      border-color: #dc2626;
+      background: transparent;
+      color: var(--color-charcoal);
+      box-shadow: var(--shadow-ghost);
     }
 
-    .btn-danger:hover { opacity: 0.85; }
+    .btn-danger:hover {
+      background: rgba(0, 0, 0, 0.02);
+      color: var(--color-obsidian);
+    }
 
     .btn-warning {
-      background: var(--color-eggshell);
-      color: var(--color-ink);
-      border: 1px solid var(--color-border);
+      background: var(--color-pure-white);
+      color: var(--color-obsidian);
+      box-shadow: var(--shadow-ghost);
     }
 
     .btn-warning:hover {
-      background: var(--color-warm-taupe);
-      opacity: 1;
+      background: rgba(0, 0, 0, 0.02);
     }
 
     .btn-sm {
-      padding: 6px 14px;
+      padding: 6px 12px;
       font-size: 13px;
     }
 
-    /* ── Container ── */
+    .btn-pill {
+      border-radius: var(--radius-pills);
+    }
+
+    .btn-copy {
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+
+    /* Container */
     .container {
       max-width: 1280px;
       margin: 0 auto;
-      padding: 48px;
+      padding: var(--spacing-40) var(--spacing-24);
     }
 
-    /* ── Sections ── */
-    .section {
-      background: var(--color-warm-taupe);
-      padding: 32px;
+    .console-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+      gap: var(--spacing-24);
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .console-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--color-pure-white);
       border-radius: var(--radius-cards);
-      margin-bottom: 24px;
+      box-shadow: var(--shadow-card);
+      padding: var(--spacing-16);
     }
 
-    .section-compact {
-      padding: 20px;
-      margin-bottom: 16px;
-    }
-
-    .section-compact .section-header {
-      margin-bottom: 12px;
-    }
-
-    .section-compact .section-header h2 {
-      font-size: 22px;
-      letter-spacing: -0.44px;
-    }
-
-    .section-header {
+    .card-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
+      align-items: flex-start;
+      gap: var(--spacing-16);
+      margin-bottom: var(--spacing-16);
     }
 
-    .section h2 {
-      font-weight: 300;
-      font-size: 32px;
-      line-height: 1.13;
-      letter-spacing: -0.64px;
-      color: var(--color-ink);
+    .card-header:last-child {
+      margin-bottom: 0;
     }
 
-    /* ── Quota ── */
-    .quota-grid {
+    .eyebrow {
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
+      color: var(--color-slate);
+      margin-bottom: var(--spacing-8);
+    }
+
+    .card-title {
+      font-family: var(--font-geist-sans);
+      font-size: 18px;
+      font-weight: 500;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--color-obsidian);
+    }
+
+    /* Right sidebar cards */
+    .sidebar {
       display: flex;
-      gap: 24px;
-      margin-top: 8px;
+      flex-direction: column;
+      gap: var(--spacing-16);
+    }
+
+    /* Quota */
+    .quota-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--spacing-16);
     }
 
     .quota-item {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: var(--spacing-4);
     }
 
     .quota-label {
-      font-size: 13px;
-      color: var(--color-smoke);
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
       font-weight: 400;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
+      color: var(--color-slate);
     }
 
     .quota-value {
+      font-family: var(--font-geist-sans);
       font-size: 20px;
-      font-weight: 300;
-      color: var(--color-ink);
-      letter-spacing: -0.01em;
+      font-weight: 500;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: var(--color-obsidian);
     }
 
     .quota-value span {
       color: var(--color-ash);
-      font-size: 14px;
+      font-size: 13px;
+      font-weight: 400;
+      letter-spacing: normal;
     }
 
-    /* ── Quota + API Keys (compact) ── */
-    .quota-keys-layout {
-      display: grid;
-      grid-template-columns: 1fr 1.5fr;
-      gap: 16px;
-    }
-
-    @media (max-width: 900px) {
-      .quota-keys-layout {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .quota-panel {
-      padding: 16px;
-      background: var(--color-eggshell);
-      border: 1px solid var(--color-stone);
-      border-radius: 12px;
-    }
-
-    .keys-panel {
-      padding: 16px;
-      background: var(--color-eggshell);
-      border: 1px solid var(--color-stone);
-      border-radius: 12px;
-    }
-
+    /* API Keys */
     .keys-list {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: var(--spacing-8);
     }
 
     .key-item {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 8px 12px;
-      background: var(--color-warm-taupe);
-      border: 1px solid var(--color-stone);
-      border-radius: 8px;
+      gap: var(--spacing-12);
+      padding: var(--spacing-12);
+      background: var(--color-paper-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
     }
 
     .key-item-info {
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      gap: 2px;
       min-width: 0;
     }
 
     .key-item-info h4 {
       font-weight: 500;
-      font-size: 13px;
-      color: var(--color-ink);
+      font-size: 14px;
+      color: var(--color-obsidian);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .key-item-info span {
+      font-family: var(--font-geist-mono);
       font-size: 11px;
-      color: var(--color-ash);
-      font-family: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--color-graphite);
+      letter-spacing: 0.02em;
     }
 
     .key-item-actions {
       display: flex;
-      gap: 6px;
+      gap: var(--spacing-8);
       flex-shrink: 0;
     }
 
-    /* ── App List ── */
+    /* App List */
     .apps-list {
-      margin-top: 16px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: var(--spacing-12);
     }
 
     .app-item {
-      padding: 24px;
-      background: var(--color-eggshell);
-      border: 1px solid var(--color-stone);
-      border-radius: 16px;
-      transition: border-color 0.15s ease;
+      padding: var(--spacing-20);
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-card);
+      transition: box-shadow 0.15s ease;
     }
 
     .app-item:hover {
-      border-color: var(--color-ash);
+      box-shadow: rgba(0, 0, 0, 0.12) 0px 0px 0px 1px, rgb(250, 250, 250) 0px 0px 0px 2px;
     }
 
     .app-header {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 16px;
+      gap: var(--spacing-16);
     }
 
     .app-info h3 {
       font-weight: 500;
       font-size: 18px;
-      color: var(--color-ink);
-      margin-bottom: 4px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--color-obsidian);
+      margin-bottom: var(--spacing-4);
     }
 
     .app-info p {
-      color: var(--color-smoke);
       font-size: 13px;
+      color: var(--color-graphite);
       line-height: 1.5;
     }
 
     .app-actions {
       display: flex;
-      gap: 8px;
+      gap: var(--spacing-8);
       flex-shrink: 0;
     }
 
-    /* ── Site URL ── */
     .site-url {
-      margin-top: 16px;
-      padding: 10px 16px;
-      background: var(--color-warm-taupe);
-      border: 1px solid var(--color-stone);
-      border-radius: 10px;
-      font-size: 14px;
+      margin-top: var(--spacing-16);
+      padding: var(--spacing-12) var(--spacing-14);
+      background: var(--color-paper-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+      font-size: 13px;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: var(--spacing-8);
     }
 
     .site-url span {
-      color: var(--color-smoke);
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
+      color: var(--color-slate);
       white-space: nowrap;
-      font-size: 13px;
     }
 
     .site-url a {
-      color: var(--color-ink);
+      color: var(--color-obsidian);
       text-decoration: none;
       word-break: break-all;
       font-weight: 500;
     }
 
-    .site-url a:hover { text-decoration: underline; }
-
-    .copy-btn {
-      padding: 4px 12px;
-      background: var(--color-ink);
-      color: var(--color-eggshell);
-      border: none;
-      border-radius: var(--radius-buttons);
-      cursor: pointer;
-      font-family: var(--font-inter);
-      font-size: 12px;
-      font-weight: 500;
-      white-space: nowrap;
-      transition: opacity 0.15s ease;
+    .site-url a:hover {
+      text-decoration: underline;
     }
 
-    .copy-btn:hover { opacity: 0.85; }
-
-    /* ── Versions ── */
+    /* Versions */
     .versions-section {
-      margin-top: 16px;
-      padding-top: 16px;
-      border-top: 1px solid var(--color-stone);
+      margin-top: var(--spacing-16);
+      padding-top: var(--spacing-16);
+      border-top: 1px solid var(--color-hairline);
       display: none;
     }
 
     .versions-section.active { display: block; }
 
     .version-item {
-      padding: 16px;
-      border: 1px solid var(--color-stone);
-      border-radius: 12px;
-      margin-bottom: 8px;
+      padding: var(--spacing-14);
+      background: var(--color-paper-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+      margin-bottom: var(--spacing-8);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      background: var(--color-warm-taupe);
+      gap: var(--spacing-12);
     }
 
     .version-item.active {
-      border-color: var(--color-ink);
-      background: var(--color-eggshell);
+      box-shadow: var(--shadow-card);
+      background: var(--color-pure-white);
     }
 
     .version-info h4 {
       font-weight: 500;
       font-size: 14px;
-      color: var(--color-ink);
+      color: var(--color-obsidian);
       margin-bottom: 2px;
     }
 
     .version-info p {
-      color: var(--color-smoke);
-      font-size: 13px;
+      font-size: 12px;
+      color: var(--color-graphite);
     }
 
     .badge {
       display: inline-block;
-      padding: 2px 10px;
-      background: var(--color-ink);
-      color: var(--color-eggshell);
-      border-radius: var(--radius-tags);
-      font-size: 11px;
+      padding: 2px 8px;
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      border-radius: var(--radius-pills);
+      font-family: var(--font-geist-mono);
+      font-size: 10px;
       font-weight: 500;
-      margin-left: 8px;
+      letter-spacing: 0.04em;
+      margin-left: var(--spacing-8);
       vertical-align: middle;
+      text-transform: uppercase;
     }
 
-    /* ── Modal ── */
+    /* Modal */
     .modal {
       display: none;
       position: fixed;
@@ -414,73 +469,79 @@
       left: 0;
       width: 100%;
       height: 100%;
-      background: rgba(0, 0, 0, 0.3);
+      background: rgba(23, 23, 23, 0.25);
       backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
       justify-content: center;
       align-items: center;
       z-index: 1000;
+      padding: var(--spacing-24);
     }
 
     .modal.active { display: flex; }
 
     .modal-content {
-      background: var(--color-eggshell);
-      padding: 40px;
+      background: var(--color-pure-white);
+      padding: var(--spacing-32);
       border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-card);
       width: 100%;
-      max-width: 480px;
-      box-shadow: var(--shadow-subtle);
+      max-width: 440px;
     }
 
     .modal-content h3 {
-      font-weight: 300;
-      font-size: 28px;
-      letter-spacing: -0.56px;
-      margin-bottom: 8px;
-      color: var(--color-ink);
+      font-family: var(--font-geist-sans);
+      font-size: 24px;
+      font-weight: 500;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      margin-bottom: var(--spacing-8);
+      color: var(--color-obsidian);
     }
 
     .modal-content p {
-      color: var(--color-smoke);
-      font-size: 15px;
+      color: var(--color-graphite);
+      font-size: 14px;
       line-height: 1.5;
-      margin-bottom: 4px;
+      margin-bottom: var(--spacing-4);
     }
 
     .form-group {
-      margin-bottom: 20px;
+      margin-bottom: var(--spacing-20);
     }
 
     .form-group label {
       display: block;
-      margin-bottom: 8px;
-      color: var(--color-graphite);
-      font-size: 14px;
+      margin-bottom: var(--spacing-8);
+      color: var(--color-obsidian);
+      font-size: 13px;
       font-weight: 500;
     }
 
     .form-group input {
       width: 100%;
-      padding: 12px 16px;
-      border: 1px solid var(--color-stone);
-      border-radius: var(--radius-inputs);
-      font-family: var(--font-inter);
-      font-size: 15px;
-      color: var(--color-ink);
-      background: var(--color-eggshell);
-      transition: border-color 0.15s ease;
+      padding: 10px 14px;
+      border: none;
+      border-radius: var(--radius-buttons);
+      box-shadow: var(--shadow-ghost);
+      font-family: var(--font-geist-sans);
+      font-size: 14px;
+      color: var(--color-obsidian);
+      background: var(--color-pure-white);
+      transition: box-shadow 0.15s ease;
     }
 
     .form-group input:focus {
       outline: none;
-      border-color: var(--color-ink);
+      box-shadow: rgba(0, 0, 0, 0.16) 0px 0px 0px 1px, rgb(250, 250, 250) 0px 0px 0px 2px;
     }
 
     .form-group small {
-      color: var(--color-ash);
-      font-size: 13px;
-      margin-top: 6px;
+      color: var(--color-graphite);
+      font-size: 12px;
+      margin-top: var(--spacing-8);
       display: block;
+      line-height: 1.5;
     }
 
     .form-group input[type="file"] {
@@ -490,43 +551,46 @@
 
     .modal-actions {
       display: flex;
-      gap: 8px;
+      gap: var(--spacing-8);
       justify-content: flex-end;
-      margin-top: 28px;
+      margin-top: var(--spacing-24);
     }
 
-    /* ── Alerts ── */
+    /* Alerts */
     .error {
       background: #fef2f2;
-      color: #b91c1c;
+      color: #991b1b;
       padding: 12px 16px;
-      border-radius: 10px;
-      margin-bottom: 20px;
+      border-radius: var(--radius-cards);
+      margin-bottom: var(--spacing-20);
       display: none;
-      font-size: 14px;
-      border: 1px solid #fecaca;
+      font-size: 13px;
+      line-height: 1.5;
+      box-shadow: var(--shadow-ghost);
     }
 
     .success {
       background: #f0fdf4;
       color: #166534;
       padding: 12px 16px;
-      border-radius: 10px;
-      margin-bottom: 20px;
+      border-radius: var(--radius-cards);
+      margin-bottom: var(--spacing-20);
       display: none;
-      font-size: 14px;
-      border: 1px solid #bbf7d0;
+      font-size: 13px;
+      line-height: 1.5;
+      box-shadow: var(--shadow-ghost);
     }
 
     .success-url {
-      margin-top: 8px;
+      margin-top: var(--spacing-8);
       padding: 10px 14px;
-      background: var(--color-warm-taupe);
-      border-radius: 8px;
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
     }
 
     .success-url a {
-      color: var(--color-ink);
+      color: var(--color-obsidian);
       font-weight: 500;
       text-decoration: none;
       word-break: break-all;
@@ -534,90 +598,106 @@
 
     .success-url a:hover { text-decoration: underline; }
 
-    /* ── Empty State ── */
+    /* Empty State */
     .empty-state {
       text-align: center;
-      padding: 48px 24px;
-      color: var(--color-ash);
-      font-size: 15px;
+      padding: var(--spacing-32) var(--spacing-20);
+      color: var(--color-graphite);
+      font-size: 13px;
+      line-height: 1.5;
     }
 
-    /* ── Progress ── */
+    /* Progress */
     .progress {
       width: 100%;
       height: 4px;
-      background: var(--color-stone);
-      border-radius: 2px;
-      margin-top: 16px;
+      background: var(--color-hairline);
+      border-radius: var(--radius-nav);
+      margin-top: var(--spacing-16);
       display: none;
       overflow: hidden;
     }
 
     .progress-bar {
       height: 100%;
-      background: var(--color-ink);
-      border-radius: 2px;
+      background: var(--color-obsidian);
+      border-radius: var(--radius-nav);
       transition: width 0.3s ease;
     }
 
-    /* ── Responsive ── */
+    /* Responsive */
     @media (max-width: 768px) {
-      .header { padding: 0 20px; }
-      .container { padding: 24px 20px; }
-      .section { padding: 24px; }
-      .quota-grid { flex-direction: column; gap: 16px; }
+      .header { padding: 0 var(--spacing-16); }
+      .container { padding: var(--spacing-24) var(--spacing-16); }
       .app-header { flex-direction: column; }
       .app-actions { width: 100%; }
-      .modal-content { margin: 16px; padding: 28px; }
+      .modal-content { padding: var(--spacing-24); }
+      .quota-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>Static Publish Platform</h1>
-    <div class="user-info">
-      <span id="userEmail"></span>
-      <a href="/admin" class="btn btn-outline btn-sm" id="adminLink" style="display: none;">管理员控制台</a>
-      <button class="btn btn-outline btn-sm" id="logoutBtn">退出</button>
+    <a href="/" class="brand">
+      <span class="brand-mark">▲</span>
+      <span>Static Publish</span>
+    </a>
+    <div class="user-actions">
+      <span class="user-email" id="userEmail"></span>
+      <a href="/admin" class="btn btn-ghost btn-sm btn-pill" id="adminLink" style="display: none;">管理员控制台</a>
+      <button class="btn btn-ghost btn-sm btn-pill" id="logoutBtn">退出</button>
     </div>
   </div>
 
   <div class="container">
-    <div class="section section-compact">
-      <div class="section-header">
-        <h2>配额与 API Keys</h2>
-        <button class="btn btn-sm" id="createKeyBtn">创建 API Key</button>
+    <div class="console-grid">
+      <div class="main-column">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="eyebrow">Applications</div>
+              <h2 class="card-title">我的应用</h2>
+            </div>
+            <button class="btn" id="createAppBtn">创建应用</button>
+          </div>
+          <div class="apps-list" id="appsList">
+            <div class="empty-state">暂无应用</div>
+          </div>
+        </div>
       </div>
-      <div class="quota-keys-layout">
-        <div class="quota-panel">
-          <h3 style="font-weight: 500; font-size: 13px; margin-bottom: 12px; color: var(--color-graphite);">配额使用</h3>
+
+      <div class="sidebar">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="eyebrow">Quota</div>
+              <h2 class="card-title">配额使用</h2>
+            </div>
+          </div>
           <div class="quota-grid" id="quotaInfo">
             <div class="quota-item">
               <span class="quota-label">应用</span>
-              <span class="quota-value" id="appQuota" style="font-size:16px;">0<span style="font-size:12px;">/10</span></span>
+              <span class="quota-value" id="appQuota">0<span>/10</span></span>
             </div>
             <div class="quota-item">
               <span class="quota-label">磁盘</span>
-              <span class="quota-value" id="diskQuota" style="font-size:16px;">0 B<span style="font-size:12px;">/10 GB</span></span>
+              <span class="quota-value" id="diskQuota">0 B<span>/10 GB</span></span>
             </div>
           </div>
         </div>
-        <div class="keys-panel">
-          <h3 style="font-weight: 500; font-size: 13px; margin-bottom: 8px; color: var(--color-graphite);">API Keys</h3>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="eyebrow">API Keys</div>
+              <h2 class="card-title">API Keys</h2>
+            </div>
+            <button class="btn btn-sm" id="createKeyBtn">创建</button>
+          </div>
           <div class="keys-list" id="keysList">
-            <div class="empty-state" style="padding:16px;">暂无 API Key</div>
+            <div class="empty-state">暂无 API Key</div>
           </div>
         </div>
-      </div>
-    </div>
-
-    <div class="section">
-      <div class="section-header">
-        <h2>我的应用</h2>
-        <button class="btn" id="createAppBtn">创建应用</button>
-      </div>
-      <div class="apps-list" id="appsList">
-        <div class="empty-state">暂无应用</div>
       </div>
     </div>
   </div>
@@ -639,7 +719,7 @@
           <input type="text" id="title" name="title" required placeholder="我的应用">
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-outline" id="cancelCreateBtn">取消</button>
+          <button type="button" class="btn btn-ghost" id="cancelCreateBtn">取消</button>
           <button type="submit" class="btn">创建</button>
         </div>
       </form>
@@ -663,7 +743,7 @@
           <div class="progress-bar" id="progressBar"></div>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-outline" id="cancelUploadBtn">取消</button>
+          <button type="button" class="btn btn-ghost" id="cancelUploadBtn">取消</button>
           <button type="submit" class="btn">上传并发布</button>
         </div>
       </form>
@@ -676,7 +756,7 @@
       <h3>确认回滚</h3>
       <p>确定要回滚到版本 <strong id="rollbackVersion"></strong> 吗？当前版本将被替换。</p>
       <div class="modal-actions">
-        <button type="button" class="btn btn-outline" id="cancelRollbackBtn">取消</button>
+        <button type="button" class="btn btn-ghost" id="cancelRollbackBtn">取消</button>
         <button type="button" class="btn btn-warning" id="confirmRollbackBtn">确认回滚</button>
       </div>
     </div>
@@ -686,10 +766,22 @@
   <div class="modal" id="deleteModal">
     <div class="modal-content">
       <h3>确认删除</h3>
-      <p>确定要删除应用 "<span id="deleteAppName" style="font-weight:500;color:var(--color-ink);"></span>" 吗？此操作不可撤销，slug 将被永久占用。</p>
+      <p>确定要删除应用 "<span id="deleteAppName" style="font-weight:500;color:var(--color-obsidian);"></span>" 吗？此操作不可撤销，slug 将被永久占用。</p>
       <div class="modal-actions">
-        <button type="button" class="btn btn-outline" id="cancelDeleteBtn">取消</button>
+        <button type="button" class="btn btn-ghost" id="cancelDeleteBtn">取消</button>
         <button type="button" class="btn btn-danger" id="confirmDeleteBtn">删除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Revoke API Key Confirmation Modal -->
+  <div class="modal" id="revokeKeyModal">
+    <div class="modal-content">
+      <h3>确认撤销</h3>
+      <p>确定要撤销 API Key "<span id="revokeKeyName" style="font-weight:500;color:var(--color-obsidian);"></span>" 吗？使用此 key 的 Agent 将无法继续访问。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="cancelRevokeKeyBtn">取消</button>
+        <button type="button" class="btn btn-danger" id="confirmRevokeKeyBtn">撤销</button>
       </div>
     </div>
   </div>
@@ -707,7 +799,7 @@
           <small>用于标识此 key 的用途</small>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-outline" id="cancelCreateKeyBtn">取消</button>
+          <button type="button" class="btn btn-ghost" id="cancelCreateKeyBtn">取消</button>
           <button type="submit" class="btn">创建</button>
         </div>
       </form>
@@ -719,6 +811,8 @@
     let currentUploadSlug = null;
     let currentRollbackSlug = null;
     let currentRollbackVersion = null;
+    let currentRevokeKeyId = null;
+    let currentRevokeKeyName = '';
     let siteDomain = '';
 
     async function init() {
@@ -787,11 +881,11 @@
               </div>
               <div class="app-actions">
                 <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">发布</button>
-                <button class="btn btn-outline btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">版本</button>
+                <button class="btn btn-ghost btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">版本</button>
                 <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">删除</button>
               </div>
             </div>
-            ${siteUrl ? `<div class="site-url"><span>访问地址</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="copy-btn" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
+            ${siteUrl ? `<div class="site-url"><span>访问地址</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-copy" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
             <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
           </div>
         `}).join('');
@@ -1076,8 +1170,8 @@
               <span>${escapeHtml(key.key_prefix)}</span>
             </div>
             <div class="key-item-actions">
-              <button class="btn btn-outline btn-sm" onclick="copyApiKey('${escapeHtml(key.key_value)}', this)">复制</button>
-              <button class="btn btn-danger btn-sm" onclick="revokeApiKey(${key.id}, '${escapeHtml(key.name)}')">撤销</button>
+              <button class="btn btn-ghost btn-sm" onclick="copyApiKey('${escapeHtml(key.key_value)}', this)">复制</button>
+              <button class="btn btn-danger btn-sm" onclick="showRevokeKeyModal(${key.id}, '${escapeHtml(key.name)}')">撤销</button>
             </div>
           </div>
         `).join('');
@@ -1094,12 +1188,28 @@
       });
     };
 
-    window.revokeApiKey = async function(id, name) {
-      if (!confirm(`确定要撤销 API Key "${name}" 吗？使用此 key 的 Agent 将无法继续访问。`)) return;
+    window.showRevokeKeyModal = function(id, name) {
+      currentRevokeKeyId = id;
+      currentRevokeKeyName = name;
+      document.getElementById('revokeKeyName').textContent = name;
+      document.getElementById('revokeKeyModal').classList.add('active');
+    };
+
+    document.getElementById('cancelRevokeKeyBtn').addEventListener('click', () => {
+      document.getElementById('revokeKeyModal').classList.remove('active');
+      currentRevokeKeyId = null;
+      currentRevokeKeyName = '';
+    });
+
+    document.getElementById('confirmRevokeKeyBtn').addEventListener('click', async () => {
+      if (!currentRevokeKeyId) return;
 
       try {
-        const response = await fetch(`/api/api-keys/${id}`, { method: 'DELETE' });
+        const response = await fetch(`/api/api-keys/${currentRevokeKeyId}`, { method: 'DELETE' });
         if (response.ok) {
+          document.getElementById('revokeKeyModal').classList.remove('active');
+          currentRevokeKeyId = null;
+          currentRevokeKeyName = '';
           await loadApiKeys();
         } else {
           alert('撤销失败');
@@ -1107,7 +1217,7 @@
       } catch (error) {
         alert('网络错误，请重试');
       }
-    };
+    });
 
     document.getElementById('createKeyBtn').addEventListener('click', () => {
       document.getElementById('createKeyModal').classList.add('active');
