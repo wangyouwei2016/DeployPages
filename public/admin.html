@@ -3,42 +3,60 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>管理员控制台 - Static Publish Platform</title>
+  <title>管理员控制台 - Static Publish</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --color-eggshell: #fdfcfc;
-      --color-warm-taupe: #f5f3f1;
-      --color-stone: #ebe8e4;
-      --color-ink: #000000;
-      --color-graphite: #44403b;
-      --color-smoke: #777169;
-      --color-ash: #a59f97;
-      --color-border: #e5e5e5;
-      --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --radius-cards: 20px;
-      --radius-inputs: 4px;
-      --radius-buttons: 9999px;
-      --radius-tags: 9999px;
-      --shadow-subtle: rgba(0, 0, 0, 0.4) 0px 0px 1px 0px, rgba(0, 0, 0, 0.04) 0px 1px 1px 0px, rgba(0, 0, 0, 0.04) 0px 2px 4px 0px;
+      --color-paper-white: #fafafa;
+      --color-pure-white: #ffffff;
+      --color-hairline: #ebebeb;
+      --color-ash: #c9c9c9;
+      --color-smoke: #a8a8a8;
+      --color-graphite: #8f8f8f;
+      --color-slate: #7d7d7d;
+      --color-stone: #666666;
+      --color-charcoal: #4d4d4d;
+      --color-obsidian: #171717;
+      --color-carbon: #000000;
+
+      --font-geist-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-geist-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --spacing-8: 8px;
+      --spacing-12: 12px;
+      --spacing-16: 16px;
+      --spacing-20: 20px;
+      --spacing-24: 24px;
+      --spacing-32: 32px;
+      --spacing-40: 40px;
+
+      --radius-cards: 6px;
+      --radius-buttons: 6px;
+      --radius-pills: 9999px;
+      --shadow-card: rgba(0, 0, 0, 0.08) 0px 0px 0px 1px, rgb(250, 250, 250) 0px 0px 0px 2px;
+      --shadow-ghost: rgb(235, 235, 235) 0px 0px 0px 1px;
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      font-family: var(--font-inter);
-      background: var(--color-eggshell);
-      color: var(--color-ink);
+      font-family: var(--font-geist-sans);
+      background: var(--color-paper-white);
+      color: var(--color-obsidian);
+      font-size: 14px;
+      line-height: 1.5;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
 
     .header {
-      background: var(--color-eggshell);
-      padding: 0 48px;
-      height: 56px;
-      border-bottom: 1px solid var(--color-stone);
+      height: 64px;
+      padding: 0 var(--spacing-24);
+      background: rgba(250, 250, 250, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -47,131 +65,182 @@
       z-index: 100;
     }
 
-    .header h1 {
-      font-weight: 300;
-      font-size: 18px;
-      letter-spacing: -0.01em;
-      color: var(--color-ink);
-    }
-
-    .header-badge {
-      display: inline-block;
-      padding: 2px 10px;
-      background: var(--color-ink);
-      color: var(--color-eggshell);
-      border-radius: var(--radius-tags);
-      font-size: 11px;
-      font-weight: 500;
-      margin-left: 8px;
-      vertical-align: middle;
-    }
-
-    .user-info {
+    .header-left,
+    .header-right {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: var(--spacing-12);
     }
 
-    .user-info span {
-      color: var(--color-smoke);
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--spacing-8);
+      color: var(--color-obsidian);
+      text-decoration: none;
       font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      color: var(--color-carbon);
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      border-radius: var(--radius-pills);
+      font-family: var(--font-geist-mono);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .user-email {
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-graphite);
+      letter-spacing: 0.02em;
     }
 
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 10px 20px;
-      background: var(--color-ink);
-      color: var(--color-eggshell);
-      border: 1px solid var(--color-ink);
+      padding: 8px 16px;
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      border: none;
       border-radius: var(--radius-buttons);
-      font-family: var(--font-inter);
+      font-family: var(--font-geist-sans);
       font-size: 14px;
-      font-weight: 500;
+      font-weight: 400;
+      line-height: 1.43;
       cursor: pointer;
-      transition: opacity 0.15s ease;
+      transition: background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
       text-decoration: none;
     }
 
-    .btn:hover { opacity: 0.85; }
-
-    .btn-outline {
-      background: var(--color-eggshell);
-      color: var(--color-ink);
-      border: 1px solid var(--color-border);
+    .btn:hover {
+      background: var(--color-carbon);
     }
 
-    .btn-outline:hover {
-      background: var(--color-warm-taupe);
+    .btn-ghost {
+      background: transparent;
+      color: var(--color-charcoal);
+      box-shadow: var(--shadow-ghost);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(0, 0, 0, 0.02);
+      color: var(--color-obsidian);
     }
 
     .btn-sm {
-      padding: 6px 14px;
+      padding: 6px 12px;
       font-size: 13px;
     }
 
     .container {
       max-width: 1280px;
       margin: 0 auto;
-      padding: 48px;
+      padding: var(--spacing-40) var(--spacing-24);
     }
 
-    .section {
-      background: var(--color-warm-taupe);
-      padding: 32px;
-      border-radius: var(--radius-cards);
-      margin-bottom: 24px;
+    .page-header {
+      margin-bottom: var(--spacing-32);
     }
 
-    .section-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 24px;
+    .eyebrow {
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
+      color: var(--color-graphite);
+      margin-bottom: var(--spacing-12);
     }
 
-    .section h2 {
-      font-weight: 300;
+    .page-header h1 {
       font-size: 32px;
-      line-height: 1.13;
-      letter-spacing: -0.64px;
-      color: var(--color-ink);
+      font-weight: 500;
+      line-height: 1.15;
+      letter-spacing: -1.28px;
+      color: var(--color-obsidian);
+      margin-bottom: var(--spacing-8);
+    }
+
+    .page-desc {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--color-slate);
     }
 
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 24px;
-      margin-top: 16px;
+      gap: var(--spacing-16);
+      margin-bottom: var(--spacing-40);
     }
 
     .stat-card {
-      background: var(--color-eggshell);
-      padding: 24px;
-      border-radius: 16px;
-      border: 1px solid var(--color-stone);
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-card);
+      padding: var(--spacing-20);
     }
 
     .stat-label {
-      font-size: 13px;
-      color: var(--color-smoke);
-      margin-bottom: 8px;
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
+      color: var(--color-graphite);
+      margin-bottom: var(--spacing-8);
     }
 
     .stat-value {
-      font-size: 32px;
-      font-weight: 300;
-      color: var(--color-ink);
-      letter-spacing: -0.64px;
+      font-size: 28px;
+      font-weight: 400;
+      letter-spacing: -0.84px;
+      color: var(--color-obsidian);
+      line-height: 1.1;
+    }
+
+    .section {
+      margin-bottom: var(--spacing-40);
+    }
+
+    .section:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: var(--spacing-16);
+    }
+
+    .section-header h2 {
+      font-size: 20px;
+      font-weight: 500;
+      letter-spacing: -0.4px;
+      color: var(--color-obsidian);
     }
 
     .data-table {
-      width: 100%;
-      margin-top: 16px;
-      background: var(--color-eggshell);
-      border-radius: 16px;
-      border: 1px solid var(--color-stone);
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-card);
       overflow: hidden;
     }
 
@@ -181,112 +250,149 @@
     }
 
     .data-table th {
-      background: var(--color-warm-taupe);
-      padding: 16px 20px;
+      padding: 10px var(--spacing-16);
       text-align: left;
-      font-weight: 500;
-      font-size: 13px;
+      font-family: var(--font-geist-mono);
+      font-weight: 400;
+      font-size: 11px;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
       color: var(--color-graphite);
-      border-bottom: 1px solid var(--color-stone);
+      background: var(--color-paper-white);
+      border-bottom: 1px solid var(--color-hairline);
+      white-space: nowrap;
     }
 
     .data-table td {
-      padding: 16px 20px;
-      font-size: 14px;
-      color: var(--color-ink);
-      border-bottom: 1px solid var(--color-stone);
+      padding: 12px var(--spacing-16);
+      font-size: 13px;
+      color: var(--color-obsidian);
+      border-bottom: 1px solid var(--color-hairline);
     }
 
     .data-table tr:last-child td {
       border-bottom: none;
     }
 
-    .data-table tr:hover td {
-      background: var(--color-warm-taupe);
+    .data-table tbody tr:hover td {
+      background: rgba(0, 0, 0, 0.015);
+    }
+
+    .code {
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-slate);
     }
 
     .badge {
       display: inline-block;
-      padding: 2px 10px;
-      background: var(--color-ink);
-      color: var(--color-eggshell);
-      border-radius: var(--radius-tags);
-      font-size: 11px;
+      padding: 2px 8px;
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      border-radius: var(--radius-pills);
+      font-family: var(--font-geist-mono);
+      font-size: 10px;
       font-weight: 500;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
     }
 
     .badge-outline {
       background: transparent;
-      color: var(--color-ink);
-      border: 1px solid var(--color-border);
+      color: var(--color-charcoal);
+      box-shadow: var(--shadow-ghost);
     }
 
     .empty-state {
       text-align: center;
-      padding: 48px 24px;
-      color: var(--color-ash);
-      font-size: 15px;
+      padding: var(--spacing-32) var(--spacing-20);
+      color: var(--color-graphite);
+      font-size: 13px;
+      line-height: 1.5;
     }
 
     @media (max-width: 768px) {
-      .header { padding: 0 20px; }
-      .container { padding: 24px 20px; }
-      .section { padding: 24px; }
-      .stats-grid { grid-template-columns: 1fr; }
+      .header { padding: 0 var(--spacing-16); }
+      .user-email { display: none; }
+      .container { padding: var(--spacing-24) var(--spacing-16); }
+      .page-header h1 { font-size: 26px; letter-spacing: -1px; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); gap: var(--spacing-12); }
+      .stat-value { font-size: 24px; }
       .data-table { overflow-x: auto; }
+      .data-table table { min-width: 720px; }
+    }
+
+    @media (max-width: 480px) {
+      .stats-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1>管理员控制台<span class="header-badge">Admin</span></h1>
-    <div class="user-info">
-      <span id="userEmail"></span>
-      <a href="/console" class="btn btn-outline btn-sm">返回控制台</a>
-      <button class="btn btn-outline btn-sm" id="logoutBtn">退出</button>
+    <div class="header-left">
+      <a href="/console" class="brand"><span class="brand-mark">&#9650;</span> Static Publish</a>
+      <span class="tag">Admin</span>
+    </div>
+    <div class="header-right">
+      <span class="user-email" id="userEmail"></span>
+      <a href="/console" class="btn btn-ghost btn-sm">返回控制台</a>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">退出</button>
     </div>
   </div>
 
   <div class="container">
-    <div class="section">
-      <h2>系统统计</h2>
-      <div class="stats-grid" id="statsGrid">
-        <div class="stat-card">
-          <div class="stat-label">用户总数</div>
-          <div class="stat-value" id="statUsers">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">应用总数</div>
-          <div class="stat-value" id="statApps">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">版本总数</div>
-          <div class="stat-value" id="statVersions">-</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label">磁盘占用</div>
-          <div class="stat-value" id="statDisk">-</div>
-        </div>
+    <header class="page-header">
+      <div class="eyebrow">Administration</div>
+      <h1>管理员控制台</h1>
+      <p class="page-desc">平台用户、应用与存储使用概览</p>
+    </header>
+
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <div class="stat-label">用户总数</div>
+        <div class="stat-value" id="statUsers">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">应用总数</div>
+        <div class="stat-value" id="statApps">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">版本总数</div>
+        <div class="stat-value" id="statVersions">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">磁盘占用</div>
+        <div class="stat-value" id="statDisk">-</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Nginx 并发</div>
+        <div class="stat-value" id="statNginxActive">-</div>
       </div>
     </div>
 
-    <div class="section">
+    <section class="section">
       <div class="section-header">
-        <h2>所有用户</h2>
+        <div>
+          <div class="eyebrow">Users</div>
+          <h2>所有用户</h2>
+        </div>
       </div>
       <div class="data-table" id="usersTable">
         <div class="empty-state">加载中...</div>
       </div>
-    </div>
+    </section>
 
-    <div class="section">
+    <section class="section">
       <div class="section-header">
-        <h2>所有应用</h2>
+        <div>
+          <div class="eyebrow">Apps</div>
+          <h2>所有应用</h2>
+        </div>
       </div>
       <div class="data-table" id="appsTable">
         <div class="empty-state">加载中...</div>
       </div>
-    </div>
+    </section>
   </div>
 
   <script>
@@ -324,6 +430,8 @@
         document.getElementById('statApps').textContent = data.apps;
         document.getElementById('statVersions').textContent = data.versions;
         document.getElementById('statDisk').textContent = formatSize(data.totalDiskUsage);
+        document.getElementById('statNginxActive').textContent =
+          data.nginxActive == null ? '—' : data.nginxActive;
       } catch (error) {
         console.error('Load stats error:', error);
       }
@@ -396,7 +504,7 @@
             <tbody>
               ${data.apps.map(app => `
                 <tr>
-                  <td><code style="font-size: 13px; color: var(--color-smoke);">${escapeHtml(app.slug)}</code></td>
+                  <td><code class="code">${escapeHtml(app.slug)}</code></td>
                   <td>${escapeHtml(app.title)}</td>
                   <td>${escapeHtml(app.user_email)}</td>
                   <td>${app.version_count}</td>

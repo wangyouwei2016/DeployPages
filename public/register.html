@@ -3,94 +3,128 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>注册 - Static Publish Platform</title>
+  <title>注册 - Static Publish</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --color-eggshell: #fdfcfc;
-      --color-warm-taupe: #f5f3f1;
-      --color-stone: #ebe8e4;
-      --color-ink: #000000;
-      --color-graphite: #44403b;
-      --color-smoke: #777169;
-      --color-ash: #a59f97;
-      --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      --radius-cards: 20px;
-      --radius-inputs: 4px;
-      --radius-buttons: 9999px;
+      --color-paper-white: #fafafa;
+      --color-pure-white: #ffffff;
+      --color-hairline: #ebebeb;
+      --color-ash: #c9c9c9;
+      --color-smoke: #a8a8a8;
+      --color-graphite: #8f8f8f;
+      --color-slate: #7d7d7d;
+      --color-stone: #666666;
+      --color-charcoal: #4d4d4d;
+      --color-obsidian: #171717;
+      --color-carbon: #000000;
+
+      --font-geist-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-geist-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --radius-cards: 6px;
+      --radius-buttons: 6px;
+      --shadow-card: rgba(0, 0, 0, 0.08) 0px 0px 0px 1px, rgb(250, 250, 250) 0px 0px 0px 2px;
+      --shadow-ghost: rgb(235, 235, 235) 0px 0px 0px 1px;
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      font-family: var(--font-inter);
-      background: var(--color-eggshell);
+      font-family: var(--font-geist-sans);
+      background: var(--color-paper-white);
+      color: var(--color-obsidian);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
       display: flex;
       justify-content: center;
       align-items: center;
-      min-height: 100vh;
       padding: 24px;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .container {
-      background: var(--color-warm-taupe);
-      padding: 48px 40px;
-      border-radius: var(--radius-cards);
+    .auth-wrap {
       width: 100%;
-      max-width: 420px;
+      max-width: 400px;
     }
 
     .brand {
-      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 14px;
       font-weight: 500;
-      letter-spacing: 0.01em;
-      color: var(--color-ash);
+      letter-spacing: -0.01em;
+      color: var(--color-obsidian);
+      margin-bottom: 32px;
+    }
+
+    .brand-mark {
+      color: var(--color-carbon);
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .card {
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-card);
+      padding: 40px 32px;
+    }
+
+    .eyebrow {
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.071em;
       text-transform: uppercase;
+      color: var(--color-graphite);
       margin-bottom: 12px;
     }
 
     h1 {
-      font-family: var(--font-inter);
-      font-weight: 300;
-      font-size: 36px;
-      line-height: 1.17;
-      letter-spacing: -0.72px;
-      color: var(--color-ink);
+      font-size: 28px;
+      font-weight: 500;
+      line-height: 1.2;
+      letter-spacing: -1px;
+      color: var(--color-obsidian);
       margin-bottom: 8px;
     }
 
     .subtitle {
-      font-size: 15px;
-      line-height: 1.47;
-      color: var(--color-smoke);
-      margin-bottom: 36px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--color-slate);
+      margin-bottom: 28px;
     }
 
     .form-group {
-      margin-bottom: 20px;
+      margin-bottom: 16px;
     }
 
     label {
       display: block;
-      margin-bottom: 8px;
-      color: var(--color-graphite);
-      font-size: 14px;
+      margin-bottom: 6px;
+      font-size: 13px;
       font-weight: 500;
-      letter-spacing: 0.01em;
+      color: var(--color-charcoal);
     }
 
     input {
       width: 100%;
-      padding: 12px 16px;
-      border: 1px solid var(--color-stone);
-      border-radius: var(--radius-inputs);
-      font-family: var(--font-inter);
-      font-size: 15px;
-      color: var(--color-ink);
-      background: var(--color-eggshell);
-      transition: border-color 0.15s ease;
+      padding: 10px 12px;
+      border: none;
+      border-radius: var(--radius-cards);
+      background: var(--color-pure-white);
+      box-shadow: var(--shadow-ghost);
+      font-family: var(--font-geist-sans);
+      font-size: 14px;
+      color: var(--color-obsidian);
+      transition: box-shadow 0.15s ease;
     }
 
     input::placeholder {
@@ -99,89 +133,92 @@
 
     input:focus {
       outline: none;
-      border-color: var(--color-ink);
+      box-shadow: 0 0 0 1px var(--color-obsidian);
     }
 
     small {
-      color: var(--color-ash);
-      font-size: 13px;
-      margin-top: 6px;
       display: block;
+      margin-top: 6px;
+      color: var(--color-graphite);
+      font-size: 12px;
       line-height: 1.5;
     }
 
     button[type="submit"] {
       width: 100%;
-      padding: 14px 24px;
-      background: var(--color-ink);
-      color: var(--color-eggshell);
-      border: 1px solid var(--color-ink);
+      padding: 10px 16px;
+      margin-top: 8px;
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      border: none;
       border-radius: var(--radius-buttons);
-      font-family: var(--font-inter);
+      font-family: var(--font-geist-sans);
       font-size: 14px;
       font-weight: 500;
-      letter-spacing: 0.01em;
       cursor: pointer;
-      margin-top: 8px;
-      transition: opacity 0.15s ease;
+      transition: background 0.15s ease;
     }
 
     button[type="submit"]:hover {
-      opacity: 0.85;
+      background: var(--color-carbon);
     }
 
     .error {
       background: #fef2f2;
-      color: #b91c1c;
+      color: #991b1b;
       padding: 12px 16px;
-      border-radius: var(--radius-inputs);
+      border-radius: var(--radius-cards);
       margin-bottom: 20px;
       display: none;
-      font-size: 14px;
-      border: 1px solid #fecaca;
+      font-size: 13px;
+      line-height: 1.5;
+      box-shadow: var(--shadow-ghost);
     }
 
-    .link {
+    .alt {
       text-align: center;
-      margin-top: 28px;
-      padding-top: 24px;
-      border-top: 1px solid var(--color-stone);
-      color: var(--color-smoke);
-      font-size: 14px;
+      margin-top: 24px;
+      color: var(--color-slate);
+      font-size: 13px;
     }
 
-    .link a {
-      color: var(--color-ink);
+    .alt a {
+      color: var(--color-obsidian);
       text-decoration: none;
       font-weight: 500;
     }
 
-    .link a:hover {
+    .alt a:hover {
       text-decoration: underline;
+    }
+
+    @media (max-width: 480px) {
+      .card { padding: 32px 24px; }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="brand">Static Publish Platform</div>
-    <h1>注册</h1>
-    <p class="subtitle">创建您的账号，开始发布静态站点</p>
-    <div class="error" id="error"></div>
-    <form id="registerForm">
-      <div class="form-group">
-        <label for="email">邮箱</label>
-        <input type="email" id="email" name="email" placeholder="name@example.com" required>
-      </div>
-      <div class="form-group">
-        <label for="password">密码</label>
-        <input type="password" id="password" name="password" placeholder="设置密码" required minlength="6">
-        <small>至少 6 个字符</small>
-      </div>
-      <button type="submit">注册</button>
-    </form>
-    <div class="link">
-      已有账号？<a href="/login.html">登录</a>
+  <div class="auth-wrap">
+    <div class="brand"><span class="brand-mark">&#9650;</span> Static Publish</div>
+    <div class="card">
+      <div class="eyebrow">Create Account</div>
+      <h1>注册</h1>
+      <p class="subtitle">创建您的账号，开始发布静态站点</p>
+      <div class="error" id="error"></div>
+      <form id="registerForm">
+        <div class="form-group">
+          <label for="email">邮箱</label>
+          <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
+        </div>
+        <div class="form-group">
+          <label for="password">密码</label>
+          <input type="password" id="password" name="password" placeholder="设置密码" autocomplete="new-password" required minlength="6">
+          <small>至少 6 个字符</small>
+        </div>
+        <button type="submit">注册</button>
+      </form>
     </div>
+    <p class="alt">已有账号？<a href="/login.html">登录</a></p>
   </div>
 
   <script>

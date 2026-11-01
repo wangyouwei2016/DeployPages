@@ -172,11 +172,6 @@
       border-radius: var(--radius-pills);
     }
 
-    .btn-copy {
-      padding: 4px 10px;
-      font-size: 12px;
-    }
-
     /* Container */
     .container {
       max-width: 1280px;
@@ -234,6 +229,38 @@
       line-height: 1.2;
       letter-spacing: -0.02em;
       color: var(--color-obsidian);
+    }
+
+    .card-desc {
+      font-size: 13px;
+      color: var(--color-graphite);
+      line-height: 1.5;
+      margin-bottom: var(--spacing-12);
+    }
+
+    .prompt-box {
+      position: relative;
+      padding: var(--spacing-12);
+      padding-bottom: 44px;
+      background: var(--color-paper-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+    }
+
+    .prompt-box code {
+      display: block;
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--color-obsidian);
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+
+    .prompt-box .btn {
+      position: absolute;
+      right: var(--spacing-8);
+      bottom: var(--spacing-8);
     }
 
     /* Right sidebar cards */
@@ -698,6 +725,20 @@
             <div class="empty-state">暂无 API Key</div>
           </div>
         </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="eyebrow">Agent Setup</div>
+              <h2 class="card-title">安装 Skill</h2>
+            </div>
+          </div>
+          <p class="card-desc">把这句话粘贴给 AI Agent，即可自动安装 static-publish skill。</p>
+          <div class="prompt-box">
+            <code id="installPrompt">Download https://atc-cicd.oss-cn-beijing.aliyuncs.com/static-publish-platform-skill/static-publish-skill.zip and read prompt.md inside it, then install the static-publish skill.</code>
+            <button class="btn btn-sm" id="copyPromptBtn">复制</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -885,7 +926,7 @@
                 <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">删除</button>
               </div>
             </div>
-            ${siteUrl ? `<div class="site-url"><span>访问地址</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-copy" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
+            ${siteUrl ? `<div class="site-url"><span>访问地址</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-ghost btn-sm" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
             <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
           </div>
         `}).join('');
@@ -1254,6 +1295,16 @@
         errorDiv.textContent = '网络错误，请重试';
         errorDiv.style.display = 'block';
       }
+    });
+
+    document.getElementById('copyPromptBtn').addEventListener('click', () => {
+      const prompt = document.getElementById('installPrompt').textContent;
+      navigator.clipboard.writeText(prompt).then(() => {
+        const btn = document.getElementById('copyPromptBtn');
+        const original = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(() => btn.textContent = original, 1500);
+      });
     });
 
     init();
