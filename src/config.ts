@@ -23,6 +23,9 @@ export const config = {
     maxAppsPerUser: parseInt(process.env.MAX_APPS_PER_USER || '10', 10),
     maxDiskBytes: parseInt(process.env.MAX_DISK_BYTES || '10737418240', 10), // 10GB
   },
+  nginx: {
+    statusUrl: process.env.NGINX_STATUS_URL || 'http://127.0.0.1:8080/nginx_status',
+  },
   upload: {
     maxZipSize: 50 * 1024 * 1024, // 50MB
     maxExtractedSize: 200 * 1024 * 1024, // 200MB

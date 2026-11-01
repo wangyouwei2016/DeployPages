@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { db } from './db.js';
 import { requireAdmin } from './auth.js';
+import { config } from './config.js';
+import { getNginxActiveConnections } from './nginx-status.js';
 import { toIsoUtc } from './time.js';
 
 const router = Router();
@@ -43,17 +45,19 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
 });
 
 // GET /api/admin/stats - Get system statistics (admin only)
-router.get('/stats', requireAdmin, (req: Request, res: Response) => {
+router.get('/stats', requireAdmin, async (req: Request, res: Response) => {
   const userCount = (db.prepare('SELECT COUNT(*) as count FROM users').get() as any).count;
   const appCount = (db.prepare('SELECT COUNT(*) as count FROM apps').get() as any).count;
   const versionCount = (db.prepare('SELECT COUNT(*) as count FROM versions').get() as any).count;
   const totalDiskUsage = (db.prepare('SELECT COALESCE(SUM(bundle_size), 0) as total FROM versions').get() as any).total;
+  const nginxActive = await getNginxActiveConnections(config.nginx.statusUrl);
 
   res.status(200).json({
     users: userCount,
     apps: appCount,
     versions: versionCount,
     totalDiskUsage,
+    nginxActive,
   });
 });
 
