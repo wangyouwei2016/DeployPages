@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>控制台 - Static Publish</title>
+  <title data-i18n="console.title">控制台 - DeployPages</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="/i18n.js"></script>
   <style>
     :root {
       /* Colors */
@@ -89,9 +91,10 @@
     }
 
     .brand-mark {
-      color: var(--color-carbon);
-      font-size: 14px;
-      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     .user-actions {
@@ -100,11 +103,120 @@
       gap: var(--spacing-12);
     }
 
+    .user-menu {
+      position: relative;
+      display: none;
+    }
+
+    .user-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 260px;
+      padding: 6px 10px 6px 14px;
+      background: transparent;
+      color: var(--color-charcoal);
+      border: none;
+      border-radius: var(--radius-pills);
+      box-shadow: var(--shadow-ghost);
+      font-family: var(--font-geist-sans);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .user-trigger:hover,
+    .user-menu.open .user-trigger {
+      background: rgba(0, 0, 0, 0.02);
+      color: var(--color-obsidian);
+    }
+
+    .user-trigger:focus-visible {
+      outline: 2px solid var(--color-obsidian);
+      outline-offset: 2px;
+    }
+
     .user-email {
+      max-width: 190px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       font-family: var(--font-geist-mono);
       font-size: 12px;
       color: var(--color-graphite);
       letter-spacing: 0.02em;
+    }
+
+    .user-email:empty { display: none; }
+
+    .user-chevron {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      color: var(--color-smoke);
+      transition: transform 0.15s ease;
+    }
+
+    .user-menu:hover .user-chevron,
+    .user-menu.open .user-chevron {
+      transform: rotate(180deg);
+    }
+
+    .user-dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 160px;
+      padding: 4px;
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost), 0 8px 24px rgba(0, 0, 0, 0.08);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-4px);
+      transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+      z-index: 200;
+    }
+
+    .user-dropdown::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -8px;
+      height: 8px;
+    }
+
+    .user-menu:hover .user-dropdown,
+    .user-menu:focus-within .user-dropdown,
+    .user-menu.open .user-dropdown {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .user-dropdown button {
+      display: block;
+      width: 100%;
+      padding: 8px 12px;
+      background: none;
+      border: none;
+      border-radius: 4px;
+      font-family: var(--font-geist-sans);
+      font-size: 13px;
+      text-align: left;
+      color: var(--color-charcoal);
+      cursor: pointer;
+    }
+
+    .user-dropdown button:hover {
+      background: rgba(0, 0, 0, 0.04);
+      color: var(--color-obsidian);
+    }
+
+    .user-dropdown button:focus-visible {
+      outline: 2px solid var(--color-obsidian);
+      outline-offset: -2px;
     }
 
     /* Buttons */
@@ -663,16 +775,25 @@
     }
   </style>
 </head>
-<body>
+<body data-i18n-reload>
   <div class="header">
     <a href="/" class="brand">
-      <span class="brand-mark">▲</span>
-      <span>Static Publish</span>
+      <span class="brand-mark"><svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span>
+      <span>DeployPages</span>
     </a>
     <div class="user-actions">
-      <span class="user-email" id="userEmail"></span>
-      <a href="/admin" class="btn btn-ghost btn-sm btn-pill" id="adminLink" style="display: none;">管理员控制台</a>
-      <button class="btn btn-ghost btn-sm btn-pill" id="logoutBtn">退出</button>
+      <button type="button" class="lang-switch" data-lang-switch>EN</button>
+      <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm btn-pill" data-i18n="common.docs">文档</a>
+      <a href="/admin" class="btn btn-ghost btn-sm btn-pill" id="adminLink" style="display: none;" data-i18n="console.adminLink">管理员控制台</a>
+      <div class="user-menu" id="userMenu">
+        <button type="button" class="user-trigger" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false">
+          <span class="user-email" id="userEmail"></span>
+          <svg class="user-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="user-dropdown" role="menu">
+          <button type="button" role="menuitem" id="logoutBtn" data-i18n="console.logout">退出</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -682,13 +803,13 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="eyebrow">Applications</div>
-              <h2 class="card-title">我的应用</h2>
+              <div class="eyebrow eyebrow-en">Applications</div>
+              <h2 class="card-title" data-i18n="console.myApps">我的应用</h2>
             </div>
-            <button class="btn" id="createAppBtn">创建应用</button>
+            <button class="btn" id="createAppBtn" data-i18n="console.createApp">创建应用</button>
           </div>
           <div class="apps-list" id="appsList">
-            <div class="empty-state">暂无应用</div>
+            <div class="empty-state" data-i18n="console.emptyApps">暂无应用</div>
           </div>
         </div>
       </div>
@@ -697,17 +818,17 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="eyebrow">Quota</div>
-              <h2 class="card-title">配额使用</h2>
+              <div class="eyebrow eyebrow-en">Quota</div>
+              <h2 class="card-title" data-i18n="console.quota">配额使用</h2>
             </div>
           </div>
           <div class="quota-grid" id="quotaInfo">
             <div class="quota-item">
-              <span class="quota-label">应用</span>
+              <span class="quota-label" data-i18n="console.quotaApps">应用</span>
               <span class="quota-value" id="appQuota">0<span>/10</span></span>
             </div>
             <div class="quota-item">
-              <span class="quota-label">磁盘</span>
+              <span class="quota-label" data-i18n="console.quotaDisk">磁盘</span>
               <span class="quota-value" id="diskQuota">0 B<span>/10 GB</span></span>
             </div>
           </div>
@@ -716,27 +837,27 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="eyebrow">API Keys</div>
+              <div class="eyebrow eyebrow-en">API Keys</div>
               <h2 class="card-title">API Keys</h2>
             </div>
-            <button class="btn btn-sm" id="createKeyBtn">创建</button>
+            <button class="btn btn-sm" id="createKeyBtn" data-i18n="common.create">创建</button>
           </div>
           <div class="keys-list" id="keysList">
-            <div class="empty-state">暂无 API Key</div>
+            <div class="empty-state" data-i18n="console.emptyKeys">暂无 API Key</div>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="eyebrow">Agent Setup</div>
-              <h2 class="card-title">安装 Skill</h2>
+              <div class="eyebrow eyebrow-en">Agent Setup</div>
+              <h2 class="card-title" data-i18n="console.installSkill">安装 Skill</h2>
             </div>
           </div>
-          <p class="card-desc">把这句话粘贴给 AI Agent，即可自动安装 static-publish skill。</p>
+          <p class="card-desc" data-i18n="console.skillDesc">把这句话粘贴给 AI Agent，即可自动安装 static-publish skill。</p>
           <div class="prompt-box">
             <code id="installPrompt">Download https://atc-cicd.oss-cn-beijing.aliyuncs.com/static-publish-platform-skill/static-publish-skill.zip and read prompt.md inside it, then install the static-publish skill.</code>
-            <button class="btn btn-sm" id="copyPromptBtn">复制</button>
+            <button class="btn btn-sm" id="copyPromptBtn" data-i18n="common.copy">复制</button>
           </div>
         </div>
       </div>
@@ -746,22 +867,22 @@
   <!-- Create App Modal -->
   <div class="modal" id="createModal">
     <div class="modal-content">
-      <h3>创建应用</h3>
-      <p>填写应用信息以创建新站点</p>
+      <h3 data-i18n="console.createAppTitle">创建应用</h3>
+      <p data-i18n="console.createAppDesc">填写应用信息以创建新站点</p>
       <div class="error" id="createError"></div>
       <form id="createForm" style="margin-top: 24px;">
         <div class="form-group">
           <label for="slug">Slug</label>
           <input type="text" id="slug" name="slug" required pattern="[a-z][a-z0-9-]*" placeholder="my-app">
-          <small>小写字母开头，只能包含小写字母、数字和连字符</small>
+          <small data-i18n="console.slugHint">小写字母开头，只能包含小写字母、数字和连字符</small>
         </div>
         <div class="form-group">
-          <label for="title">标题</label>
-          <input type="text" id="title" name="title" required placeholder="我的应用">
+          <label for="title" data-i18n="console.titleLabel">标题</label>
+          <input type="text" id="title" name="title" required placeholder="我的应用" data-i18n-placeholder="console.titlePlaceholder">
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" id="cancelCreateBtn">取消</button>
-          <button type="submit" class="btn">创建</button>
+          <button type="button" class="btn btn-ghost" id="cancelCreateBtn" data-i18n="common.cancel">取消</button>
+          <button type="submit" class="btn" data-i18n="common.create">创建</button>
         </div>
       </form>
     </div>
@@ -770,22 +891,22 @@
   <!-- Upload Modal -->
   <div class="modal" id="uploadModal">
     <div class="modal-content">
-      <h3>发布新版本</h3>
-      <p>上传 Zip 文件以发布新版本</p>
+      <h3 data-i18n="console.publishTitle">发布新版本</h3>
+      <p data-i18n="console.publishDesc">上传 Zip 文件以发布新版本</p>
       <div class="error" id="uploadError"></div>
       <div class="success" id="uploadSuccess"></div>
       <form id="uploadForm" style="margin-top: 24px;">
         <div class="form-group">
-          <label for="bundle">选择 Zip 文件</label>
+          <label for="bundle" data-i18n="console.zipLabel">选择 Zip 文件</label>
           <input type="file" id="bundle" name="bundle" accept=".zip" required>
-          <small>最大 50MB，解压后最大 200MB，最多 2000 个文件</small>
+          <small data-i18n="console.zipHint">最大 50MB，解压后最大 200MB，最多 2000 个文件</small>
         </div>
         <div class="progress" id="progress">
           <div class="progress-bar" id="progressBar"></div>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" id="cancelUploadBtn">取消</button>
-          <button type="submit" class="btn">上传并发布</button>
+          <button type="button" class="btn btn-ghost" id="cancelUploadBtn" data-i18n="common.cancel">取消</button>
+          <button type="submit" class="btn" data-i18n="console.uploadPublish">上传并发布</button>
         </div>
       </form>
     </div>
@@ -794,11 +915,11 @@
   <!-- Rollback Confirmation Modal -->
   <div class="modal" id="rollbackModal">
     <div class="modal-content">
-      <h3>确认回滚</h3>
-      <p>确定要回滚到版本 <strong id="rollbackVersion"></strong> 吗？当前版本将被替换。</p>
+      <h3 data-i18n="console.rollbackTitle">确认回滚</h3>
+      <p><span data-i18n="console.rollbackPrefix">确定要回滚到版本</span> <strong id="rollbackVersion"></strong> <span data-i18n="console.rollbackSuffix">吗？当前版本将被替换。</span></p>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="cancelRollbackBtn">取消</button>
-        <button type="button" class="btn btn-warning" id="confirmRollbackBtn">确认回滚</button>
+        <button type="button" class="btn btn-ghost" id="cancelRollbackBtn" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-warning" id="confirmRollbackBtn" data-i18n="console.confirmRollback">确认回滚</button>
       </div>
     </div>
   </div>
@@ -806,11 +927,11 @@
   <!-- Delete Confirmation Modal -->
   <div class="modal" id="deleteModal">
     <div class="modal-content">
-      <h3>确认删除</h3>
-      <p>确定要删除应用 "<span id="deleteAppName" style="font-weight:500;color:var(--color-obsidian);"></span>" 吗？此操作不可撤销，slug 将被永久占用。</p>
+      <h3 data-i18n="console.deleteTitle">确认删除</h3>
+      <p><span data-i18n="console.deletePrefix">确定要删除应用</span> "<span id="deleteAppName" style="font-weight:500;color:var(--color-obsidian);"></span>"<span data-i18n="console.deleteSuffix">吗？此操作不可撤销，slug 将被永久占用。</span></p>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="cancelDeleteBtn">取消</button>
-        <button type="button" class="btn btn-danger" id="confirmDeleteBtn">删除</button>
+        <button type="button" class="btn btn-ghost" id="cancelDeleteBtn" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteBtn" data-i18n="console.delete">删除</button>
       </div>
     </div>
   </div>
@@ -818,11 +939,11 @@
   <!-- Revoke API Key Confirmation Modal -->
   <div class="modal" id="revokeKeyModal">
     <div class="modal-content">
-      <h3>确认撤销</h3>
-      <p>确定要撤销 API Key "<span id="revokeKeyName" style="font-weight:500;color:var(--color-obsidian);"></span>" 吗？使用此 key 的 Agent 将无法继续访问。</p>
+      <h3 data-i18n="console.revokeTitle">确认撤销</h3>
+      <p><span data-i18n="console.revokePrefix">确定要撤销 API Key</span> "<span id="revokeKeyName" style="font-weight:500;color:var(--color-obsidian);"></span>"<span data-i18n="console.revokeSuffix">吗？使用此 key 的 Agent 将无法继续访问。</span></p>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="cancelRevokeKeyBtn">取消</button>
-        <button type="button" class="btn btn-danger" id="confirmRevokeKeyBtn">撤销</button>
+        <button type="button" class="btn btn-ghost" id="cancelRevokeKeyBtn" data-i18n="common.cancel">取消</button>
+        <button type="button" class="btn btn-danger" id="confirmRevokeKeyBtn" data-i18n="console.revoke">撤销</button>
       </div>
     </div>
   </div>
@@ -830,18 +951,18 @@
   <!-- Create API Key Modal -->
   <div class="modal" id="createKeyModal">
     <div class="modal-content">
-      <h3>创建 API Key</h3>
-      <p>为 Agent 创建一个 API Key</p>
+      <h3 data-i18n="console.createKeyTitle">创建 API Key</h3>
+      <p data-i18n="console.createKeyDesc">为 Agent 创建一个 API Key</p>
       <div class="error" id="createKeyError"></div>
       <form id="createKeyForm" style="margin-top: 24px;">
         <div class="form-group">
-          <label for="keyName">名称</label>
+          <label for="keyName" data-i18n="console.keyName">名称</label>
           <input type="text" id="keyName" name="keyName" required placeholder="My Agent Key">
-          <small>用于标识此 key 的用途</small>
+          <small data-i18n="console.keyNameHint">用于标识此 key 的用途</small>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-ghost" id="cancelCreateKeyBtn">取消</button>
-          <button type="submit" class="btn">创建</button>
+          <button type="button" class="btn btn-ghost" id="cancelCreateKeyBtn" data-i18n="common.cancel">取消</button>
+          <button type="submit" class="btn" data-i18n="common.create">创建</button>
         </div>
       </form>
     </div>
@@ -866,6 +987,7 @@
 
         const data = await response.json();
         document.getElementById('userEmail').textContent = data.user.email;
+        document.getElementById('userMenu').style.display = 'inline-block';
 
         // Show admin link if user is admin
         if (data.user.isAdmin) {
@@ -907,7 +1029,7 @@
 
         const appsList = document.getElementById('appsList');
         if (data.apps.length === 0) {
-          appsList.innerHTML = '<div class="empty-state">暂无应用</div>';
+          appsList.innerHTML = `<div class="empty-state">${t('console.emptyApps')}</div>`;
           return;
         }
 
@@ -918,15 +1040,15 @@
             <div class="app-header">
               <div class="app-info">
                 <h3>${escapeHtml(app.title)}</h3>
-                <p>slug: ${escapeHtml(app.slug)} &middot; ${new Date(app.createdAt).toLocaleString('zh-CN')}</p>
+                <p>slug: ${escapeHtml(app.slug)} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
               </div>
               <div class="app-actions">
-                <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">发布</button>
-                <button class="btn btn-ghost btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">版本</button>
-                <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">删除</button>
+                <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">${t('console.publish')}</button>
+                <button class="btn btn-ghost btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">${t('console.versions')}</button>
+                <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">${t('console.delete')}</button>
               </div>
             </div>
-            ${siteUrl ? `<div class="site-url"><span>访问地址</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-ghost btn-sm" onclick="copyUrl('${siteUrl}')">复制</button></div>` : ''}
+            ${siteUrl ? `<div class="site-url"><span>${t('console.siteUrl')}</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-ghost btn-sm" onclick="copyUrl('${siteUrl}')">${t('common.copy')}</button></div>` : ''}
             <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
           </div>
         `}).join('');
@@ -953,7 +1075,7 @@
         const versionsSection = document.getElementById(`versions-${slug}`);
 
         if (data.versions.length === 0) {
-          versionsSection.innerHTML = '<div class="empty-state">暂无版本</div>';
+          versionsSection.innerHTML = `<div class="empty-state">${t('console.emptyVersions')}</div>`;
           return;
         }
 
@@ -965,10 +1087,10 @@
         versionsSection.innerHTML = data.versions.map(v => `
           <div class="version-item ${v.id === activeVersionId ? 'active' : ''}">
             <div class="version-info">
-              <h4>版本 ${v.versionNumber} ${v.id === activeVersionId ? '<span class="badge">当前</span>' : ''}</h4>
-              <p>${new Date(v.createdAt).toLocaleString('zh-CN')} &middot; ${formatSize(v.bundleSize)}</p>
+              <h4>${t('console.versionLabel')} ${v.versionNumber} ${v.id === activeVersionId ? `<span class="badge">${t('console.current')}</span>` : ''}</h4>
+              <p>${new Date(v.createdAt).toLocaleString(i18n.locale())} &middot; ${formatSize(v.bundleSize)}</p>
             </div>
-            ${v.id !== activeVersionId ? `<button class="btn btn-warning btn-sm" onclick="showRollbackModal('${slug}', ${v.versionNumber})">回滚</button>` : ''}
+            ${v.id !== activeVersionId ? `<button class="btn btn-warning btn-sm" onclick="showRollbackModal('${slug}', ${v.versionNumber})">${t('console.rollback')}</button>` : ''}
           </div>
         `).join('');
       } catch (error) {
@@ -1018,11 +1140,11 @@
           await loadApps();
           await loadQuota();
         } else {
-          errorDiv.textContent = data.error || '创建失败';
+          errorDiv.textContent = data.error || t('console.createFailed');
           errorDiv.style.display = 'block';
         }
       } catch (error) {
-        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.textContent = t('common.networkError');
         errorDiv.style.display = 'block';
       }
     });
@@ -1051,7 +1173,7 @@
       const progressBar = document.getElementById('progressBar');
 
       if (!file) {
-        errorDiv.textContent = '请选择文件';
+        errorDiv.textContent = t('console.selectFile');
         errorDiv.style.display = 'block';
         return;
       }
@@ -1077,7 +1199,7 @@
           if (xhr.status === 201) {
             errorDiv.style.display = 'none';
             const siteUrl = `https://${currentUploadSlug}.${siteDomain}`;
-            successDiv.innerHTML = `发布成功！<div class="success-url">访问地址：<a href="${siteUrl}" target="_blank">${siteUrl}</a></div>`;
+            successDiv.innerHTML = `${t('console.publishSuccess')}<div class="success-url">${t('console.siteUrlLabel')}<a href="${siteUrl}" target="_blank">${siteUrl}</a></div>`;
             successDiv.style.display = 'block';
             setTimeout(async () => {
               document.getElementById('uploadModal').classList.remove('active');
@@ -1087,21 +1209,21 @@
             }, 3000);
           } else {
             const data = JSON.parse(xhr.responseText);
-            errorDiv.textContent = data.error || '上传失败';
+            errorDiv.textContent = data.error || t('console.uploadFailed');
             errorDiv.style.display = 'block';
             successDiv.style.display = 'none';
           }
         };
 
         xhr.onerror = () => {
-          errorDiv.textContent = '网络错误，请重试';
+          errorDiv.textContent = t('common.networkError');
           errorDiv.style.display = 'block';
           successDiv.style.display = 'none';
         };
 
         xhr.send(formData);
       } catch (error) {
-        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.textContent = t('common.networkError');
         errorDiv.style.display = 'block';
         successDiv.style.display = 'none';
       }
@@ -1136,10 +1258,10 @@
           currentRollbackVersion = null;
           await loadApps();
         } else {
-          alert('回滚失败');
+          alert(t('console.rollbackFailed'));
         }
       } catch (error) {
-        alert('网络错误，请重试');
+        alert(t('common.networkError'));
       }
     });
 
@@ -1168,19 +1290,42 @@
           await loadApps();
           await loadQuota();
         } else {
-          alert('删除失败');
+          alert(t('console.deleteFailed'));
         }
       } catch (error) {
-        alert('网络错误，请重试');
+        alert(t('common.networkError'));
       }
     });
+
+    (function setupUserMenu() {
+      const menu = document.getElementById('userMenu');
+      const trigger = document.getElementById('userMenuBtn');
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = menu.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', String(open));
+      });
+
+      document.addEventListener('click', () => {
+        menu.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          menu.classList.remove('open');
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+      });
+    })();
 
     document.getElementById('logoutBtn').addEventListener('click', async () => {
       try {
         await fetch('/api/auth/logout', { method: 'POST' });
         window.location.href = '/login.html';
       } catch (error) {
-        alert('退出失败，请重试');
+        alert(t('console.logoutFailed'));
       }
     });
 
@@ -1188,7 +1333,7 @@
       navigator.clipboard.writeText(url).then(() => {
         const btn = event.target;
         const original = btn.textContent;
-        btn.textContent = '已复制';
+        btn.textContent = t('common.copied');
         setTimeout(() => btn.textContent = original, 1500);
       });
     };
@@ -1200,7 +1345,7 @@
         const keysList = document.getElementById('keysList');
 
         if (data.keys.length === 0) {
-          keysList.innerHTML = '<div class="empty-state">暂无 API Key</div>';
+          keysList.innerHTML = `<div class="empty-state">${t('console.emptyKeys')}</div>`;
           return;
         }
 
@@ -1211,8 +1356,8 @@
               <span>${escapeHtml(key.key_prefix)}</span>
             </div>
             <div class="key-item-actions">
-              <button class="btn btn-ghost btn-sm" onclick="copyApiKey('${escapeHtml(key.key_value)}', this)">复制</button>
-              <button class="btn btn-danger btn-sm" onclick="showRevokeKeyModal(${key.id}, '${escapeHtml(key.name)}')">撤销</button>
+              <button class="btn btn-ghost btn-sm" onclick="copyApiKey('${escapeHtml(key.key_value)}', this)">${t('common.copy')}</button>
+              <button class="btn btn-danger btn-sm" onclick="showRevokeKeyModal(${key.id}, '${escapeHtml(key.name)}')">${t('console.revoke')}</button>
             </div>
           </div>
         `).join('');
@@ -1224,7 +1369,7 @@
     window.copyApiKey = function(keyValue, btn) {
       navigator.clipboard.writeText(keyValue).then(() => {
         const original = btn.textContent;
-        btn.textContent = '已复制';
+        btn.textContent = t('common.copied');
         setTimeout(() => btn.textContent = original, 1500);
       });
     };
@@ -1253,10 +1398,10 @@
           currentRevokeKeyName = '';
           await loadApiKeys();
         } else {
-          alert('撤销失败');
+          alert(t('console.revokeFailed'));
         }
       } catch (error) {
-        alert('网络错误，请重试');
+        alert(t('common.networkError'));
       }
     });
 
@@ -1288,11 +1433,11 @@
           document.getElementById('createKeyModal').classList.remove('active');
           await loadApiKeys();
         } else {
-          errorDiv.textContent = data.error || '创建失败';
+          errorDiv.textContent = data.error || t('console.createFailed');
           errorDiv.style.display = 'block';
         }
       } catch (error) {
-        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.textContent = t('common.networkError');
         errorDiv.style.display = 'block';
       }
     });
@@ -1302,12 +1447,13 @@
       navigator.clipboard.writeText(prompt).then(() => {
         const btn = document.getElementById('copyPromptBtn');
         const original = btn.textContent;
-        btn.textContent = '已复制';
+        btn.textContent = t('common.copied');
         setTimeout(() => btn.textContent = original, 1500);
       });
     });
 
     init();
   </script>
+  <script src="/support-widget.js" defer></script>
 </body>
 </html>

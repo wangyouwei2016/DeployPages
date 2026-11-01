@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>登录 - Static Publish</title>
+  <title data-i18n="login.title">登录 - DeployPages</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="/i18n.js"></script>
   <style>
     :root {
       --color-paper-white: #fafafa;
@@ -26,7 +28,7 @@
 
       --radius-cards: 6px;
       --radius-buttons: 6px;
-      --shadow-card: rgba(0, 0, 0, 0.08) 0px 0px 0px 1px, rgb(250, 250, 250) 0px 0px 0px 2px;
+      --radius-pills: 9999px;
       --shadow-ghost: rgb(235, 235, 235) 0px 0px 0px 1px;
     }
 
@@ -34,46 +36,155 @@
 
     body {
       font-family: var(--font-geist-sans);
-      background: var(--color-paper-white);
+      background-color: #f6f6f6;
+      background-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0.022) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.022) 1px, transparent 1px);
+      background-size: 32px 32px;
       color: var(--color-obsidian);
       font-size: 14px;
       line-height: 1.5;
       min-height: 100vh;
       display: flex;
-      justify-content: center;
-      align-items: center;
-      padding: 24px;
+      padding: 40px 24px;
       -webkit-font-smoothing: antialiased;
     }
 
-    .auth-wrap {
+    .shell {
       width: 100%;
-      max-width: 400px;
+      max-width: 920px;
+      margin: auto;
+      display: grid;
+      grid-template-columns: 1.02fr 1fr;
+      background: var(--color-pure-white);
+      border-radius: 12px;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 24px 60px -24px rgba(0, 0, 0, 0.18);
+      overflow: hidden;
     }
 
-    .brand {
+    /* Left: brand + introduction */
+    .intro {
+      position: relative;
+      overflow: hidden;
       display: flex;
+      flex-direction: column;
+      padding: 44px 48px;
+      background: linear-gradient(165deg, #fbfbfb 0%, #f2f2f2 100%);
+      border-right: 1px solid var(--color-hairline);
+    }
+
+    .intro::before {
+      content: "";
+      position: absolute;
+      top: -90px;
+      right: -90px;
+      width: 280px;
+      height: 280px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 0, 0, 0.05), transparent 70%);
+      pointer-events: none;
+    }
+
+    .intro > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .intro-brand {
+      display: inline-flex;
       align-items: center;
-      justify-content: center;
-      gap: 8px;
+      gap: 10px;
       font-size: 14px;
       font-weight: 500;
       letter-spacing: -0.01em;
       color: var(--color-obsidian);
-      margin-bottom: 32px;
     }
 
-    .brand-mark {
-      color: var(--color-carbon);
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .intro-main {
+      margin: auto 0;
+      padding: 40px 0;
+    }
+
+    .intro-eyebrow {
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
+      color: var(--color-graphite);
+      margin-bottom: 14px;
+    }
+
+    .intro-title {
+      font-size: 30px;
+      font-weight: 500;
+      line-height: 1.25;
+      letter-spacing: -1px;
+      color: var(--color-obsidian);
+      margin-bottom: 16px;
+    }
+
+    .tagline {
+      max-width: 360px;
       font-size: 14px;
-      line-height: 1;
+      line-height: 1.7;
+      color: var(--color-stone);
     }
 
-    .card {
+    .features {
+      list-style: none;
+      margin-top: 24px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .features li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--color-charcoal);
+    }
+
+    .features li::before {
+      content: "";
+      flex: 0 0 auto;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--color-obsidian);
+    }
+
+    .intro-foot {
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      color: var(--color-smoke);
+    }
+
+    /* Right: login form */
+    .form-side {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 44px 48px;
       background: var(--color-pure-white);
-      border-radius: var(--radius-cards);
-      box-shadow: var(--shadow-card);
-      padding: 40px 32px;
+    }
+
+    .auth-wrap {
+      width: 100%;
+      max-width: 320px;
     }
 
     .eyebrow {
@@ -87,16 +198,16 @@
     }
 
     h1 {
-      font-size: 28px;
+      font-size: 26px;
       font-weight: 500;
       line-height: 1.2;
       letter-spacing: -1px;
       color: var(--color-obsidian);
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
 
     .subtitle {
-      font-size: 14px;
+      font-size: 13px;
       line-height: 1.5;
       color: var(--color-slate);
       margin-bottom: 28px;
@@ -184,32 +295,104 @@
       text-decoration: underline;
     }
 
+    .top-actions {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .docs-link {
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--color-charcoal);
+      text-decoration: none;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-radius: var(--radius-pills);
+      box-shadow: 0 0 0 1px var(--color-hairline);
+      transition: color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .docs-link:hover {
+      color: var(--color-carbon);
+      box-shadow: 0 0 0 1px var(--color-ash);
+    }
+
+    @media (max-width: 860px) {
+      body { padding: 24px 16px; }
+      .shell { grid-template-columns: 1fr; max-width: 440px; }
+      .intro {
+        padding: 32px 32px 28px;
+        border-right: none;
+        border-bottom: 1px solid var(--color-hairline);
+      }
+      .intro::before { top: -120px; right: -60px; }
+      .intro-main { padding: 28px 0 0; margin: 0; }
+      .intro-title { font-size: 24px; letter-spacing: -0.6px; }
+      .features { gap: 8px; }
+      .intro-foot { display: none; }
+      .form-side { padding: 36px 32px 40px; }
+      .auth-wrap { max-width: none; }
+      .top-actions { top: 16px; right: 16px; }
+    }
+
     @media (max-width: 480px) {
-      .card { padding: 32px 24px; }
+      .intro { padding: 28px 24px 24px; }
+      .intro-title { font-size: 22px; }
+      .form-side { padding: 32px 24px 36px; }
     }
   </style>
 </head>
 <body>
-  <div class="auth-wrap">
-    <div class="brand"><span class="brand-mark">&#9650;</span> Static Publish</div>
-    <div class="card">
-      <div class="eyebrow">Sign In</div>
-      <h1>登录</h1>
-      <p class="subtitle">欢迎回来，请登录您的账号</p>
-      <div class="error" id="error"></div>
-      <form id="loginForm">
-        <div class="form-group">
-          <label for="email">邮箱</label>
-          <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
-        </div>
-        <div class="form-group">
-          <label for="password">密码</label>
-          <input type="password" id="password" name="password" placeholder="输入密码" autocomplete="current-password" required>
-        </div>
-        <button type="submit">登录</button>
-      </form>
-    </div>
-    <p class="alt">还没有账号？<a href="/register.html">注册</a></p>
+  <div class="top-actions">
+    <a class="docs-link" href="/docs" target="_blank" rel="noopener" data-i18n="common.docs">文档</a>
+    <button type="button" class="lang-switch" data-lang-switch>EN</button>
+  </div>
+
+  <div class="shell">
+    <aside class="intro">
+      <div class="intro-brand"><span class="logo"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</div>
+
+      <div class="intro-main">
+        <div class="intro-eyebrow eyebrow-en">Static Hosting</div>
+        <h2 class="intro-title" data-i18n-html="login.headline">把静态站点，<br>发布到线上。</h2>
+        <p class="tagline" data-i18n="common.tagline">支持上传 ZIP 压缩包，或通过 AI Agent Skill 发布静态页面，DeployPages 会自动分配可访问的 HTTPS 链接。</p>
+        <ul class="features">
+          <li data-i18n="login.feature1">上传 ZIP 即可发布，自动分配 HTTPS 地址</li>
+          <li data-i18n="login.feature2">AI Agent 自动构建、打包与上传</li>
+          <li data-i18n="login.feature3">版本随时回滚，旧版本完整保留</li>
+        </ul>
+      </div>
+
+      <div class="intro-foot">DeployPages &middot; Static Hosting Platform</div>
+    </aside>
+
+    <main class="form-side">
+      <div class="auth-wrap">
+        <div class="eyebrow eyebrow-en">Sign In</div>
+        <h1 data-i18n="login.h1">登录</h1>
+        <p class="subtitle" data-i18n="login.subtitle">欢迎回来，请登录您的账号</p>
+        <div class="error" id="error"></div>
+        <form id="loginForm">
+          <div class="form-group">
+            <label for="email" data-i18n="common.email">邮箱</label>
+            <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
+          </div>
+          <div class="form-group">
+            <label for="password" data-i18n="common.password">密码</label>
+            <input type="password" id="password" name="password" placeholder="输入密码" data-i18n-placeholder="login.passwordPlaceholder" autocomplete="current-password" required>
+          </div>
+          <button type="submit" data-i18n="login.submit">登录</button>
+        </form>
+        <p class="alt"><span data-i18n="login.noAccount">还没有账号？</span> <a href="/register.html" data-i18n="login.registerLink">注册</a></p>
+      </div>
+    </main>
   </div>
 
   <script>
@@ -231,14 +414,15 @@
         if (response.ok) {
           window.location.href = '/console';
         } else {
-          errorDiv.textContent = data.error || '登录失败';
+          errorDiv.textContent = data.error || t('login.errorDefault');
           errorDiv.style.display = 'block';
         }
       } catch (error) {
-        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.textContent = t('common.networkError');
         errorDiv.style.display = 'block';
       }
     });
   </script>
+  <script src="/support-widget.js" defer></script>
 </body>
 </html>

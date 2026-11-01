@@ -1,6 +1,8 @@
-# Static Publish Platform
+# DeployPages
 
 自托管多用户静态网站发布平台，支持版本管理、一键回滚，并提供 REST API 供 Agent 程序化调用。
+
+支持上传 ZIP 压缩包，或通过 AI Agent Skill 发布静态页面，DeployPages 会自动分配可访问的 HTTPS 链接。
 
 ## 目录
 
@@ -304,7 +306,7 @@ ln -s ../../skills/static-publish .qoder/skills/static-publish
 
 首次使用时会提示：
 
-1. 打开控制台 `https://console.agentic-ai.ali.bba.cloud.bmw/`；
+1. 打开控制台 `https://deploypages.agentic-ai.ali.bba.cloud.bmw/`；
 2. 登录后进入「配额与 API Keys」，点击「创建 API Key」；
 3. 将 Key 粘贴到对话中。
 
@@ -312,7 +314,7 @@ ln -s ../../skills/static-publish .qoder/skills/static-publish
 
 ```json
 {
-  "apiUrl": "https://console.agentic-ai.ali.bba.cloud.bmw",
+  "apiUrl": "https://deploypages.agentic-ai.ali.bba.cloud.bmw",
   "apiKey": "spk_..."
 }
 ```
@@ -386,7 +388,7 @@ skill 会直接打包当前目录。
 如果不使用交互式配置，也可以直接设置环境变量：
 
 ```bash
-export STATIC_PUBLISH_API_URL=https://console.agentic-ai.ali.bba.cloud.bmw
+export STATIC_PUBLISH_API_URL=https://deploypages.agentic-ai.ali.bba.cloud.bmw
 export STATIC_PUBLISH_API_KEY=spk_...
 /static-publish --app my-site
 ```
@@ -395,7 +397,7 @@ export STATIC_PUBLISH_API_KEY=spk_...
 
 ```json
 {
-  "apiUrl": "https://console.agentic-ai.ali.bba.cloud.bmw",
+  "apiUrl": "https://deploypages.agentic-ai.ali.bba.cloud.bmw",
   "apiKey": "spk_..."
 }
 ```

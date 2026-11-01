@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>注册 - Static Publish</title>
+  <title data-i18n="register.title">注册 - DeployPages</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="/i18n.js"></script>
   <style>
     :root {
       --color-paper-white: #fafafa;
@@ -60,13 +62,23 @@
       font-weight: 500;
       letter-spacing: -0.01em;
       color: var(--color-obsidian);
-      margin-bottom: 32px;
+      margin-bottom: 12px;
     }
 
     .brand-mark {
-      color: var(--color-carbon);
-      font-size: 14px;
-      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .tagline {
+      max-width: 360px;
+      margin: 0 auto 28px;
+      text-align: center;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--color-graphite);
     }
 
     .card {
@@ -192,33 +204,61 @@
       text-decoration: underline;
     }
 
+    .top-actions {
+      position: fixed;
+      top: 20px;
+      right: 24px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .docs-link {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--color-slate);
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+
+    .docs-link:hover {
+      color: var(--color-obsidian);
+    }
+
     @media (max-width: 480px) {
       .card { padding: 32px 24px; }
+      .top-actions { top: 16px; right: 16px; }
     }
   </style>
 </head>
 <body>
+  <div class="top-actions">
+    <a class="docs-link" href="/docs" target="_blank" rel="noopener" data-i18n="common.docs">文档</a>
+    <button type="button" class="lang-switch" data-lang-switch>EN</button>
+  </div>
   <div class="auth-wrap">
-    <div class="brand"><span class="brand-mark">&#9650;</span> Static Publish</div>
+    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</div>
+    <p class="tagline" data-i18n="common.tagline">支持上传 ZIP 压缩包，或通过 AI Agent Skill 发布静态页面，DeployPages 会自动分配可访问的 HTTPS 链接。</p>
     <div class="card">
-      <div class="eyebrow">Create Account</div>
-      <h1>注册</h1>
-      <p class="subtitle">创建您的账号，开始发布静态站点</p>
+      <div class="eyebrow eyebrow-en">Create Account</div>
+      <h1 data-i18n="register.h1">注册</h1>
+      <p class="subtitle" data-i18n="register.subtitle">创建您的账号，开始发布静态站点</p>
       <div class="error" id="error"></div>
       <form id="registerForm">
         <div class="form-group">
-          <label for="email">邮箱</label>
+          <label for="email" data-i18n="common.email">邮箱</label>
           <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
         </div>
         <div class="form-group">
-          <label for="password">密码</label>
-          <input type="password" id="password" name="password" placeholder="设置密码" autocomplete="new-password" required minlength="6">
-          <small>至少 6 个字符</small>
+          <label for="password" data-i18n="common.password">密码</label>
+          <input type="password" id="password" name="password" placeholder="设置密码" data-i18n-placeholder="register.passwordPlaceholder" autocomplete="new-password" required minlength="6">
+          <small data-i18n="register.passwordHint">至少 6 个字符</small>
         </div>
-        <button type="submit">注册</button>
+        <button type="submit" data-i18n="register.submit">注册</button>
       </form>
     </div>
-    <p class="alt">已有账号？<a href="/login.html">登录</a></p>
+    <p class="alt"><span data-i18n="register.hasAccount">已有账号？</span> <a href="/login.html" data-i18n="register.loginLink">登录</a></p>
   </div>
 
   <script>
@@ -240,14 +280,15 @@
         if (response.ok) {
           window.location.href = '/console';
         } else {
-          errorDiv.textContent = data.error || '注册失败';
+          errorDiv.textContent = data.error || t('register.errorDefault');
           errorDiv.style.display = 'block';
         }
       } catch (error) {
-        errorDiv.textContent = '网络错误，请重试';
+        errorDiv.textContent = t('common.networkError');
         errorDiv.style.display = 'block';
       }
     });
   </script>
+  <script src="/support-widget.js" defer></script>
 </body>
 </html>

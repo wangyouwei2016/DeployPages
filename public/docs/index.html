@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="docs.title">使用文档 - DeployPages</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/i18n.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --color-paper-white: #fafafa;
+      --color-pure-white: #ffffff;
+      --color-hairline: #ebebeb;
+      --color-ash: #c9c9c9;
+      --color-smoke: #a8a8a8;
+      --color-graphite: #8f8f8f;
+      --color-slate: #7d7d7d;
+      --color-stone: #666666;
+      --color-charcoal: #4d4d4d;
+      --color-obsidian: #171717;
+      --color-carbon: #000000;
+
+      --font-geist-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-geist-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      --radius-cards: 6px;
+      --radius-buttons: 6px;
+      --radius-pills: 9999px;
+      --shadow-ghost: rgb(235, 235, 235) 0px 0px 0px 1px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: var(--font-geist-sans);
+      background: var(--color-paper-white);
+      color: var(--color-obsidian);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: 64px;
+      padding: 0 24px;
+      background: rgba(250, 250, 250, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--color-hairline);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--color-obsidian);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      border: none;
+      border-radius: var(--radius-buttons);
+      font-family: var(--font-geist-sans);
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: none;
+      transition: background 0.15s ease;
+    }
+
+    .btn:hover { background: var(--color-carbon); }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 64px 24px 96px;
+    }
+
+    .eyebrow {
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.071em;
+      text-transform: uppercase;
+      color: var(--color-graphite);
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 40px;
+      font-weight: 500;
+      line-height: 1.15;
+      letter-spacing: -1.5px;
+      margin-bottom: 12px;
+    }
+
+    .lede {
+      font-size: 16px;
+      color: var(--color-stone);
+      max-width: 580px;
+    }
+
+    .section { margin-top: 56px; }
+
+    h2 {
+      font-size: 24px;
+      font-weight: 500;
+      line-height: 1.25;
+      letter-spacing: -0.5px;
+      margin-bottom: 8px;
+    }
+
+    .section-desc {
+      color: var(--color-slate);
+      margin-bottom: 20px;
+    }
+
+    .steps {
+      list-style: none;
+      display: grid;
+      gap: 10px;
+      counter-reset: step;
+    }
+
+    .steps li {
+      position: relative;
+      padding: 16px 20px 16px 58px;
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+    }
+
+    .steps li::before {
+      counter-increment: step;
+      content: counter(step);
+      position: absolute;
+      left: 20px;
+      top: 16px;
+      width: 24px;
+      height: 24px;
+      border-radius: var(--radius-pills);
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .steps strong {
+      display: block;
+      font-weight: 500;
+      color: var(--color-obsidian);
+      margin-bottom: 2px;
+    }
+
+    .steps li span { color: var(--color-stone); }
+
+    .callout {
+      margin-top: 12px;
+      padding: 14px 20px;
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+      color: var(--color-charcoal);
+      font-size: 13px;
+    }
+
+    code {
+      font-family: var(--font-geist-mono);
+      font-size: 12.5px;
+      background: #f0f0f0;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--color-obsidian);
+    }
+
+    pre {
+      margin-top: 12px;
+      padding: 16px 20px;
+      background: var(--color-obsidian);
+      color: var(--color-paper-white);
+      border-radius: var(--radius-cards);
+      overflow-x: auto;
+      font-family: var(--font-geist-mono);
+      font-size: 12.5px;
+      line-height: 1.8;
+    }
+
+    pre code {
+      background: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+
+    .method-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .method {
+      padding: 24px;
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+    }
+
+    .method .eyebrow { margin-bottom: 8px; }
+
+    .method h3 {
+      font-size: 17px;
+      font-weight: 500;
+      letter-spacing: -0.2px;
+      margin-bottom: 6px;
+    }
+
+    .method > p {
+      color: var(--color-slate);
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    .method ol {
+      margin: 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--color-stone);
+    }
+
+    .method ol li strong {
+      color: var(--color-obsidian);
+      font-weight: 500;
+    }
+
+    .faq {
+      display: grid;
+      gap: 8px;
+    }
+
+    details {
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+      padding: 16px 20px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 500;
+      color: var(--color-obsidian);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    summary::-webkit-details-marker { display: none; }
+
+    summary::after {
+      content: "+";
+      font-family: var(--font-geist-mono);
+      font-size: 16px;
+      color: var(--color-graphite);
+      line-height: 1;
+    }
+
+    details[open] summary::after { content: "\2212"; }
+
+    details p {
+      margin-top: 10px;
+      color: var(--color-stone);
+      font-size: 13px;
+    }
+
+    .footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--color-hairline);
+      font-size: 12px;
+      color: var(--color-graphite);
+    }
+
+    @media (max-width: 720px) {
+      .method-grid { grid-template-columns: 1fr; }
+      h1 { font-size: 32px; letter-spacing: -1px; }
+      .container { padding: 48px 16px 72px; }
+      .header { padding: 0 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <a href="/" class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</a>
+    <div class="header-actions">
+      <button type="button" class="lang-switch" data-lang-switch>EN</button>
+      <a href="/console" class="btn" data-i18n="docs.enterConsole">进入控制台</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="eyebrow eyebrow-en">Documentation</div>
+    <h1 data-i18n="docs.h1">3 分钟发布你的第一个页面</h1>
+    <p class="lede" data-i18n="docs.lede">DeployPages 支持上传 ZIP 压缩包，或通过 AI Agent Skill 发布静态页面，会自动分配可访问的 HTTPS 链接。</p>
+
+    <section class="section">
+      <h2 data-i18n="docs.prepTitle">发布前准备</h2>
+      <p class="section-desc" data-i18n="docs.prepDesc">准备一个可以直接打开的静态站点，然后把文件打包成 ZIP。</p>
+      <div class="callout" data-i18n-html="docs.prepNote1">
+        ZIP 根目录需要包含 <code>index.html</code>，它会是站点的首页。如果 ZIP 里只有一个顶层文件夹，系统会自动展开。
+      </div>
+      <pre><code>my-site.zip
+├── index.html
+├── style.css
+└── assets/
+    └── logo.png</code></pre>
+      <div class="callout" data-i18n-html="docs.prepNote2">
+        限制：ZIP 最大 50MB，解压后最大 200MB，最多 2000 个文件。仅支持静态文件（HTML、CSS、JS、图片、字体、音视频等），不支持 PHP、Node.js 等服务端代码。
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 data-i18n="docs.methodsTitle">两种发布方式</h2>
+      <p class="section-desc" data-i18n="docs.methodsDesc">任选一种即可，发布完成后都会得到一个 HTTPS 访问地址。</p>
+      <div class="method-grid">
+        <div class="method">
+          <div class="eyebrow" data-i18n="docs.method1Label">方式一</div>
+          <h3 data-i18n="docs.method1Title">网页上传 ZIP</h3>
+          <p data-i18n="docs.method1Desc">适合手动发布，无需安装任何工具。</p>
+          <ol>
+            <li data-i18n-html="docs.method1Step1"><strong>登录控制台</strong></li>
+            <li data-i18n-html="docs.method1Step2"><strong>创建应用</strong>：填写 Slug（站点标识，小写字母开头）和标题</li>
+            <li data-i18n-html="docs.method1Step3"><strong>点击「发布」</strong>：在应用卡片中选择 ZIP 上传</li>
+            <li data-i18n-html="docs.method1Step4"><strong>复制地址</strong>：上传完成后即可访问 <code>https://&lt;slug&gt;.&lt;平台域名&gt;</code></li>
+          </ol>
+        </div>
+        <div class="method">
+          <div class="eyebrow" data-i18n="docs.method2Label">方式二</div>
+          <h3 data-i18n="docs.method2Title">AI Agent Skill</h3>
+          <p data-i18n="docs.method2Desc">适合日常更新，让 AI Agent 自动构建并上传。</p>
+          <ol>
+            <li data-i18n-html="docs.method2Step1"><strong>安装 Skill</strong>：在控制台「安装 Skill」卡片复制指令，粘贴给 AI Agent</li>
+            <li data-i18n-html="docs.method2Step2"><strong>说一句话</strong>：「把这个项目发布到 DeployPages，slug 用 my-site」</li>
+            <li data-i18n-html="docs.method2Step3"><strong>自动完成</strong>：Agent 会构建、打包并上传，返回访问地址</li>
+            <li data-i18n-html="docs.method2Step4"><strong>再次更新</strong>：重复第 2 步即可，每次都会生成新版本</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 data-i18n="docs.versionsTitle">版本管理与回滚</h2>
+      <p class="section-desc" data-i18n="docs.versionsDesc">每次发布都会生成一个新版本，旧版本始终保留。</p>
+      <ol class="steps">
+        <li><strong data-i18n="docs.versionStep1Title">查看版本</strong><span data-i18n="docs.versionStep1Desc">在应用卡片点击「版本」，可以看到全部历史版本。</span></li>
+        <li><strong data-i18n="docs.versionStep2Title">一键回滚</strong><span data-i18n="docs.versionStep2Desc">选择目标版本点击「回滚」，立即生效，无需重新上传。</span></li>
+        <li><strong data-i18n="docs.versionStep3Title">继续发布</strong><span data-i18n="docs.versionStep3Desc">回滚不会删除任何版本，随时可以再次回到最新版本。</span></li>
+      </ol>
+    </section>
+
+    <section class="section">
+      <h2 data-i18n="docs.faqTitle">常见问题</h2>
+      <div class="faq">
+        <details>
+          <summary data-i18n="docs.faq1Q">访问页面显示 404 或空白</summary>
+          <p data-i18n-html="docs.faq1A">请确认 <code>index.html</code> 位于 ZIP 根目录。如果页面依赖服务端接口或后端语言（如 PHP、Node.js），平台无法运行，需要先改成纯静态页面。</p>
+        </details>
+        <details>
+          <summary data-i18n="docs.faq2Q">Slug 可以修改或重复使用吗</summary>
+          <p data-i18n="docs.faq2A">创建后不能修改。删除应用后 Slug 会被永久保留，不能再次使用，因此建议使用有意义且稳定的名称。</p>
+        </details>
+        <details>
+          <summary data-i18n="docs.faq3Q">上传提示文件类型不支持</summary>
+          <p data-i18n-html="docs.faq3A">平台只允许静态资源，例如 <code>.html</code> <code>.css</code> <code>.js</code> <code>.json</code>、图片、字体和音视频文件。请从 ZIP 中移除其他类型的文件。</p>
+        </details>
+        <details>
+          <summary data-i18n="docs.faq4Q">需要自己配置域名和 HTTPS 吗</summary>
+          <p data-i18n-html="docs.faq4A">不需要。平台会自动分配 <code>https://&lt;slug&gt;.&lt;平台域名&gt;</code> 的地址，并启用 HTTPS。</p>
+        </details>
+        <details>
+          <summary data-i18n="docs.faq5Q">可以通过程序自动发布吗</summary>
+          <p data-i18n="docs.faq5A">可以。控制台支持创建 API Key，通过 REST API 上传 ZIP 和回滚版本，适合接入 CI/CD 或脚本。</p>
+        </details>
+      </div>
+    </section>
+
+    <footer class="footer" data-i18n="docs.footer">
+      DeployPages · 遇到问题？点击右下角「运维支持」联系我们。
+    </footer>
+  </main>
+
+  <script src="/support-widget.js" defer></script>
+</body>
+</html>

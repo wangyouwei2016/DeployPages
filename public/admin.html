@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>管理员控制台 - Static Publish</title>
+  <title data-i18n="admin.title">管理员控制台 - DeployPages</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script src="/i18n.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -84,9 +86,10 @@
     }
 
     .brand-mark {
-      color: var(--color-carbon);
-      font-size: 14px;
-      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
 
     .tag {
@@ -102,11 +105,120 @@
       text-transform: uppercase;
     }
 
+    .user-menu {
+      position: relative;
+      display: none;
+    }
+
+    .user-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 260px;
+      padding: 6px 10px 6px 14px;
+      background: transparent;
+      color: var(--color-charcoal);
+      border: none;
+      border-radius: var(--radius-pills);
+      box-shadow: var(--shadow-ghost);
+      font-family: var(--font-geist-sans);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .user-trigger:hover,
+    .user-menu.open .user-trigger {
+      background: rgba(0, 0, 0, 0.02);
+      color: var(--color-obsidian);
+    }
+
+    .user-trigger:focus-visible {
+      outline: 2px solid var(--color-obsidian);
+      outline-offset: 2px;
+    }
+
     .user-email {
+      max-width: 190px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       font-family: var(--font-geist-mono);
       font-size: 12px;
       color: var(--color-graphite);
       letter-spacing: 0.02em;
+    }
+
+    .user-email:empty { display: none; }
+
+    .user-chevron {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+      color: var(--color-smoke);
+      transition: transform 0.15s ease;
+    }
+
+    .user-menu:hover .user-chevron,
+    .user-menu.open .user-chevron {
+      transform: rotate(180deg);
+    }
+
+    .user-dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 160px;
+      padding: 4px;
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost), 0 8px 24px rgba(0, 0, 0, 0.08);
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-4px);
+      transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+      z-index: 200;
+    }
+
+    .user-dropdown::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -8px;
+      height: 8px;
+    }
+
+    .user-menu:hover .user-dropdown,
+    .user-menu:focus-within .user-dropdown,
+    .user-menu.open .user-dropdown {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .user-dropdown button {
+      display: block;
+      width: 100%;
+      padding: 8px 12px;
+      background: none;
+      border: none;
+      border-radius: 4px;
+      font-family: var(--font-geist-sans);
+      font-size: 13px;
+      text-align: left;
+      color: var(--color-charcoal);
+      cursor: pointer;
+    }
+
+    .user-dropdown button:hover {
+      background: rgba(0, 0, 0, 0.04);
+      color: var(--color-obsidian);
+    }
+
+    .user-dropdown button:focus-visible {
+      outline: 2px solid var(--color-obsidian);
+      outline-offset: -2px;
     }
 
     .btn {
@@ -327,45 +439,54 @@
     }
   </style>
 </head>
-<body>
+<body data-i18n-reload>
   <div class="header">
     <div class="header-left">
-      <a href="/console" class="brand"><span class="brand-mark">&#9650;</span> Static Publish</a>
+      <a href="/console" class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</a>
       <span class="tag">Admin</span>
     </div>
     <div class="header-right">
-      <span class="user-email" id="userEmail"></span>
-      <a href="/console" class="btn btn-ghost btn-sm">返回控制台</a>
-      <button class="btn btn-ghost btn-sm" id="logoutBtn">退出</button>
+      <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" data-i18n="common.docs">文档</a>
+      <button type="button" class="lang-switch" data-lang-switch>EN</button>
+      <a href="/console" class="btn btn-ghost btn-sm" data-i18n="admin.backToConsole">返回控制台</a>
+      <div class="user-menu" id="userMenu">
+        <button type="button" class="user-trigger" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false">
+          <span class="user-email" id="userEmail"></span>
+          <svg class="user-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="user-dropdown" role="menu">
+          <button type="button" role="menuitem" id="logoutBtn" data-i18n="common.logout">退出</button>
+        </div>
+      </div>
     </div>
   </div>
 
   <div class="container">
     <header class="page-header">
-      <div class="eyebrow">Administration</div>
-      <h1>管理员控制台</h1>
-      <p class="page-desc">平台用户、应用与存储使用概览</p>
+      <div class="eyebrow eyebrow-en">Administration</div>
+      <h1 data-i18n="admin.pageTitle">管理员控制台</h1>
+      <p class="page-desc" data-i18n="admin.pageDesc">平台用户、应用与存储使用概览</p>
     </header>
 
     <div class="stats-grid" id="statsGrid">
       <div class="stat-card">
-        <div class="stat-label">用户总数</div>
+        <div class="stat-label" data-i18n="admin.statUsers">用户总数</div>
         <div class="stat-value" id="statUsers">-</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">应用总数</div>
+        <div class="stat-label" data-i18n="admin.statApps">应用总数</div>
         <div class="stat-value" id="statApps">-</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">版本总数</div>
+        <div class="stat-label" data-i18n="admin.statVersions">版本总数</div>
         <div class="stat-value" id="statVersions">-</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">磁盘占用</div>
+        <div class="stat-label" data-i18n="admin.statDisk">磁盘占用</div>
         <div class="stat-value" id="statDisk">-</div>
       </div>
       <div class="stat-card">
-        <div class="stat-label">Nginx 并发</div>
+        <div class="stat-label" data-i18n="admin.statNginx">Nginx 并发</div>
         <div class="stat-value" id="statNginxActive">-</div>
       </div>
     </div>
@@ -373,24 +494,24 @@
     <section class="section">
       <div class="section-header">
         <div>
-          <div class="eyebrow">Users</div>
-          <h2>所有用户</h2>
+          <div class="eyebrow eyebrow-en">Users</div>
+          <h2 data-i18n="admin.allUsers">所有用户</h2>
         </div>
       </div>
       <div class="data-table" id="usersTable">
-        <div class="empty-state">加载中...</div>
+        <div class="empty-state" data-i18n="admin.loading">加载中...</div>
       </div>
     </section>
 
     <section class="section">
       <div class="section-header">
         <div>
-          <div class="eyebrow">Apps</div>
-          <h2>所有应用</h2>
+          <div class="eyebrow eyebrow-en">Apps</div>
+          <h2 data-i18n="admin.allApps">所有应用</h2>
         </div>
       </div>
       <div class="data-table" id="appsTable">
-        <div class="empty-state">加载中...</div>
+        <div class="empty-state" data-i18n="admin.loading">加载中...</div>
       </div>
     </section>
   </div>
@@ -406,12 +527,13 @@
 
         const data = await response.json();
         if (!data.user.isAdmin) {
-          alert('需要管理员权限');
+          alert(t('admin.adminRequired'));
           window.location.href = '/console';
           return;
         }
 
         document.getElementById('userEmail').textContent = data.user.email;
+        document.getElementById('userMenu').style.display = 'inline-block';
 
         await loadStats();
         await loadUsers();
@@ -444,7 +566,7 @@
 
         const table = document.getElementById('usersTable');
         if (data.users.length === 0) {
-          table.innerHTML = '<div class="empty-state">暂无用户</div>';
+          table.innerHTML = `<div class="empty-state">${t('admin.emptyUsers')}</div>`;
           return;
         }
 
@@ -453,10 +575,10 @@
             <thead>
               <tr>
                 <th>ID</th>
-                <th>邮箱</th>
-                <th>角色</th>
-                <th>应用数</th>
-                <th>注册时间</th>
+                <th>${t('admin.thEmail')}</th>
+                <th>${t('admin.thRole')}</th>
+                <th>${t('admin.thApps')}</th>
+                <th>${t('admin.thRegistered')}</th>
               </tr>
             </thead>
             <tbody>
@@ -464,9 +586,9 @@
                 <tr>
                   <td>${user.id}</td>
                   <td>${escapeHtml(user.email)}</td>
-                  <td>${user.is_admin ? '<span class="badge">管理员</span>' : '<span class="badge badge-outline">用户</span>'}</td>
+                  <td>${user.is_admin ? `<span class="badge">${t('admin.roleAdmin')}</span>` : `<span class="badge badge-outline">${t('admin.roleUser')}</span>`}</td>
                   <td>${user.app_count}</td>
-                  <td>${new Date(user.created_at).toLocaleString('zh-CN')}</td>
+                  <td>${new Date(user.created_at).toLocaleString(i18n.locale())}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -484,7 +606,7 @@
 
         const table = document.getElementById('appsTable');
         if (data.apps.length === 0) {
-          table.innerHTML = '<div class="empty-state">暂无应用</div>';
+          table.innerHTML = `<div class="empty-state">${t('admin.emptyApps')}</div>`;
           return;
         }
 
@@ -493,12 +615,12 @@
             <thead>
               <tr>
                 <th>Slug</th>
-                <th>标题</th>
-                <th>所有者</th>
-                <th>版本数</th>
-                <th>总大小</th>
-                <th>状态</th>
-                <th>创建时间</th>
+                <th>${t('admin.thTitle')}</th>
+                <th>${t('admin.thOwner')}</th>
+                <th>${t('admin.thVersions')}</th>
+                <th>${t('admin.thSize')}</th>
+                <th>${t('admin.thStatus')}</th>
+                <th>${t('admin.thCreated')}</th>
               </tr>
             </thead>
             <tbody>
@@ -509,8 +631,8 @@
                   <td>${escapeHtml(app.user_email)}</td>
                   <td>${app.version_count}</td>
                   <td>${formatSize(app.total_size || 0)}</td>
-                  <td>${app.active_version_id ? '<span class="badge">已发布</span>' : '<span class="badge badge-outline">未发布</span>'}</td>
-                  <td>${new Date(app.created_at).toLocaleString('zh-CN')}</td>
+                  <td>${app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`}</td>
+                  <td>${new Date(app.created_at).toLocaleString(i18n.locale())}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -533,16 +655,40 @@
       return div.innerHTML;
     }
 
+    (function setupUserMenu() {
+      const menu = document.getElementById('userMenu');
+      const trigger = document.getElementById('userMenuBtn');
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = menu.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', String(open));
+      });
+
+      document.addEventListener('click', () => {
+        menu.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          menu.classList.remove('open');
+          trigger.setAttribute('aria-expanded', 'false');
+        }
+      });
+    })();
+
     document.getElementById('logoutBtn').addEventListener('click', async () => {
       try {
         await fetch('/api/auth/logout', { method: 'POST' });
         window.location.href = '/login.html';
       } catch (error) {
-        alert('退出失败，请重试');
+        alert(t('admin.logoutFailed'));
       }
     });
 
     init();
   </script>
+  <script src="/support-widget.js" defer></script>
 </body>
 </html>
