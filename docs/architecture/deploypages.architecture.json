@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "DeployPages 静态发布平台架构",
+    "locale": "zh-CN",
+    "output": "deploypages-architecture.html",
+    "repository": {
+      "url": "https://atc.bmw-brilliance.cn/bitbucket/scm/bbfatccicd/static-publish-platform.git",
+      "link_mode": "local-only",
+      "revision": "2295913c3670d1ed47b9f79277afe6e185a69a8a"
+    },
+    "quality_profile": "showcase",
+    "views": [
+      { "id": "publish-path", "label": "发布路径", "focus": ["agent-skill", "nginx", "api", "db", "sites"], "note": "从 Agent 上传 Zip 到版本落盘并切换 current 符号链接" },
+      { "id": "serve-path", "label": "访问路径", "focus": ["visitors", "nginx", "sites"], "note": "站点域流量由 Nginx 直接读取磁盘，不经过 Node.js" },
+      { "id": "console-path", "label": "控制台路径", "focus": ["operators", "console", "nginx", "api", "db"], "note": "浏览器操作控制台，Cookie Session 认证走管理域反向代理" }
+    ]
+  },
+  "components": [
+    { "id": "operators", "type": "external", "label": "用户", "sublabel": "浏览器操作控制台", "pos": [40, 110], "size": [150, 64] },
+    { "id": "agent-skill", "type": "external", "label": "Agent Skill", "sublabel": "static-publish CLI", "pos": [40, 260], "size": [150, 64], "sources": [{ "path": "README.md", "line": 287, "label": "Qoder CLI Skill" }] },
+    { "id": "visitors", "type": "external", "label": "站点访客", "sublabel": "*.apps.example.net", "pos": [40, 430], "size": [150, 64] },
+    { "id": "console", "type": "frontend", "label": "Web 控制台", "sublabel": "原生 HTML/CSS/JS", "pos": [350, 72], "size": [160, 64], "sources": [{ "path": "public/console.html", "label": "控制台页面" }] },
+    { "id": "nginx", "type": "cloud", "label": "Nginx", "sublabel": "反向代理 + 静态服务", "tag": ":443", "pos": [350, 280], "size": [160, 68], "sources": [{ "path": "nginx/nginx.conf", "line": 24, "label": "proxy_pass 管理域" }, { "path": "nginx/nginx.conf", "line": 65, "label": "alias 直读站点" }] },
+    { "id": "api", "type": "backend", "label": "Node.js API", "sublabel": "Express 4 + TypeScript :3000", "tag": "PM2", "pos": [670, 280], "size": [170, 68], "sources": [{ "path": "src/index.ts", "label": "Express 入口" }] },
+    { "id": "db", "type": "database", "label": "SQLite", "sublabel": "better-sqlite3 · WAL", "tag": "6 张表", "pos": [910, 280], "size": [180, 68], "sources": [{ "path": "src/db.ts", "label": "SQLite 连接" }] },
+    { "id": "sites", "type": "cloud", "label": "站点文件存储", "sublabel": "本地文件系统", "tag": "current → versions/N", "pos": [680, 450], "size": [180, 68], "sources": [{ "path": "src/zip-validator.ts", "label": "解压写入" }, { "path": "src/config.ts", "line": 12, "label": "SITES_ROOT" }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "单机部署（PM2 · SQLite · 本地磁盘）", "wraps": ["nginx", "api", "db", "sites"] },
+    { "kind": "security-group", "label": "不直接对外 · 仅经 Nginx :443", "wraps": ["api", "db", "sites"] }
+  ],
+  "connections": [
+    { "id": "operators-console", "from": "operators", "to": "console", "label": "浏览器访问" },
+    { "id": "console-api", "from": "console", "to": "nginx", "label": "REST API · Cookie Session", "labelAt": [430, 150] },
+    { "id": "skill-api", "from": "agent-skill", "to": "nginx", "label": "上传 Zip · Bearer Token", "variant": "emphasis" },
+    { "id": "visitor-http", "from": "visitors", "to": "nginx", "label": "HTTPS · 站点域" },
+    { "id": "nginx-proxy", "from": "nginx", "to": "api", "label": "proxy_pass :3000" },
+    { "id": "nginx-static", "from": "nginx", "to": "sites", "label": "alias 直读静态文件" },
+    { "id": "api-db", "from": "api", "to": "db", "label": "SQL" },
+    { "id": "api-sites", "from": "api", "to": "sites", "label": "解压发布 · 回滚切 current", "fromSide": "bottom", "toSide": "top" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "接入层", "items": ["双域名隔离：管理域反代 Node.js，站点域由 Nginx 直读磁盘", "回滚只切换 current 符号链接，Nginx 无需 reload"] },
+    { "dot": "emerald", "title": "应用层", "items": ["Session Cookie 与 Bearer API Key 双认证（src/auth.ts 中间件）", "Zip 限制：上传 ≤50MB、解压 ≤200MB、≤2000 个文件", "配额：每用户应用数上限 + 全局磁盘 10GB"] },
+    { "dot": "violet", "title": "数据层", "items": ["SQLite（WAL）：users / apps / versions / sessions / api_keys / reserved_slugs", "不可变版本目录 {slug}/versions/N，slug 删除后永久保留"] }
+  ]
+}
