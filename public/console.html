@@ -1456,9 +1456,46 @@
       if (!uploadBusy) uploadEls.filesInput.click();
     });
 
-    uploadEls.selectFolderBtn.addEventListener('click', (e) => {
+    async function readDirectoryRecursively(dirHandle, path = '') {
+      const entries = [];
+      for await (const [name, handle] of dirHandle.entries()) {
+        const entryPath = path ? `${path}/${name}` : name;
+        if (HIDDEN_PATH_RE.test(entryPath)) continue;
+        if (handle.kind === 'directory') {
+          const subEntries = await readDirectoryRecursively(handle, entryPath);
+          entries.push(...subEntries);
+        } else {
+          const file = await handle.getFile();
+          entries.push({ path: entryPath, file });
+        }
+      }
+      return entries;
+    }
+
+    uploadEls.selectFolderBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      if (!uploadBusy) uploadEls.folderInput.click();
+      if (uploadBusy) return;
+
+      if (typeof window.showDirectoryPicker === 'function') {
+        try {
+          const dirHandle = await window.showDirectoryPicker();
+          uploadEls.error.style.display = 'none';
+          const entries = await readDirectoryRecursively(dirHandle);
+          if (entries.length === 0) {
+            showUploadError(t('console.selectFile'));
+            return;
+          }
+          handleLooseFiles(entries, dirHandle.name);
+          return;
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            return;
+          }
+          console.error('Directory picker error:', err);
+        }
+      }
+
+      uploadEls.folderInput.click();
     });
 
     uploadEls.dropzone.addEventListener('click', () => {
