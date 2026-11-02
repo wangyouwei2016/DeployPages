@@ -1417,6 +1417,7 @@
         return;
       }
       uploadSelection = { kind: 'zip', name: file.name, zipFile: file, files: null, totalSize: file.size };
+      uploadEls.error.style.display = 'none';
       renderUploadSummary(file.name, 1, file.size, 0);
     }
 
@@ -1446,28 +1447,8 @@
       const totalSize = kept.reduce((sum, e) => sum + e.file.size, 0);
       const displayName = name || (kept.length === 1 ? kept[0].path : `${kept[0].path} +${kept.length - 1}`);
       uploadSelection = { kind: 'files', name: displayName, zipFile: null, files: kept, totalSize };
+      uploadEls.error.style.display = 'none';
       renderUploadSummary(displayName, kept.length, totalSize, skipped);
-    }
-
-    async function readEntryRecursive(entry, base) {
-      if (entry.isFile) {
-        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
-        return [{ path: base + entry.name, file }];
-      }
-      if (entry.name.startsWith('.')) {
-        return []; // prune hidden directories
-      }
-      const reader = entry.createReader();
-      const out = [];
-      // readEntries returns at most 100 entries per call (Chrome); loop until empty.
-      while (true) {
-        const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
-        if (!batch.length) break;
-        for (const child of batch) {
-          out.push(...(await readEntryRecursive(child, base + entry.name + '/')));
-        }
-      }
-      return out;
     }
 
     uploadEls.selectFileBtn.addEventListener('click', (e) => {
@@ -1559,7 +1540,16 @@
         return;
       }
 
-      if (entries.length === 1 && entries[0].isFile) {
+      // Reading dropped folder contents triggers Chrome's native "Upload files to
+      // this site?" permission prompt, which cannot be styled or suppressed.
+      // Folders are only accepted via the folder input (system picker), so a
+      // directory drop is rejected with a hint instead of being read.
+      if (entries.some(en => en.isDirectory)) {
+        showUploadError(t('console.errFolderDrop'));
+        return;
+      }
+
+      if (entries.length === 1) {
         const file = await new Promise((resolve, reject) => entries[0].file(resolve, reject));
         if (getFileExt(file.name) === '.zip') {
           handleZipFile(file);
@@ -1569,10 +1559,10 @@
         return;
       }
 
-      const lists = await Promise.all(entries.map(en => readEntryRecursive(en, '')));
-      const all = lists.flat();
-      const rootName = entries.length === 1 && entries[0].isDirectory ? entries[0].name : null;
-      handleLooseFiles(all, rootName);
+      const files = await Promise.all(
+        entries.map(en => new Promise((resolve, reject) => en.file(resolve, reject)))
+      );
+      handleLooseFiles(files.map(f => ({ path: f.name, file: f })), null);
     });
 
     window.showUploadModal = function(slug) {
