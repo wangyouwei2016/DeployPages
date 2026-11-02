@@ -764,6 +764,148 @@
       transition: width 0.3s ease;
     }
 
+    .progress-label {
+      margin-top: var(--spacing-8);
+      font-size: 12px;
+      color: var(--color-graphite);
+      display: none;
+    }
+
+    /* Upload Dropzone */
+    .dropzone {
+      border: 1px dashed var(--color-ash);
+      border-radius: var(--radius-cards);
+      padding: var(--spacing-32) var(--spacing-20);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      margin-bottom: var(--spacing-16);
+      outline: none;
+    }
+
+    .dropzone:hover,
+    .dropzone.dragover,
+    .dropzone:focus-visible {
+      border-color: var(--color-obsidian);
+      background: var(--color-paper-white);
+    }
+
+    .dropzone-icon {
+      width: 40px;
+      height: 40px;
+      color: var(--color-graphite);
+      margin-bottom: var(--spacing-12);
+    }
+
+    .dropzone-title {
+      font-size: 14px;
+      color: var(--color-charcoal);
+      font-weight: 500;
+    }
+
+    .dropzone-divider {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-12);
+      color: var(--color-smoke);
+      font-size: 12px;
+      margin: var(--spacing-12) 0;
+    }
+
+    .dropzone-divider::before,
+    .dropzone-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--color-hairline);
+    }
+
+    .dropzone-links {
+      display: flex;
+      gap: var(--spacing-16);
+      justify-content: center;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      color: var(--color-obsidian);
+      font-size: 13px;
+      font-weight: 500;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .link-btn:hover { color: var(--color-slate); }
+    .link-btn:disabled { color: var(--color-smoke); cursor: not-allowed; text-decoration: none; }
+
+    .dropzone-hint {
+      display: block;
+      margin-top: var(--spacing-16);
+      color: var(--color-graphite);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .selected-summary {
+      display: flex;
+      align-items: center;
+      gap: var(--spacing-12);
+      background: var(--color-pure-white);
+      border-radius: var(--radius-cards);
+      box-shadow: var(--shadow-ghost);
+      padding: 12px 16px;
+      margin-bottom: var(--spacing-16);
+      font-size: 13px;
+      color: var(--color-charcoal);
+    }
+
+    .selected-summary .selected-name {
+      font-weight: 500;
+      color: var(--color-obsidian);
+      word-break: break-all;
+    }
+
+    .selected-summary .selected-meta {
+      color: var(--color-graphite);
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .selected-summary .clear-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--color-graphite);
+      font-size: 16px;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: var(--radius-nav);
+    }
+
+    .selected-summary .clear-btn:hover { color: var(--color-obsidian); background: var(--color-paper-white); }
+
+    .sample-link-row {
+      text-align: center;
+      margin-top: var(--spacing-16);
+    }
+
+    .sample-link-row a {
+      color: var(--color-slate);
+      font-size: 12px;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .sample-link-row a:hover { color: var(--color-obsidian); }
+
     /* Responsive */
     @media (max-width: 768px) {
       .header { padding: 0 var(--spacing-16); }
@@ -895,18 +1037,43 @@
       <p data-i18n="console.publishDesc">上传 Zip 文件以发布新版本</p>
       <div class="error" id="uploadError"></div>
       <div class="success" id="uploadSuccess"></div>
-      <form id="uploadForm" style="margin-top: 24px;">
-        <div class="form-group">
-          <label for="bundle" data-i18n="console.zipLabel">选择 Zip 文件</label>
-          <input type="file" id="bundle" name="bundle" accept=".zip" required>
-          <small data-i18n="console.zipHint">最大 50MB，解压后最大 200MB，最多 2000 个文件</small>
+      <form id="uploadForm" novalidate style="margin-top: 24px;">
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Upload">
+          <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+            <path d="M12 12v9"/>
+            <path d="m8 17 4-4 4 4"/>
+          </svg>
+          <div class="dropzone-title" data-i18n="console.dropzoneTitle">拖放文件至此区域</div>
+          <div class="dropzone-divider"><span data-i18n="console.dropzoneOr">或</span></div>
+          <div class="dropzone-links">
+            <button type="button" class="link-btn" id="selectFileBtn" data-i18n="console.chooseFile">选择文件</button>
+            <button type="button" class="link-btn" id="selectFolderBtn" data-i18n="console.chooseFolder">选择文件夹</button>
+          </div>
+          <small class="dropzone-hint" data-i18n="console.zipHint">最大 50MB，解压后最大 200MB，最多 2000 个文件</small>
+        </div>
+        <input type="file" id="bundleFiles" hidden multiple accept=".zip,.html,.css,.js,.json,.svg,.png,.jpg,.jpeg,.gif,.webp,.avif,.ico,.woff,.woff2,.ttf,.map,.mp3,.ogg,.wav,.aac,.m4a">
+        <input type="file" id="bundleFolder" hidden webkitdirectory>
+        <div class="selected-summary" id="selectedSummary" style="display:none">
+          <span class="selected-name" id="selectedName"></span>
+          <span class="selected-meta" id="selectedMeta"></span>
+          <button type="button" class="clear-btn" id="clearSelectionBtn" aria-label="Clear">×</button>
         </div>
         <div class="progress" id="progress">
           <div class="progress-bar" id="progressBar"></div>
         </div>
+        <div class="progress-label" id="progressLabel"></div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancelUploadBtn" data-i18n="common.cancel">取消</button>
-          <button type="submit" class="btn" data-i18n="console.uploadPublish">上传并发布</button>
+          <button type="submit" class="btn" id="uploadSubmitBtn" data-i18n="console.uploadPublish" disabled>上传并发布</button>
+        </div>
+        <div class="sample-link-row">
+          <a id="sampleTemplateLink" href="/samples/static-site-template.zip" download>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
+            </svg>
+            <span data-i18n="console.sampleTemplate">示例模板</span>
+          </a>
         </div>
       </form>
     </div>
@@ -968,6 +1135,7 @@
     </div>
   </div>
 
+  <script src="/vendor/jszip.min.js"></script>
   <script>
     let currentDeleteSlug = null;
     let currentUploadSlug = null;
@@ -1149,13 +1317,275 @@
       }
     });
 
+    // Mirror of src/config.ts -> config.upload (keep in sync). Backend validation is the final authority.
+    const UPLOAD_LIMITS = {
+      maxZipSize: 50 * 1024 * 1024,
+      maxExtractedSize: 200 * 1024 * 1024,
+      maxFileCount: 2000,
+      allowedExtensions: ['.html','.css','.js','.json','.svg','.png','.jpg','.jpeg','.gif','.webp','.avif','.ico','.woff','.woff2','.ttf','.map','.mp3','.ogg','.wav','.aac','.m4a'],
+    };
+    const HIDDEN_PATH_RE = /(^|\/)\./;
+
+    let uploadSelection = null; // { kind: 'zip'|'files', name, zipFile, files, totalSize }
+    let uploadDragDepth = 0;
+    let uploadBusy = false;
+
+    const uploadEls = {
+      modal: document.getElementById('uploadModal'),
+      form: document.getElementById('uploadForm'),
+      error: document.getElementById('uploadError'),
+      success: document.getElementById('uploadSuccess'),
+      dropzone: document.getElementById('dropzone'),
+      filesInput: document.getElementById('bundleFiles'),
+      folderInput: document.getElementById('bundleFolder'),
+      selectFileBtn: document.getElementById('selectFileBtn'),
+      selectFolderBtn: document.getElementById('selectFolderBtn'),
+      summary: document.getElementById('selectedSummary'),
+      summaryName: document.getElementById('selectedName'),
+      summaryMeta: document.getElementById('selectedMeta'),
+      clearBtn: document.getElementById('clearSelectionBtn'),
+      progress: document.getElementById('progress'),
+      progressBar: document.getElementById('progressBar'),
+      progressLabel: document.getElementById('progressLabel'),
+      submitBtn: document.getElementById('uploadSubmitBtn'),
+      cancelBtn: document.getElementById('cancelUploadBtn'),
+    };
+
+    if (!('webkitdirectory' in document.createElement('input'))) {
+      uploadEls.selectFolderBtn.style.display = 'none';
+    }
+
+    function showUploadError(msg) {
+      uploadEls.error.textContent = msg;
+      uploadEls.error.style.display = 'block';
+    }
+
+    function setUploadBusy(busy) {
+      uploadBusy = busy;
+      uploadEls.submitBtn.disabled = busy || !uploadSelection;
+      uploadEls.cancelBtn.disabled = busy;
+      uploadEls.selectFileBtn.disabled = busy;
+      uploadEls.selectFolderBtn.disabled = busy;
+      uploadEls.dropzone.style.cursor = busy ? 'not-allowed' : 'pointer';
+    }
+
+    function resetUploadSelection() {
+      uploadSelection = null;
+      uploadEls.summary.style.display = 'none';
+      uploadEls.submitBtn.disabled = true;
+      uploadEls.filesInput.value = '';
+      uploadEls.folderInput.value = '';
+    }
+
+    function renderUploadSummary(name, count, size, skipped) {
+      let meta = t('console.summaryMeta').replace('{count}', count).replace('{size}', formatSize(size));
+      if (skipped > 0) {
+        meta += ' ' + t('console.summarySkipped').replace('{count}', skipped);
+      }
+      uploadEls.summaryName.textContent = name;
+      uploadEls.summaryMeta.textContent = meta;
+      uploadEls.summary.style.display = 'flex';
+      uploadEls.submitBtn.disabled = false;
+    }
+
+    function getFileExt(p) {
+      const idx = p.lastIndexOf('.');
+      return idx === -1 ? '' : p.slice(idx).toLowerCase();
+    }
+
+    function validateLooseFiles(files) {
+      if (files.length > UPLOAD_LIMITS.maxFileCount) {
+        return t('console.errTooManyFiles');
+      }
+      let totalSize = 0;
+      for (const { path } of files) {
+        const ext = getFileExt(path);
+        if (!UPLOAD_LIMITS.allowedExtensions.includes(ext)) {
+          return t('console.errFileType').replace('{name}', path.split('/').pop());
+        }
+      }
+      for (const { file } of files) totalSize += file.size;
+      if (totalSize > UPLOAD_LIMITS.maxExtractedSize) {
+        return t('console.errExtractedTooLarge');
+      }
+      return null;
+    }
+
+    function handleZipFile(file) {
+      if (file.size > UPLOAD_LIMITS.maxZipSize) {
+        showUploadError(t('console.errTooLarge'));
+        return;
+      }
+      uploadSelection = { kind: 'zip', name: file.name, zipFile: file, files: null, totalSize: file.size };
+      renderUploadSummary(file.name, 1, file.size, 0);
+    }
+
+    function handleLooseFiles(entries, name) {
+      const kept = [];
+      let skipped = 0;
+      for (const entry of entries) {
+        if (HIDDEN_PATH_RE.test(entry.path)) {
+          skipped++;
+          continue;
+        }
+        kept.push(entry);
+      }
+      if (kept.length === 0) {
+        showUploadError(t('console.selectFile'));
+        return;
+      }
+      if (kept.length === 1 && kept[0].path.toLowerCase().endsWith('.zip') && getFileExt(kept[0].path) === '.zip') {
+        handleZipFile(kept[0].file);
+        return;
+      }
+      const error = validateLooseFiles(kept);
+      if (error) {
+        showUploadError(error);
+        return;
+      }
+      const totalSize = kept.reduce((sum, e) => sum + e.file.size, 0);
+      const displayName = name || (kept.length === 1 ? kept[0].path : `${kept[0].path} +${kept.length - 1}`);
+      uploadSelection = { kind: 'files', name: displayName, zipFile: null, files: kept, totalSize };
+      renderUploadSummary(displayName, kept.length, totalSize, skipped);
+    }
+
+    async function readEntryRecursive(entry, base) {
+      if (entry.isFile) {
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+        return [{ path: base + entry.name, file }];
+      }
+      if (entry.name.startsWith('.')) {
+        return []; // prune hidden directories
+      }
+      const reader = entry.createReader();
+      const out = [];
+      // readEntries returns at most 100 entries per call (Chrome); loop until empty.
+      while (true) {
+        const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+        if (!batch.length) break;
+        for (const child of batch) {
+          out.push(...(await readEntryRecursive(child, base + entry.name + '/')));
+        }
+      }
+      return out;
+    }
+
+    uploadEls.selectFileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!uploadBusy) uploadEls.filesInput.click();
+    });
+
+    uploadEls.selectFolderBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!uploadBusy) uploadEls.folderInput.click();
+    });
+
+    uploadEls.dropzone.addEventListener('click', () => {
+      if (!uploadBusy) uploadEls.filesInput.click();
+    });
+
+    uploadEls.dropzone.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !uploadBusy) {
+        e.preventDefault();
+        uploadEls.filesInput.click();
+      }
+    });
+
+    uploadEls.filesInput.addEventListener('change', () => {
+      const files = [...uploadEls.filesInput.files];
+      uploadEls.filesInput.value = '';
+      if (!files.length) return;
+      handleLooseFiles(files.map(f => ({ path: f.name, file: f })), files.length === 1 ? files[0].name : null);
+    });
+
+    uploadEls.folderInput.addEventListener('change', () => {
+      const files = [...uploadEls.folderInput.files];
+      uploadEls.folderInput.value = '';
+      if (!files.length) return;
+      const entries = files.map(f => {
+        const rel = f.webkitRelativePath || f.name;
+        const stripped = rel.includes('/') ? rel.slice(rel.indexOf('/') + 1) : rel;
+        return { path: stripped || f.name, file: f };
+      });
+      const rootName = files[0].webkitRelativePath?.split('/')[0];
+      handleLooseFiles(entries, rootName || null);
+    });
+
+    uploadEls.clearBtn.addEventListener('click', () => {
+      if (uploadBusy) return;
+      resetUploadSelection();
+    });
+
+    // Prevent the browser from navigating away when files are dropped outside the dropzone while the modal is open.
+    document.addEventListener('dragover', (e) => {
+      if (uploadEls.modal.classList.contains('active')) e.preventDefault();
+    });
+    document.addEventListener('drop', (e) => {
+      if (uploadEls.modal.classList.contains('active')) e.preventDefault();
+    });
+
+    uploadEls.dropzone.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      uploadDragDepth++;
+      uploadEls.dropzone.classList.add('dragover');
+    });
+    uploadEls.dropzone.addEventListener('dragleave', () => {
+      if (--uploadDragDepth <= 0) {
+        uploadDragDepth = 0;
+        uploadEls.dropzone.classList.remove('dragover');
+      }
+    });
+    uploadEls.dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    });
+
+    uploadEls.dropzone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      if (uploadBusy) return;
+      uploadDragDepth = 0;
+      uploadEls.dropzone.classList.remove('dragover');
+
+      const items = [...(e.dataTransfer.items || [])];
+      const entries = items
+        .filter(i => i.kind === 'file')
+        .map(i => (typeof i.webkitGetAsEntry === 'function' ? i.webkitGetAsEntry() : null))
+        .filter(Boolean);
+
+      if (!entries.length) {
+        const files = [...(e.dataTransfer.files || [])];
+        if (!files.length) return;
+        handleLooseFiles(files.map(f => ({ path: f.name, file: f })), null);
+        return;
+      }
+
+      if (entries.length === 1 && entries[0].isFile) {
+        const file = await new Promise((resolve, reject) => entries[0].file(resolve, reject));
+        if (getFileExt(file.name) === '.zip') {
+          handleZipFile(file);
+        } else {
+          handleLooseFiles([{ path: file.name, file }], file.name);
+        }
+        return;
+      }
+
+      const lists = await Promise.all(entries.map(en => readEntryRecursive(en, '')));
+      const all = lists.flat();
+      const rootName = entries.length === 1 && entries[0].isDirectory ? entries[0].name : null;
+      handleLooseFiles(all, rootName);
+    });
+
     window.showUploadModal = function(slug) {
       currentUploadSlug = slug;
       document.getElementById('uploadModal').classList.add('active');
       document.getElementById('uploadError').style.display = 'none';
       document.getElementById('uploadSuccess').style.display = 'none';
-      document.getElementById('uploadForm').reset();
       document.getElementById('progress').style.display = 'none';
+      document.getElementById('progressLabel').style.display = 'none';
+      uploadDragDepth = 0;
+      document.getElementById('dropzone').classList.remove('dragover');
+      setUploadBusy(false);
+      resetUploadSelection();
     };
 
     document.getElementById('cancelUploadBtn').addEventListener('click', () => {
@@ -1165,37 +1595,85 @@
 
     document.getElementById('uploadForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const fileInput = document.getElementById('bundle');
-      const file = fileInput.files[0];
       const errorDiv = document.getElementById('uploadError');
       const successDiv = document.getElementById('uploadSuccess');
       const progressDiv = document.getElementById('progress');
       const progressBar = document.getElementById('progressBar');
+      const progressLabel = document.getElementById('progressLabel');
 
-      if (!file) {
-        errorDiv.textContent = t('console.selectFile');
-        errorDiv.style.display = 'block';
+      if (!uploadSelection) {
+        showUploadError(t('console.selectFile'));
         return;
       }
 
-      const formData = new FormData();
-      formData.append('bundle', file);
+      let blob;
+      let filename;
+      let bytesToSend;
+
+      if (uploadSelection.kind === 'zip') {
+        blob = uploadSelection.zipFile;
+        filename = uploadSelection.zipFile.name;
+        bytesToSend = uploadSelection.zipFile.size;
+      } else {
+        if (typeof JSZip === 'undefined') {
+          showUploadError(t('console.packFailed'));
+          return;
+        }
+        setUploadBusy(true);
+        progressDiv.style.display = 'block';
+        progressBar.style.width = '0%';
+        progressLabel.textContent = t('console.packing');
+        progressLabel.style.display = 'block';
+        try {
+          const zip = new JSZip();
+          for (const { path, file } of uploadSelection.files) {
+            zip.file(path, file);
+          }
+          blob = await zip.generateAsync(
+            { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+            (meta) => { progressBar.style.width = meta.percent + '%'; }
+          );
+        } catch (error) {
+          showUploadError(t('console.packFailed'));
+          setUploadBusy(false);
+          progressDiv.style.display = 'none';
+          progressLabel.style.display = 'none';
+          return;
+        }
+        if (blob.size > UPLOAD_LIMITS.maxZipSize) {
+          showUploadError(t('console.errPackedTooLarge'));
+          setUploadBusy(false);
+          progressDiv.style.display = 'none';
+          progressLabel.style.display = 'none';
+          return;
+        }
+        filename = uploadSelection.name.replace(/[\\/:*?"<>|]/g, '_') + '.zip';
+        bytesToSend = blob.size;
+        progressLabel.style.display = 'none';
+        progressBar.style.width = '0%';
+        setUploadBusy(false);
+      }
 
       try {
         progressDiv.style.display = 'block';
         progressBar.style.width = '0%';
+        setUploadBusy(true);
+
+        const formData = new FormData();
+        formData.append('bundle', blob, filename);
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `/api/apps/${currentUploadSlug}/versions`, true);
 
-        xhr.upload.onprogress = (e) => {
-          if (e.lengthComputable) {
-            const percent = (e.loaded / e.total) * 100;
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            const percent = (ev.loaded / ev.total) * 100;
             progressBar.style.width = percent + '%';
           }
         };
 
         xhr.onload = async () => {
+          setUploadBusy(false);
           if (xhr.status === 201) {
             errorDiv.style.display = 'none';
             const siteUrl = `https://${currentUploadSlug}.${siteDomain}`;
@@ -1204,6 +1682,8 @@
             setTimeout(async () => {
               document.getElementById('uploadModal').classList.remove('active');
               currentUploadSlug = null;
+              resetUploadSelection();
+              progressDiv.style.display = 'none';
               await loadApps();
               await loadQuota();
             }, 3000);
@@ -1216,6 +1696,7 @@
         };
 
         xhr.onerror = () => {
+          setUploadBusy(false);
           errorDiv.textContent = t('common.networkError');
           errorDiv.style.display = 'block';
           successDiv.style.display = 'none';
@@ -1223,6 +1704,7 @@
 
         xhr.send(formData);
       } catch (error) {
+        setUploadBusy(false);
         errorDiv.textContent = t('common.networkError');
         errorDiv.style.display = 'block';
         successDiv.style.display = 'none';
