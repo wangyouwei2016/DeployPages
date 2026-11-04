@@ -390,6 +390,26 @@
       background: rgba(0, 0, 0, 0.015);
     }
 
+    .data-table .slug-link {
+      color: var(--color-obsidian);
+      text-decoration: none;
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .data-table .slug-link:hover {
+      color: var(--color-carbon);
+    }
+
+    .data-table .slug-link svg {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+    }
+
     .code {
       font-family: var(--font-geist-mono);
       font-size: 12px;
@@ -517,6 +537,8 @@
   </div>
 
   <script>
+    let siteDomain = '';
+
     async function init() {
       try {
         const response = await fetch('/api/auth/me');
@@ -534,6 +556,14 @@
 
         document.getElementById('userEmail').textContent = data.user.email;
         document.getElementById('userMenu').style.display = 'inline-block';
+
+        try {
+          const configResp = await fetch('/api/apps/config');
+          const configData = await configResp.json();
+          siteDomain = configData.siteDomain;
+        } catch (e) {
+          console.error('Load config error:', e);
+        }
 
         await loadStats();
         await loadUsers();
@@ -624,9 +654,11 @@
               </tr>
             </thead>
             <tbody>
-              ${data.apps.map(app => `
+              ${data.apps.map(app => {
+                const siteUrl = app.active_version_id && siteDomain ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}` : '';
+                return `
                 <tr>
-                  <td><code class="code">${escapeHtml(app.slug)}</code></td>
+                  <td>${siteUrl ? `<a class="slug-link" href="${siteUrl}" target="_blank" rel="noopener"><code class="code">${escapeHtml(app.slug)}</code><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h-3a2 2 0 00-2 2v6a2 2 0 002 2h6a2 2 0 002-2V9M10 3h4m0 0v4m0-4L8 9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : `<code class="code">${escapeHtml(app.slug)}</code>`}</td>
                   <td>${escapeHtml(app.title)}</td>
                   <td>${escapeHtml(app.user_email)}</td>
                   <td>${app.version_count}</td>
@@ -634,7 +666,7 @@
                   <td>${app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`}</td>
                   <td>${new Date(app.created_at).toLocaleString(i18n.locale())}</td>
                 </tr>
-              `).join('')}
+              `;}).join('')}
             </tbody>
           </table>
         `;
