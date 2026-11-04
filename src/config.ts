@@ -26,6 +26,18 @@ export const config = {
   nginx: {
     statusUrl: process.env.NGINX_STATUS_URL || 'http://127.0.0.1:8080/nginx_status',
   },
+  sso: {
+    enabled: (process.env.SSO_ENABLED || 'false') === 'true',
+    clientId: process.env.SSO_CLIENT_ID || '',
+    clientSecret: process.env.SSO_CLIENT_SECRET || '',
+    authorizeUrl: process.env.SSO_AUTHORIZE_URL || 'https://did-sso-new.bba-app.biz/serveroidclogin',
+    tokenUrl: process.env.SSO_TOKEN_URL || 'https://did-sso-new.bba-app.biz/serveroidc/token',
+    userinfoUrl: process.env.SSO_USERINFO_URL || 'https://did-sso-new.bba-app.biz/serveroidc/userinfo',
+    redirectUri: process.env.SSO_REDIRECT_URI || 'https://deploypages.agentic-ai.ali.bba.cloud.bmw/auth/callback',
+    scope: process.env.SSO_SCOPE || 'openid email profile phone',
+    userIdField: process.env.SSO_USER_ID_FIELD || 'uid',
+    providerLabel: process.env.SSO_PROVIDER_LABEL || 'SSO',
+  },
   upload: {
     maxZipSize: 50 * 1024 * 1024, // 50MB
     maxExtractedSize: 200 * 1024 * 1024, // 200MB

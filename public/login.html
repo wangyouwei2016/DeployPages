@@ -295,6 +295,43 @@
       text-decoration: underline;
     }
 
+    .sso-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 24px 0 16px;
+      color: var(--color-smoke);
+      font-size: 12px;
+    }
+
+    .sso-divider::before,
+    .sso-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--color-hairline);
+    }
+
+    .sso-button {
+      display: none;
+      width: 100%;
+      padding: 10px 16px;
+      background: var(--color-pure-white);
+      color: var(--color-obsidian);
+      border: none;
+      border-radius: var(--radius-buttons);
+      box-shadow: var(--shadow-ghost);
+      font-family: var(--font-geist-sans);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: box-shadow 0.15s ease;
+    }
+
+    .sso-button:hover {
+      box-shadow: 0 0 0 1px var(--color-obsidian);
+    }
+
     .top-actions {
       position: fixed;
       top: 20px;
@@ -391,6 +428,8 @@
           </div>
           <button type="submit" data-i18n="login.submit">登录</button>
         </form>
+        <div class="sso-divider"><span data-i18n="login.ssoDivider">或</span></div>
+        <button type="button" class="sso-button" id="ssoButton"></button>
         <p class="alt"><span data-i18n="login.noAccount">还没有账号？</span> <a href="/register.html" data-i18n="login.registerLink">注册</a></p>
       </div>
     </main>
@@ -423,6 +462,30 @@
         errorDiv.style.display = 'block';
       }
     });
+
+    // SSO login option
+    (async () => {
+      const ssoError = new URLSearchParams(window.location.search).get('sso_error');
+      if (ssoError) {
+        errorDiv.textContent = t('login.ssoError') + ' (' + ssoError + ')';
+        errorDiv.style.display = 'block';
+      }
+
+      try {
+        const res = await fetch('/api/auth/sso/config');
+        const data = await res.json();
+        if (data.enabled) {
+          const btn = document.getElementById('ssoButton');
+          btn.textContent = t('login.ssoButton').replace('{provider}', data.providerLabel || 'SSO');
+          btn.style.display = 'block';
+          btn.addEventListener('click', () => {
+            window.location.href = '/api/auth/sso/login';
+          });
+        }
+      } catch (e) {
+        // SSO config unavailable; keep the button hidden
+      }
+    })();
   </script>
   <script src="/support-widget.js" defer></script>
 </body>

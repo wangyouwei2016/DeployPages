@@ -29,6 +29,9 @@
       'login.noAccount': '还没有账号？',
       'login.registerLink': '注册',
       'login.errorDefault': '登录失败',
+      'login.ssoDivider': '或',
+      'login.ssoButton': '使用 {provider} 登录',
+      'login.ssoError': 'SSO 登录失败，请重试',
 
       'register.title': '注册 - DeployPages',
       'register.h1': '注册',
@@ -218,6 +221,9 @@
       'login.noAccount': "Don't have an account?",
       'login.registerLink': 'Sign up',
       'login.errorDefault': 'Sign-in failed',
+      'login.ssoDivider': 'or',
+      'login.ssoButton': 'Continue with {provider}',
+      'login.ssoError': 'SSO sign-in failed, please try again',
 
       'register.title': 'Sign up - DeployPages',
       'register.h1': 'Sign up',

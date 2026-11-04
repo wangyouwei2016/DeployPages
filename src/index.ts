@@ -11,6 +11,7 @@ import { versionsRouter } from './versions-routes.js';
 import { quotaRouter } from './quota-routes.js';
 import { apiKeyRouter } from './api-key-routes.js';
 import { adminRouter } from './admin-routes.js';
+import { ssoRouter } from './sso-routes.js';
 import './migrate.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -40,6 +41,9 @@ app.use('/api/api-keys', apiKeyRouter);
 
 // Admin routes
 app.use('/api/admin', adminRouter);
+
+// SSO routes (/api/auth/sso/* and /auth/callback)
+app.use(ssoRouter);
 
 // Serve static files
 app.use(express.static(path.join(__dirname, '../public')));
