@@ -343,22 +343,24 @@
     }
 
     .docs-link {
-      padding: 7px 12px;
+      display: inline-flex;
+      align-items: center;
       font-size: 13px;
       font-weight: 500;
       color: var(--color-charcoal);
       text-decoration: none;
-      background: rgba(255, 255, 255, 0.85);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border-radius: var(--radius-pills);
-      box-shadow: 0 0 0 1px var(--color-hairline);
-      transition: color 0.15s ease, box-shadow 0.15s ease;
+      transition: color 0.15s ease;
     }
 
     .docs-link:hover {
       color: var(--color-carbon);
-      box-shadow: 0 0 0 1px var(--color-ash);
+    }
+
+    .docs-link-icon {
+      width: 14px;
+      height: 14px;
+      margin-right: 6px;
+      flex: none;
     }
 
     @media (max-width: 860px) {
@@ -388,7 +390,7 @@
 </head>
 <body>
   <div class="top-actions">
-    <a class="docs-link" href="/docs" target="_blank" rel="noopener" data-i18n="common.docs">文档</a>
+    <a class="docs-link" href="/docs" target="_blank" rel="noopener"><svg class="docs-link-icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="currentColor" d="M426.8032 626.176H316.8256a32.6144 32.6144 0 0 0 0 65.2288h109.9776a32.6144 32.6144 0 1 0 0-65.2288zM316.8256 306.5344h384.8704a32.6144 32.6144 0 0 0 0-65.2288H316.8256a32.6144 32.6144 0 0 0 0 65.2288z"/><path fill="currentColor" d="M871.7312 625.152V140.6976a91.136 91.136 0 0 0-90.1632-91.8016H237.0048a91.136 91.136 0 0 0-90.2144 91.8016v651.3152a91.136 91.136 0 0 0 90.2144 91.8016h412.3648a32.512 32.512 0 0 0 21.4016-7.9872l132.1472-114.7904a32.6144 32.6144 0 1 0-42.752-49.2032l-80.8448 70.1952v-91.5456a25.6 25.6 0 0 1 24.9856-26.5728H839.68a32.6144 32.6144 0 0 0 32.5632-32.6144 30.72 30.72 0 0 0-0.512-6.144z m-257.6384 65.3312v128H237.0048a25.6 25.6 0 0 1-24.9856-26.5728V140.6976a25.6 25.6 0 0 1 24.9856-26.5728h544.5632a25.6 25.6 0 0 1 24.9344 26.5728v457.984h-102.4a91.0848 91.0848 0 0 0-90.0096 91.8016z"/><path fill="currentColor" d="M734.3104 466.3296a32.6144 32.6144 0 0 0-32.6144-32.5632H316.8256a32.6144 32.6144 0 1 0 0 65.1776h384.8704a32.6144 32.6144 0 0 0 32.6144-32.6144z"/></svg><span data-i18n="common.docs">文档</span></a>
     <button type="button" class="lang-switch" data-lang-switch>EN</button>
   </div>
 

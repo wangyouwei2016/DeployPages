@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title data-i18n="admin.title">管理员控制台 - DeployPages</title>
+  <title data-i18n="admin.title">管理后台 - DeployPages</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <script src="/i18n.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -260,6 +260,24 @@
       font-size: 13px;
     }
 
+    .docs-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 0;
+      color: var(--color-charcoal);
+      font-size: 13px;
+      line-height: 1.43;
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+    .docs-link:hover { color: var(--color-obsidian); }
+    .docs-link-icon {
+      width: 14px;
+      height: 14px;
+      margin-right: 6px;
+      flex: none;
+    }
+
     .container {
       max-width: 1280px;
       margin: 0 auto;
@@ -466,7 +484,7 @@
       <span class="tag">Admin</span>
     </div>
     <div class="header-right">
-      <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" data-i18n="common.docs">文档</a>
+      <a href="/docs" target="_blank" rel="noopener" class="docs-link"><svg class="docs-link-icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="currentColor" d="M426.8032 626.176H316.8256a32.6144 32.6144 0 0 0 0 65.2288h109.9776a32.6144 32.6144 0 1 0 0-65.2288zM316.8256 306.5344h384.8704a32.6144 32.6144 0 0 0 0-65.2288H316.8256a32.6144 32.6144 0 0 0 0 65.2288z"/><path fill="currentColor" d="M871.7312 625.152V140.6976a91.136 91.136 0 0 0-90.1632-91.8016H237.0048a91.136 91.136 0 0 0-90.2144 91.8016v651.3152a91.136 91.136 0 0 0 90.2144 91.8016h412.3648a32.512 32.512 0 0 0 21.4016-7.9872l132.1472-114.7904a32.6144 32.6144 0 1 0-42.752-49.2032l-80.8448 70.1952v-91.5456a25.6 25.6 0 0 1 24.9856-26.5728H839.68a32.6144 32.6144 0 0 0 32.5632-32.6144 30.72 30.72 0 0 0-0.512-6.144z m-257.6384 65.3312v128H237.0048a25.6 25.6 0 0 1-24.9856-26.5728V140.6976a25.6 25.6 0 0 1 24.9856-26.5728h544.5632a25.6 25.6 0 0 1 24.9344 26.5728v457.984h-102.4a91.0848 91.0848 0 0 0-90.0096 91.8016z"/><path fill="currentColor" d="M734.3104 466.3296a32.6144 32.6144 0 0 0-32.6144-32.5632H316.8256a32.6144 32.6144 0 1 0 0 65.1776h384.8704a32.6144 32.6144 0 0 0 32.6144-32.6144z"/></svg><span data-i18n="common.docs">文档</span></a>
       <button type="button" class="lang-switch" data-lang-switch>EN</button>
       <a href="/console" class="btn btn-ghost btn-sm" data-i18n="admin.backToConsole">返回控制台</a>
       <div class="user-menu" id="userMenu">
@@ -484,7 +502,7 @@
   <div class="container">
     <header class="page-header">
       <div class="eyebrow eyebrow-en">Administration</div>
-      <h1 data-i18n="admin.pageTitle">管理员控制台</h1>
+      <h1 data-i18n="admin.pageTitle">管理后台</h1>
       <p class="page-desc" data-i18n="admin.pageDesc">平台用户、应用与存储使用概览</p>
     </header>
 

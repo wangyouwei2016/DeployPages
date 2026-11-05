@@ -44,7 +44,7 @@
       'register.errorDefault': '注册失败',
 
       'console.title': '控制台 - DeployPages',
-      'console.adminLink': '管理员控制台',
+      'console.adminLink': '管理后台',
       'console.logout': '退出',
       'console.myApps': '我的应用',
       'console.createApp': '创建应用',
@@ -53,7 +53,7 @@
       'console.quotaApps': '应用',
       'console.quotaDisk': '磁盘',
       'console.emptyKeys': '暂无 API Key',
-      'console.installSkill': '安装 Skill',
+      'console.installSkill': 'AI Skill',
       'console.skillDesc': '把这句话粘贴给 AI Agent，即可自动安装 static-publish skill。',
       'console.createAppTitle': '创建应用',
       'console.createAppDesc': '填写应用信息以创建新站点',
@@ -113,9 +113,9 @@
       'console.logoutFailed': '退出失败，请重试',
       'console.revokeFailed': '撤销失败',
 
-      'admin.title': '管理员控制台 - DeployPages',
+      'admin.title': '管理后台 - DeployPages',
       'admin.backToConsole': '返回控制台',
-      'admin.pageTitle': '管理员控制台',
+      'admin.pageTitle': '管理后台',
       'admin.pageDesc': '平台用户、应用与存储使用概览',
       'admin.statUsers': '用户总数',
       'admin.statApps': '应用总数',
@@ -164,7 +164,7 @@
       'docs.method2Label': '方式二',
       'docs.method2Title': 'AI Agent Skill',
       'docs.method2Desc': '适合日常更新，让 AI Agent 自动构建并上传。',
-      'docs.method2Step1': '<strong>安装 Skill</strong>：在控制台「安装 Skill」卡片复制指令，粘贴给 AI Agent',
+      'docs.method2Step1': '<strong>安装 Skill</strong>：在控制台「AI Skill」卡片复制指令，粘贴给 AI Agent',
       'docs.method2Step2': '<strong>说一句话</strong>：「把这个项目发布到 DeployPages，slug 用 my-site」',
       'docs.method2Step3': '<strong>自动完成</strong>：Agent 会构建、打包并上传，返回访问地址',
       'docs.method2Step4': '<strong>再次更新</strong>：重复第 2 步即可，每次都会生成新版本',
@@ -245,7 +245,7 @@
       'console.quotaApps': 'Apps',
       'console.quotaDisk': 'Disk',
       'console.emptyKeys': 'No API keys yet',
-      'console.installSkill': 'Install Skill',
+      'console.installSkill': 'AI Skill',
       'console.skillDesc': 'Paste this line into your AI agent to install the static-publish skill.',
       'console.createAppTitle': 'Create app',
       'console.createAppDesc': 'Enter app details to create a new site',
@@ -403,10 +403,12 @@
     return table[key] != null ? table[key] : (dict.zh[key] != null ? dict.zh[key] : key);
   }
 
+  const LANG_SWITCH_ICON = '<svg class="lang-switch-icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="currentColor" d="M568.25 483.78125h-8.0625l30.9375 172.5c20.53125-7.40625 39.09375-18.1875 55.5-32.53125-16.78125-20.53125-30.65625-43.3125-41.15625-67.6875l32.625-4.21875c9 18.46875 19.3125 34.78125 30.9375 48.84375 24.09375-29.25 42.65625-68.25 55.59375-117l-156.375 0.09375z m123.1875 140.0625c18.5625 16.125 39.75 27.84375 63.5625 35.15625l14.90625 4.59375-8.71875 31.78125-14.90625-4.59375c-28.59375-8.71875-54.9375-23.71875-77.25-43.6875-20.90625 18.75-45.375 33.09375-72 42L617.9375 805.25H493.71875l-16.6875 75.9375h389.25c18.28125 0 33.09375-14.8125 33.09375-33.09375V285.125c0-18.28125-14.8125-33.09375-33.09375-33.09375H518.5625l25.875 144.28125-1.03125-0.375 3 15.84375 0.46875-2.0625 7.3125 41.0625h80.25v-33.09375h62.0625v33.09375h103.5V483.875h-43.125c-14.4375 58.125-36.1875 104.90625-65.4375 139.96875zM459.78125 805.0625H157.71875c-36.5625 0-66.1875-29.625-66.1875-66.1875V175.90625c0-36.5625 29.625-66.1875 66.1875-66.1875h331.125l20.8125 109.21875h356.53125c36.5625 0 66.1875 29.625 66.1875 66.1875v562.96875c0 36.5625-29.625 66.1875-66.1875 66.1875H435.78125l24-109.21875z m-156.46875-255v-34.78125h-65.4375v-51.28125h60.84375V429.5h-60.84375v-43.6875h65.4375v-34.5H199.8125v198.65625h103.5z m159.9375 0V450.96875c0-18-4.125-31.78125-12.375-41.4375-8.25-9.5625-20.4375-14.34375-36.375-14.34375-9.375 0-17.71875 1.875-25.03125 5.625-7.3125 3.75-13.3125 9.46875-17.25 16.6875h-2.0625l-5.0625-19.40625h-28.6875v151.96875h37.5v-71.53125c0-17.90625 2.34375-30.75 7.03125-38.53125 4.59375-7.78125 12.28125-11.625 22.78125-11.625 7.6875 0 13.3125 2.71875 16.78125 8.25 3.5625 5.53125 5.34375 13.6875 5.34375 24.65625v88.78125H463.25z"></path></svg>';
+
   function updateSwitches() {
     const ariaKey = lang === 'zh' ? 'common.switchToEn' : 'common.switchToZh';
     document.querySelectorAll('.lang-switch').forEach((btn) => {
-      btn.textContent = lang === 'zh' ? 'EN' : '中文';
+      btn.innerHTML = LANG_SWITCH_ICON;
       btn.setAttribute('aria-label', dict[lang][ariaKey]);
       btn.title = btn.getAttribute('aria-label');
     });
@@ -467,22 +469,16 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      height: 32px;
-      padding: 0 12px;
+      padding: 0;
       border: none;
-      border-radius: 9999px;
-      background: #ffffff;
+      background: none;
       color: #4d4d4d;
-      font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 12px;
-      font-weight: 500;
-      letter-spacing: 0.01em;
-      line-height: 1;
+      line-height: 0;
       cursor: pointer;
-      box-shadow: 0 0 0 1px #ebebeb;
-      transition: color 0.15s ease, box-shadow 0.15s ease;
+      transition: color 0.15s ease;
     }
-    .lang-switch:hover { color: #000000; box-shadow: 0 0 0 1px #c9c9c9; }
+    .lang-switch-icon { width: 24px; height: 24px; display: block; }
+    .lang-switch:hover { color: #000000; }
     .lang-switch:focus-visible { outline: 2px solid #171717; outline-offset: 2px; }
     html[lang="zh-CN"] .eyebrow-en { display: none; }
   `;
