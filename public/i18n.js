@@ -26,11 +26,12 @@
       'login.subtitle': '欢迎回来，请登录您的账号',
       'login.passwordPlaceholder': '输入密码',
       'login.submit': '登录',
+      'login.localToggle': '使用本地账号登录',
       'login.noAccount': '还没有账号？',
       'login.registerLink': '注册',
       'login.errorDefault': '登录失败',
       'login.ssoDivider': '或',
-      'login.ssoButton': '使用 {provider} 登录',
+      'login.ssoButton': '使用 BBA-SSO 登录',
       'login.ssoError': 'SSO 登录失败，请重试',
 
       'register.title': '注册 - DeployPages',
@@ -131,6 +132,7 @@
       'admin.thEmail': '邮箱',
       'admin.thRole': '角色',
       'admin.thApps': '应用数',
+      'admin.thDisk': '磁盘用量',
       'admin.thRegistered': '注册时间',
       'admin.thTitle': '标题',
       'admin.thOwner': '所有者',
@@ -177,6 +179,8 @@
       'docs.versionStep3Title': '继续发布',
       'docs.versionStep3Desc': '回滚不会删除任何版本，随时可以再次回到最新版本。',
       'docs.faqTitle': '常见问题',
+      'docs.faqFrameworkQ': '框架构建指南',
+      'docs.faqFrameworkA': '<p>如果你使用 React、Vue、Next.js 等现代前端框架开发网站，需要先「构建」项目，生成可以直接运行的静态文件，然后再上传。</p><h4>什么是「构建」？</h4><p>现代框架的源代码（.jsx, .vue, .ts 等）浏览器无法直接运行。构建就是把这些源代码转换成浏览器能理解的 HTML/CSS/JS 文件。</p><h4>React / Vue / Vite 项目</h4><p>这是最常见的前端项目类型。构建步骤如下：</p><ol><li><strong>打开终端，进入项目目录</strong><pre><code>cd /path/to/your/project</code></pre></li><li><strong>执行构建命令</strong><pre><code>npm run build</code></pre><p>构建完成后，项目目录里会多出一个 dist 文件夹（有些项目可能叫 build）。</p></li><li><strong>上传 dist 文件夹</strong><p>把 dist 文件夹（不是里面的文件）拖拽到上传区域即可。</p></li></ol><div class="callout"><strong>注意</strong><p>不要上传整个项目目录！只上传 dist 文件夹，其他文件（如 node_modules、src）不需要也不应该上传。</p></div><h4>Next.js 项目</h4><p>Next.js 默认是「服务端渲染」模式，需要额外配置才能导出静态文件。</p><ol><li><strong>修改配置文件</strong><p>打开项目根目录的 next.config.js（如果没有就新建一个），添加以下配置：</p><pre><code>/** @type {import(\'next\').NextConfig} */&#10;const nextConfig = {&#10;  output: \'export\',  // ← 添加这一行&#10;}&#10;&#10;module.exports = nextConfig</code></pre></li><li><strong>执行构建</strong><pre><code>npm run build</code></pre><p>构建完成后，静态文件会输出到 out 文件夹。</p></li><li><strong>上传 out 文件夹</strong><p>把 out 文件夹拖拽到上传区域即可。</p></li></ol><div class="callout"><strong>功能限制</strong><p>使用静态导出后，以下 Next.js 功能将不可用：</p><ul><li>API Routes（/api/*）</li><li>服务端渲染 (getServerSideProps)</li><li>增量静态再生 (ISR)</li><li>中间件 (Middleware)</li></ul></div><h4>纯 HTML 网页</h4><p>如果你的网页是手写的 HTML/CSS/JS，不需要任何构建步骤。直接把包含 index.html 的文件夹拖拽上传即可。</p>',
       'docs.faq1Q': '访问页面显示 404 或空白',
       'docs.faq1A': '请确认 <code>index.html</code> 位于 ZIP 根目录。如果页面依赖服务端接口或后端语言（如 PHP、Node.js），平台无法运行，需要先改成纯静态页面。',
       'docs.faq2Q': 'Slug 可以修改或重复使用吗',
@@ -218,11 +222,12 @@
       'login.subtitle': 'Welcome back. Sign in to your account.',
       'login.passwordPlaceholder': 'Enter your password',
       'login.submit': 'Sign in',
+      'login.localToggle': 'Sign in with local account',
       'login.noAccount': "Don't have an account?",
       'login.registerLink': 'Sign up',
       'login.errorDefault': 'Sign-in failed',
       'login.ssoDivider': 'or',
-      'login.ssoButton': 'Continue with {provider}',
+      'login.ssoButton': 'Continue with BBA-SSO',
       'login.ssoError': 'SSO sign-in failed, please try again',
 
       'register.title': 'Sign up - DeployPages',
@@ -323,6 +328,7 @@
       'admin.thEmail': 'Email',
       'admin.thRole': 'Role',
       'admin.thApps': 'Apps',
+      'admin.thDisk': 'Disk',
       'admin.thRegistered': 'Joined',
       'admin.thTitle': 'Title',
       'admin.thOwner': 'Owner',
@@ -369,6 +375,8 @@
       'docs.versionStep3Title': 'Keep publishing',
       'docs.versionStep3Desc': 'Rollback never deletes versions, so you can return to the latest one at any time.',
       'docs.faqTitle': 'FAQ',
+      'docs.faqFrameworkQ': 'Building with a framework',
+      'docs.faqFrameworkA': '<p>If you build your site with a modern frontend framework such as React, Vue, or Next.js, you must first "build" the project to produce static files that run directly, then upload them.</p><h4>What is a "build"?</h4><p>Browsers cannot run framework source code (.jsx, .vue, .ts, etc.) directly. Building converts that source into HTML/CSS/JS files the browser understands.</p><h4>React / Vue / Vite projects</h4><p>This is the most common frontend project type. Steps to build:</p><ol><li><strong>Open a terminal and enter the project directory</strong><pre><code>cd /path/to/your/project</code></pre></li><li><strong>Run the build command</strong><pre><code>npm run build</code></pre><p>When it finishes, a dist folder appears in the project (some projects call it build).</p></li><li><strong>Upload the dist folder</strong><p>Drag the dist folder itself (not just its contents) into the upload area.</p></li></ol><div class="callout"><strong>Note</strong><p>Do not upload the whole project directory! Upload only the dist folder; other files such as node_modules and src are neither needed nor allowed.</p></div><h4>Next.js projects</h4><p>Next.js uses server-side rendering by default, so extra configuration is required to export static files.</p><ol><li><strong>Update the config file</strong><p>Open next.config.js in the project root (create it if missing) and add the following:</p><pre><code>/** @type {import(\'next\').NextConfig} */&#10;const nextConfig = {&#10;  output: \'export\',  // ← add this line&#10;}&#10;&#10;module.exports = nextConfig</code></pre></li><li><strong>Run the build</strong><pre><code>npm run build</code></pre><p>Static files are output to the out folder.</p></li><li><strong>Upload the out folder</strong><p>Drag the out folder into the upload area.</p></li></ol><div class="callout"><strong>Limitations</strong><p>With static export, the following Next.js features are unavailable:</p><ul><li>API Routes (/api/*)</li><li>Server-side rendering (getServerSideProps)</li><li>Incremental Static Regeneration (ISR)</li><li>Middleware</li></ul></div><h4>Plain HTML pages</h4><p>If your page is hand-written HTML/CSS/JS, no build step is needed. Just drag the folder containing index.html into the upload area.</p>',
       'docs.faq1Q': 'The page shows 404 or is blank',
       'docs.faq1A': 'Make sure <code>index.html</code> is at the ZIP root. If the page depends on server APIs or backend languages such as PHP or Node.js, it cannot run here; convert it to a purely static page first.',
       'docs.faq2Q': 'Can a slug be changed or reused?',
@@ -478,6 +486,7 @@
       transition: color 0.15s ease;
     }
     .lang-switch-icon { width: 24px; height: 24px; display: block; }
+    .login-lang-switch .lang-switch-icon { width: 28px; height: 28px; }
     .lang-switch:hover { color: #000000; }
     .lang-switch:focus-visible { outline: 2px solid #171717; outline-offset: 2px; }
     html[lang="zh-CN"] .eyebrow-en { display: none; }

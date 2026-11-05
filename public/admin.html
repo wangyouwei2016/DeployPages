@@ -77,10 +77,10 @@
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: var(--spacing-8);
+      gap: 12px;
       color: var(--color-obsidian);
       text-decoration: none;
-      font-size: 14px;
+      font-size: 17px;
       font-weight: 500;
       letter-spacing: -0.01em;
     }
@@ -265,15 +265,15 @@
       align-items: center;
       padding: 0;
       color: var(--color-charcoal);
-      font-size: 13px;
+      font-size: 15px;
       line-height: 1.43;
       text-decoration: none;
       transition: color 0.15s ease;
     }
     .docs-link:hover { color: var(--color-obsidian); }
     .docs-link-icon {
-      width: 14px;
-      height: 14px;
+      width: 18px;
+      height: 18px;
       margin-right: 6px;
       flex: none;
     }
@@ -329,7 +329,7 @@
 
     .stat-label {
       font-family: var(--font-geist-mono);
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 400;
       letter-spacing: 0.071em;
       text-transform: uppercase;
@@ -338,12 +338,15 @@
     }
 
     .stat-value {
-      font-size: 28px;
+      font-size: 24px;
       font-weight: 400;
-      letter-spacing: -0.84px;
+      letter-spacing: -0.6px;
       color: var(--color-obsidian);
       line-height: 1.1;
+      white-space: nowrap;
     }
+
+    #statDisk { font-size: 18px; letter-spacing: -0.3px; }
 
     .section {
       margin-bottom: var(--spacing-40);
@@ -480,7 +483,7 @@
 <body data-i18n-reload>
   <div class="header">
     <div class="header-left">
-      <a href="/console" class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</a>
+      <a href="/console" class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</a>
       <span class="tag">Admin</span>
     </div>
     <div class="header-right">
@@ -599,7 +602,8 @@
         document.getElementById('statUsers').textContent = data.users;
         document.getElementById('statApps').textContent = data.apps;
         document.getElementById('statVersions').textContent = data.versions;
-        document.getElementById('statDisk').textContent = formatSize(data.totalDiskUsage);
+        document.getElementById('statDisk').textContent =
+          `${formatSize(data.totalDiskUsage)} / ${formatSize(data.diskQuotaTotal)}`;
         document.getElementById('statNginxActive').textContent =
           data.nginxActive == null ? '—' : data.nginxActive;
       } catch (error) {
@@ -626,6 +630,7 @@
                 <th>${t('admin.thEmail')}</th>
                 <th>${t('admin.thRole')}</th>
                 <th>${t('admin.thApps')}</th>
+                <th>${t('admin.thDisk')}</th>
                 <th>${t('admin.thRegistered')}</th>
               </tr>
             </thead>
@@ -636,6 +641,7 @@
                   <td>${escapeHtml(user.email)}</td>
                   <td>${user.is_admin ? `<span class="badge">${t('admin.roleAdmin')}</span>` : `<span class="badge badge-outline">${t('admin.roleUser')}</span>`}</td>
                   <td>${user.app_count}</td>
+                  <td>${formatSize(user.disk_usage)}</td>
                   <td>${new Date(user.created_at).toLocaleString(i18n.locale())}</td>
                 </tr>
               `).join('')}
@@ -696,7 +702,8 @@
     function formatSize(bytes) {
       if (bytes < 1024) return bytes + ' B';
       if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
     }
 
     function escapeHtml(text) {

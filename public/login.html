@@ -93,8 +93,8 @@
     .intro-brand {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      font-size: 14px;
+      gap: 12px;
+      font-size: 17px;
       font-weight: 500;
       letter-spacing: -0.01em;
       color: var(--color-obsidian);
@@ -104,9 +104,9 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
       overflow: hidden;
       flex-shrink: 0;
     }
@@ -251,7 +251,7 @@
       width: 100%;
       padding: 10px 16px;
       margin-top: 8px;
-      background: var(--color-obsidian);
+      background: #000000;
       color: var(--color-pure-white);
       border: none;
       border-radius: var(--radius-buttons);
@@ -263,7 +263,7 @@
     }
 
     button[type="submit"]:hover {
-      background: var(--color-carbon);
+      background: #2b2b2b;
     }
 
     .error {
@@ -278,28 +278,11 @@
       box-shadow: var(--shadow-ghost);
     }
 
-    .alt {
-      text-align: center;
-      margin-top: 24px;
-      color: var(--color-slate);
-      font-size: 13px;
-    }
-
-    .alt a {
-      color: var(--color-obsidian);
-      text-decoration: none;
-      font-weight: 500;
-    }
-
-    .alt a:hover {
-      text-decoration: underline;
-    }
-
     .sso-divider {
-      display: flex;
+      display: none;
       align-items: center;
       gap: 12px;
-      margin: 24px 0 16px;
+      margin: 16px 0 24px;
       color: var(--color-smoke);
       font-size: 12px;
     }
@@ -316,20 +299,60 @@
       display: none;
       width: 100%;
       padding: 10px 16px;
-      background: var(--color-pure-white);
-      color: var(--color-obsidian);
+      background: #000000;
+      color: var(--color-pure-white);
       border: none;
       border-radius: var(--radius-buttons);
-      box-shadow: var(--shadow-ghost);
       font-family: var(--font-geist-sans);
       font-size: 14px;
       font-weight: 500;
+      margin-bottom: 0;
       cursor: pointer;
-      transition: box-shadow 0.15s ease;
+      transition: background 0.15s ease;
     }
 
     .sso-button:hover {
-      box-shadow: 0 0 0 1px var(--color-obsidian);
+      background: #2b2b2b;
+    }
+
+    .local-login > summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 16px;
+      background: #000000;
+      color: var(--color-pure-white);
+      border-radius: var(--radius-buttons);
+      font-family: var(--font-geist-sans);
+      font-size: 14px;
+      font-weight: 500;
+      list-style: none;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .local-login > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .local-login > summary:hover {
+      background: #2b2b2b;
+    }
+
+    .local-login-chevron {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      transition: transform 0.15s ease;
+    }
+
+    .local-login[open] .local-login-chevron {
+      transform: rotate(180deg);
+    }
+
+    .local-login > form {
+      padding-top: 20px;
     }
 
     .top-actions {
@@ -357,8 +380,8 @@
     }
 
     .docs-link-icon {
-      width: 14px;
-      height: 14px;
+      width: 18px;
+      height: 18px;
       margin-right: 6px;
       flex: none;
     }
@@ -391,12 +414,12 @@
 <body>
   <div class="top-actions">
     <a class="docs-link" href="/docs" target="_blank" rel="noopener"><svg class="docs-link-icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="currentColor" d="M426.8032 626.176H316.8256a32.6144 32.6144 0 0 0 0 65.2288h109.9776a32.6144 32.6144 0 1 0 0-65.2288zM316.8256 306.5344h384.8704a32.6144 32.6144 0 0 0 0-65.2288H316.8256a32.6144 32.6144 0 0 0 0 65.2288z"/><path fill="currentColor" d="M871.7312 625.152V140.6976a91.136 91.136 0 0 0-90.1632-91.8016H237.0048a91.136 91.136 0 0 0-90.2144 91.8016v651.3152a91.136 91.136 0 0 0 90.2144 91.8016h412.3648a32.512 32.512 0 0 0 21.4016-7.9872l132.1472-114.7904a32.6144 32.6144 0 1 0-42.752-49.2032l-80.8448 70.1952v-91.5456a25.6 25.6 0 0 1 24.9856-26.5728H839.68a32.6144 32.6144 0 0 0 32.5632-32.6144 30.72 30.72 0 0 0-0.512-6.144z m-257.6384 65.3312v128H237.0048a25.6 25.6 0 0 1-24.9856-26.5728V140.6976a25.6 25.6 0 0 1 24.9856-26.5728h544.5632a25.6 25.6 0 0 1 24.9344 26.5728v457.984h-102.4a91.0848 91.0848 0 0 0-90.0096 91.8016z"/><path fill="currentColor" d="M734.3104 466.3296a32.6144 32.6144 0 0 0-32.6144-32.5632H316.8256a32.6144 32.6144 0 1 0 0 65.1776h384.8704a32.6144 32.6144 0 0 0 32.6144-32.6144z"/></svg><span data-i18n="common.docs">文档</span></a>
-    <button type="button" class="lang-switch" data-lang-switch>EN</button>
+    <button type="button" class="lang-switch login-lang-switch" data-lang-switch>EN</button>
   </div>
 
   <div class="shell">
     <aside class="intro">
-      <div class="intro-brand"><span class="logo"><svg viewBox="0 0 64 64" width="24" height="24" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</div>
+      <div class="intro-brand"><span class="logo"><svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</div>
 
       <div class="intro-main">
         <div class="intro-eyebrow eyebrow-en">Static Hosting</div>
@@ -419,20 +442,25 @@
         <h1 data-i18n="login.h1">登录</h1>
         <p class="subtitle" data-i18n="login.subtitle">欢迎回来，请登录您的账号</p>
         <div class="error" id="error"></div>
-        <form id="loginForm">
-          <div class="form-group">
-            <label for="email" data-i18n="common.email">邮箱</label>
-            <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
-          </div>
-          <div class="form-group">
-            <label for="password" data-i18n="common.password">密码</label>
-            <input type="password" id="password" name="password" placeholder="输入密码" data-i18n-placeholder="login.passwordPlaceholder" autocomplete="current-password" required>
-          </div>
-          <button type="submit" data-i18n="login.submit">登录</button>
-        </form>
-        <div class="sso-divider"><span data-i18n="login.ssoDivider">或</span></div>
         <button type="button" class="sso-button" id="ssoButton"></button>
-        <p class="alt"><span data-i18n="login.noAccount">还没有账号？</span> <a href="/register.html" data-i18n="login.registerLink">注册</a></p>
+        <div class="sso-divider" id="ssoDivider"><span data-i18n="login.ssoDivider">或</span></div>
+        <details class="local-login" id="localLogin">
+          <summary>
+            <span data-i18n="login.localToggle">使用本地账号登录</span>
+            <svg class="local-login-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </summary>
+          <form id="loginForm">
+            <div class="form-group">
+              <label for="email" data-i18n="common.email">邮箱</label>
+              <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
+            </div>
+            <div class="form-group">
+              <label for="password" data-i18n="common.password">密码</label>
+              <input type="password" id="password" name="password" placeholder="输入密码" data-i18n-placeholder="login.passwordPlaceholder" autocomplete="current-password" required>
+            </div>
+            <button type="submit" data-i18n="login.submit">登录</button>
+          </form>
+        </details>
       </div>
     </main>
   </div>
@@ -478,8 +506,9 @@
         const data = await res.json();
         if (data.enabled) {
           const btn = document.getElementById('ssoButton');
-          btn.textContent = t('login.ssoButton').replace('{provider}', data.providerLabel || 'SSO');
+          btn.textContent = t('login.ssoButton');
           btn.style.display = 'block';
+          document.getElementById('ssoDivider').style.display = 'flex';
           btn.addEventListener('click', () => {
             window.location.href = '/api/auth/sso/login';
           });

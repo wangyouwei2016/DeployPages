@@ -61,10 +61,10 @@
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 12px;
       color: var(--color-obsidian);
       text-decoration: none;
-      font-size: 14px;
+      font-size: 17px;
       font-weight: 500;
       letter-spacing: -0.01em;
     }
@@ -308,6 +308,39 @@
       font-size: 13px;
     }
 
+    .faq-body { display: grid; gap: 0; }
+
+    .faq-body h4 {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--color-obsidian);
+      margin-top: 18px;
+    }
+
+    .faq-body ol,
+    .faq-body ul {
+      margin-top: 10px;
+      padding-left: 18px;
+      display: grid;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--color-stone);
+    }
+
+    .faq-body ol strong,
+    .faq-body ul strong {
+      color: var(--color-obsidian);
+      font-weight: 500;
+    }
+
+    .faq-body .callout strong {
+      color: var(--color-obsidian);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .faq-body .callout p { margin-top: 0; }
+
     .footer {
       margin-top: 64px;
       padding-top: 24px;
@@ -326,7 +359,7 @@
 </head>
 <body>
   <header class="header">
-    <a href="/" class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" width="16" height="16" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</a>
+    <a href="/" class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" width="22" height="22" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#171717"/><rect x="29" y="9" width="22" height="30" rx="3" fill="#ffffff"/><rect x="21" y="16" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/><rect x="13" y="23" width="22" height="30" rx="3" fill="#ffffff" stroke="#171717" stroke-width="4"/></svg></span> DeployPages</a>
     <div class="header-actions">
       <button type="button" class="lang-switch" data-lang-switch>EN</button>
       <a href="/console" class="btn" data-i18n="docs.enterConsole">进入控制台</a>
@@ -396,6 +429,37 @@
     <section class="section">
       <h2 data-i18n="docs.faqTitle">常见问题</h2>
       <div class="faq">
+        <details>
+          <summary data-i18n="docs.faqFrameworkQ">框架构建指南</summary>
+          <div class="faq-body" data-i18n-html="docs.faqFrameworkA">
+            <p>如果你使用 React、Vue、Next.js 等现代前端框架开发网站，需要先「构建」项目，生成可以直接运行的静态文件，然后再上传。</p>
+            <h4>什么是「构建」？</h4>
+            <p>现代框架的源代码（.jsx, .vue, .ts 等）浏览器无法直接运行。构建就是把这些源代码转换成浏览器能理解的 HTML/CSS/JS 文件。</p>
+            <h4>React / Vue / Vite 项目</h4>
+            <p>这是最常见的前端项目类型。构建步骤如下：</p>
+            <ol>
+              <li><strong>打开终端，进入项目目录</strong><pre><code>cd /path/to/your/project</code></pre></li>
+              <li><strong>执行构建命令</strong><pre><code>npm run build</code></pre><p>构建完成后，项目目录里会多出一个 dist 文件夹（有些项目可能叫 build）。</p></li>
+              <li><strong>上传 dist 文件夹</strong><p>把 dist 文件夹（不是里面的文件）拖拽到上传区域即可。</p></li>
+            </ol>
+            <div class="callout"><strong>注意</strong><p>不要上传整个项目目录！只上传 dist 文件夹，其他文件（如 node_modules、src）不需要也不应该上传。</p></div>
+            <h4>Next.js 项目</h4>
+            <p>Next.js 默认是「服务端渲染」模式，需要额外配置才能导出静态文件。</p>
+            <ol>
+              <li><strong>修改配置文件</strong><p>打开项目根目录的 next.config.js（如果没有就新建一个），添加以下配置：</p><pre><code>/** @type {import('next').NextConfig} */
+const nextConfig = {
+  output: 'export',  // ← 添加这一行
+}
+
+module.exports = nextConfig</code></pre></li>
+              <li><strong>执行构建</strong><pre><code>npm run build</code></pre><p>构建完成后，静态文件会输出到 out 文件夹。</p></li>
+              <li><strong>上传 out 文件夹</strong><p>把 out 文件夹拖拽到上传区域即可。</p></li>
+            </ol>
+            <div class="callout"><strong>功能限制</strong><p>使用静态导出后，以下 Next.js 功能将不可用：</p><ul><li>API Routes（/api/*）</li><li>服务端渲染 (getServerSideProps)</li><li>增量静态再生 (ISR)</li><li>中间件 (Middleware)</li></ul></div>
+            <h4>纯 HTML 网页</h4>
+            <p>如果你的网页是手写的 HTML/CSS/JS，不需要任何构建步骤。直接把包含 index.html 的文件夹拖拽上传即可。</p>
+          </div>
+        </details>
         <details>
           <summary data-i18n="docs.faq1Q">访问页面显示 404 或空白</summary>
           <p data-i18n-html="docs.faq1A">请确认 <code>index.html</code> 位于 ZIP 根目录。如果页面依赖服务端接口或后端语言（如 PHP、Node.js），平台无法运行，需要先改成纯静态页面。</p>
