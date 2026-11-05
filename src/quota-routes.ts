@@ -13,10 +13,14 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
       .prepare('SELECT COUNT(*) as count FROM apps WHERE user_id = ?')
       .get(req.user!.userId) as any;
 
-    // Get total disk usage (global)
+    // Get disk usage of this user's current app versions
     const diskUsage = db
-      .prepare('SELECT COALESCE(SUM(bundle_size), 0) as total FROM versions')
-      .get() as any;
+      .prepare(
+        `SELECT COALESCE(SUM(v.bundle_size), 0) as total
+         FROM apps a JOIN versions v ON v.id = a.active_version_id
+         WHERE a.user_id = ?`
+      )
+      .get(req.user!.userId) as any;
 
     res.status(200).json({
       apps: {
@@ -25,7 +29,7 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
       },
       disk: {
         used: diskUsage.total,
-        limit: config.quota.maxDiskBytes,
+        limit: config.quota.maxDiskBytesPerUser,
       },
     });
   } catch (error) {

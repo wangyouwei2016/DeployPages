@@ -11,7 +11,10 @@ const router = Router();
 router.get('/users', requireAdmin, (req: Request, res: Response) => {
   const users = db.prepare(`
     SELECT id, email, created_at, is_admin,
-           (SELECT COUNT(*) FROM apps WHERE user_id = users.id) as app_count
+           (SELECT COUNT(*) FROM apps WHERE user_id = users.id) as app_count,
+           (SELECT COALESCE(SUM(v.bundle_size), 0)
+            FROM apps a JOIN versions v ON v.id = a.active_version_id
+            WHERE a.user_id = users.id) as disk_usage
     FROM users
     ORDER BY created_at DESC
   `).all() as any[];
@@ -49,7 +52,12 @@ router.get('/stats', requireAdmin, async (req: Request, res: Response) => {
   const userCount = (db.prepare('SELECT COUNT(*) as count FROM users').get() as any).count;
   const appCount = (db.prepare('SELECT COUNT(*) as count FROM apps').get() as any).count;
   const versionCount = (db.prepare('SELECT COUNT(*) as count FROM versions').get() as any).count;
-  const totalDiskUsage = (db.prepare('SELECT COALESCE(SUM(bundle_size), 0) as total FROM versions').get() as any).total;
+  const totalDiskUsage = (db
+    .prepare(
+      `SELECT COALESCE(SUM(v.bundle_size), 0) as total
+       FROM apps a JOIN versions v ON v.id = a.active_version_id`
+    )
+    .get() as any).total;
   const nginxActive = await getNginxActiveConnections(config.nginx.statusUrl);
 
   res.status(200).json({
@@ -57,6 +65,8 @@ router.get('/stats', requireAdmin, async (req: Request, res: Response) => {
     apps: appCount,
     versions: versionCount,
     totalDiskUsage,
+    diskQuotaTotal: config.quota.maxDiskBytesTotal,
+    diskQuotaPerUser: config.quota.maxDiskBytesPerUser,
     nginxActive,
   });
 });

@@ -29,7 +29,7 @@
 | 静态托管 | 上传 Zip 包发布 HTML/CSS/JS 静态站点 |
 | 版本管理 | 每次发布创建不可变版本，支持任意版本回滚 |
 | 域名隔离 | 管理域与站点域分离，Cookie 互不干扰 |
-| 配额保护 | 每用户应用数上限 + 全局磁盘配额 |
+| 配额保护 | 每用户应用数上限 + 每用户磁盘配额 + 系统总磁盘配额 |
 | API Key | 创建 Bearer Token，供程序化访问所有 API |
 | 管理面板 | 管理员查看所有用户和应用，系统统计 |
 
@@ -430,7 +430,8 @@ export STATIC_PUBLISH_API_KEY=spk_...
 | `SITE_DOMAIN` | `apps.example.net` | 站点域域名（泛解析） |
 | `SESSION_SECRET` | `change-this-in-production` | Session Cookie 签名密钥 |
 | `MAX_APPS_PER_USER` | `10` | 每用户最大应用数 |
-| `MAX_DISK_BYTES` | `10737418240` (10GB) | 全局最大磁盘占用（字节） |
+| `MAX_DISK_BYTES_PER_USER` | `2147483648` (2GB) | 每用户最大磁盘占用（字节） |
+| `MAX_DISK_BYTES_TOTAL` | `32212254720` (30GB) | 系统总磁盘占用上限（字节） |
 
 ### 硬编码限制
 
@@ -447,7 +448,8 @@ export STATIC_PUBLISH_API_KEY=spk_...
 | 配额 | 范围 | 说明 |
 |------|------|------|
 | 应用数 | 每用户 | 创建应用时检查 |
-| 磁盘空间 | 全局（所有用户共享） | 上传版本时检查 |
+| 磁盘空间 | 每用户 2GB | 上传版本时检查（只计各应用当前版本） |
+| 磁盘空间 | 系统总计 30GB | 上传版本时检查；管理员在管理后台查看 |
 
 ---
 

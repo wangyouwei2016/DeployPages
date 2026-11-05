@@ -71,9 +71,29 @@ router.post('/:slug/versions', requireAuth, (req: Request, res: Response) => {
       }
 
       // Check disk quota
-      const totalSize = db.prepare('SELECT COALESCE(SUM(bundle_size), 0) as total FROM versions').get() as any;
-      if (totalSize.total + validationResult.totalSize! > config.quota.maxDiskBytes) {
-        res.status(403).json({ error: 'Disk quota exceeded' });
+      const userDisk = db
+        .prepare(
+          `SELECT COALESCE(SUM(v.bundle_size), 0) as total
+           FROM apps a JOIN versions v ON v.id = a.active_version_id
+           WHERE a.user_id = ?`
+        )
+        .get(req.user!.userId) as any;
+      const totalDisk = db
+        .prepare(
+          `SELECT COALESCE(SUM(v.bundle_size), 0) as total
+           FROM apps a JOIN versions v ON v.id = a.active_version_id`
+        )
+        .get() as any;
+      const replacedSize = app.active_version_id
+        ? (db.prepare('SELECT bundle_size FROM versions WHERE id = ?').get(app.active_version_id) as any).bundle_size
+        : 0;
+      const newSize = validationResult.totalSize!;
+      if (userDisk.total - replacedSize + newSize > config.quota.maxDiskBytesPerUser) {
+        res.status(403).json({ error: 'User disk quota exceeded' });
+        return;
+      }
+      if (totalDisk.total - replacedSize + newSize > config.quota.maxDiskBytesTotal) {
+        res.status(403).json({ error: 'System disk quota exceeded' });
         return;
       }
 

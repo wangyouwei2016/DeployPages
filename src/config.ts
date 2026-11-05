@@ -21,7 +21,8 @@ export const config = {
   },
   quota: {
     maxAppsPerUser: parseInt(process.env.MAX_APPS_PER_USER || '10', 10),
-    maxDiskBytes: parseInt(process.env.MAX_DISK_BYTES || '10737418240', 10), // 10GB
+    maxDiskBytesPerUser: parseInt(process.env.MAX_DISK_BYTES_PER_USER || String(2 * 1024 * 1024 * 1024), 10), // 2GB
+    maxDiskBytesTotal: parseInt(process.env.MAX_DISK_BYTES_TOTAL || String(30 * 1024 * 1024 * 1024), 10), // 30GB
   },
   nginx: {
     statusUrl: process.env.NGINX_STATUS_URL || 'http://127.0.0.1:8080/nginx_status',
