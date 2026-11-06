@@ -219,6 +219,12 @@
     }
   });
 
+  document.addEventListener('pointerdown', function (e) {
+    if (frame.style.display !== 'flex') return;
+    if (frame.contains(e.target) || widget.contains(e.target)) return;
+    setOpen(false);
+  }, true);
+
   function syncLabels() {
     const title = translate('widget.assistantTitle', '打开 AI 助手');
     button.title = title;
