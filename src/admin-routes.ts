@@ -1,4 +1,6 @@
 import { Router, Request, Response } from 'express';
+import path from 'path';
+import fs from 'fs';
 import { db } from './db.js';
 import { requireAdmin } from './auth.js';
 import { config } from './config.js';
@@ -45,6 +47,70 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
   res.status(200).json({
     apps: apps.map(a => ({ ...a, created_at: toIsoUtc(a.created_at) })),
   });
+});
+
+// DELETE /api/admin/apps/:slug - Delete any app and its site files (admin only)
+router.delete('/apps/:slug', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const { slug } = req.params;
+
+    if (!/^[a-z][a-z0-9-]*$/.test(slug)) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
+
+    const app = db.prepare('SELECT * FROM apps WHERE slug = ?').get(slug) as any;
+    if (!app) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
+
+    db.prepare('DELETE FROM apps WHERE id = ?').run(app.id);
+
+    // Versions cascade via foreign key; also remove the published site files.
+    fs.rmSync(path.resolve(config.sites.root, slug), { recursive: true, force: true });
+
+    res.status(200).json({ message: 'App deleted successfully' });
+  } catch (error) {
+    console.error('Admin delete app error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// DELETE /api/admin/users/:id - Delete a user and all their apps (admin only)
+router.delete('/users/:id', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const userId = Number(req.params.id);
+    if (!Number.isInteger(userId) || userId <= 0) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as any;
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    if (user.id === req.user!.userId) {
+      res.status(400).json({ error: 'Cannot delete your own account' });
+      return;
+    }
+
+    const apps = db.prepare('SELECT slug FROM apps WHERE user_id = ?').all(userId) as any[];
+
+    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+
+    // Apps and versions cascade via foreign keys; remove each app's site files.
+    for (const app of apps) {
+      fs.rmSync(path.resolve(config.sites.root, app.slug), { recursive: true, force: true });
+    }
+
+    res.status(200).json({ message: 'User deleted successfully' });
+  } catch (error) {
+    console.error('Admin delete user error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // GET /api/admin/stats - Get system statistics (admin only)

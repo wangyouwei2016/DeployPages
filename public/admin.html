@@ -260,6 +260,17 @@
       font-size: 13px;
     }
 
+    .btn-delete {
+      background: transparent;
+      color: #b42318;
+      box-shadow: var(--shadow-ghost);
+    }
+
+    .btn-delete:hover {
+      background: rgba(180, 35, 24, 0.06);
+      color: #912018;
+    }
+
     .docs-link {
       display: inline-flex;
       align-items: center;
@@ -559,6 +570,7 @@
 
   <script>
     let siteDomain = '';
+    let adminEmail = '';
 
     async function init() {
       try {
@@ -576,6 +588,7 @@
         }
 
         document.getElementById('userEmail').textContent = data.user.email;
+        adminEmail = data.user.email;
         document.getElementById('userMenu').style.display = 'inline-block';
 
         try {
@@ -632,6 +645,7 @@
                 <th>${t('admin.thApps')}</th>
                 <th>${t('admin.thDisk')}</th>
                 <th>${t('admin.thRegistered')}</th>
+                <th>${t('admin.thActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -643,6 +657,9 @@
                   <td>${user.app_count}</td>
                   <td>${formatSize(user.disk_usage)}</td>
                   <td>${new Date(user.created_at).toLocaleString(i18n.locale())}</td>
+                  <td>${user.email === adminEmail
+                    ? `<button type="button" class="btn btn-sm btn-delete" disabled title="${t('admin.deleteUserSelf')}">${t('admin.deleteUser')}</button>`
+                    : `<button type="button" class="btn btn-sm btn-delete" data-delete-user-id="${user.id}" data-delete-user-email="${escapeHtml(user.email)}">${t('admin.deleteUser')}</button>`}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -675,6 +692,7 @@
                 <th>${t('admin.thSize')}</th>
                 <th>${t('admin.thStatus')}</th>
                 <th>${t('admin.thCreated')}</th>
+                <th>${t('admin.thActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -689,6 +707,7 @@
                   <td>${formatSize(app.total_size || 0)}</td>
                   <td>${app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`}</td>
                   <td>${new Date(app.created_at).toLocaleString(i18n.locale())}</td>
+                  <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}">${t('admin.deleteApp')}</button></td>
                 </tr>
               `;}).join('')}
             </tbody>
@@ -698,6 +717,53 @@
         console.error('Load apps error:', error);
       }
     }
+
+    document.getElementById('appsTable').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-delete-slug]');
+      if (!btn) return;
+
+      const slug = btn.getAttribute('data-delete-slug');
+      if (!confirm(t('admin.deleteAppConfirm').replace('{slug}', slug))) return;
+
+      btn.disabled = true;
+      try {
+        const response = await fetch(`/api/admin/apps/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          alert(data.error || t('admin.deleteAppFailed'));
+        }
+      } catch (error) {
+        alert(t('admin.deleteAppFailed'));
+      } finally {
+        btn.disabled = false;
+        await loadStats();
+        await loadApps();
+      }
+    });
+
+    document.getElementById('usersTable').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-delete-user-id]');
+      if (!btn) return;
+
+      const id = btn.getAttribute('data-delete-user-id');
+      const email = btn.getAttribute('data-delete-user-email');
+      if (!confirm(t('admin.deleteUserConfirm').replace('{email}', email))) return;
+
+      btn.disabled = true;
+      try {
+        const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          alert(data.error || t('admin.deleteUserFailed'));
+        }
+      } catch (error) {
+        alert(t('admin.deleteUserFailed'));
+      } finally {
+        btn.disabled = false;
+        await loadStats();
+        await loadUsers();
+      }
+    });
 
     function formatSize(bytes) {
       if (bytes < 1024) return bytes + ' B';
