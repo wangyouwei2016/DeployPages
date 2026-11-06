@@ -316,11 +316,12 @@
     }
 
     .local-login > summary {
+      position: relative;
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
       width: 100%;
-      padding: 10px 16px;
+      padding: 10px 40px;
       background: #000000;
       color: var(--color-pure-white);
       border-radius: var(--radius-buttons);
@@ -341,14 +342,18 @@
     }
 
     .local-login-chevron {
+      position: absolute;
+      right: 16px;
+      top: 50%;
       width: 16px;
       height: 16px;
       flex: none;
+      transform: translateY(-50%);
       transition: transform 0.15s ease;
     }
 
     .local-login[open] .local-login-chevron {
-      transform: rotate(180deg);
+      transform: translateY(-50%) rotate(180deg);
     }
 
     .local-login > form {
