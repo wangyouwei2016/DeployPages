@@ -47,13 +47,8 @@ db.exec(`
   )
 `);
 
-// Create reserved_slugs table
-db.exec(`
-  CREATE TABLE IF NOT EXISTS reserved_slugs (
-    slug TEXT PRIMARY KEY,
-    reserved_at TEXT NOT NULL DEFAULT (datetime('now'))
-  )
-`);
+// Drop the legacy reserved_slugs table (slugs are now reusable after deletion)
+db.exec(`DROP TABLE IF EXISTS reserved_slugs`);
 
 // Create index for faster lookups
 db.exec(`CREATE INDEX IF NOT EXISTS idx_apps_user_id ON apps(user_id)`);

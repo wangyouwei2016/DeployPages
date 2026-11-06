@@ -1042,7 +1042,7 @@
       <form id="createForm" style="margin-top: 24px;">
         <div class="form-group">
           <label for="slug">Slug</label>
-          <input type="text" id="slug" name="slug" required pattern="[a-z][a-z0-9-]*" placeholder="my-app">
+          <input type="text" id="slug" name="slug" required pattern="[a-z][a-z0-9\-]*" placeholder="my-app">
           <small data-i18n="console.slugHint">小写字母开头，只能包含小写字母、数字和连字符</small>
         </div>
         <div class="form-group">
@@ -1127,6 +1127,30 @@
         <button type="button" class="btn btn-ghost" id="cancelDeleteBtn" data-i18n="common.cancel">取消</button>
         <button type="button" class="btn btn-danger" id="confirmDeleteBtn" data-i18n="console.delete">删除</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Rename App Modal -->
+  <div class="modal" id="renameModal">
+    <div class="modal-content">
+      <h3 data-i18n="console.renameTitle">重命名应用</h3>
+      <p data-i18n="console.renameDesc">修改应用标题或 Slug。修改 Slug 后访问地址将同步变更。</p>
+      <div class="error" id="renameError"></div>
+      <form id="renameForm" style="margin-top: 24px;">
+        <div class="form-group">
+          <label for="renameSlug">Slug</label>
+          <input type="text" id="renameSlug" name="slug" required pattern="[a-z][a-z0-9\-]*">
+          <small data-i18n="console.slugHint">小写字母开头，只能包含小写字母、数字和连字符</small>
+        </div>
+        <div class="form-group">
+          <label for="renameTitle" data-i18n="console.titleLabel">标题</label>
+          <input type="text" id="renameTitle" name="title" required>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancelRenameBtn" data-i18n="common.cancel">取消</button>
+          <button type="submit" class="btn" data-i18n="console.confirmRename">确认重命名</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -1240,6 +1264,7 @@
               <div class="app-actions">
                 <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">${t('console.publish')}</button>
                 <button class="btn btn-ghost btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">${t('console.versions')}</button>
+                <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">${t('console.rename')}</button>
                 <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">${t('console.delete')}</button>
               </div>
             </div>
@@ -1827,6 +1852,50 @@
           await loadQuota();
         } else {
           alert(t('console.deleteFailed'));
+        }
+      } catch (error) {
+        alert(t('common.networkError'));
+      }
+    });
+
+    let currentRenameSlug = null;
+
+    window.showRenameModal = function(slug, title) {
+      currentRenameSlug = slug;
+      document.getElementById('renameSlug').value = slug;
+      document.getElementById('renameTitle').value = title;
+      document.getElementById('renameError').style.display = 'none';
+      document.getElementById('renameModal').classList.add('active');
+    };
+
+    document.getElementById('cancelRenameBtn').addEventListener('click', () => {
+      document.getElementById('renameModal').classList.remove('active');
+      currentRenameSlug = null;
+    });
+
+    document.getElementById('renameForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentRenameSlug) return;
+
+      const newSlug = document.getElementById('renameSlug').value;
+      const newTitle = document.getElementById('renameTitle').value;
+      const errorDiv = document.getElementById('renameError');
+
+      try {
+        const response = await fetch(`/api/apps/${currentRenameSlug}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: newSlug, title: newTitle })
+        });
+
+        if (response.ok) {
+          document.getElementById('renameModal').classList.remove('active');
+          currentRenameSlug = null;
+          await loadApps();
+        } else {
+          const data = await response.json().catch(() => ({}));
+          errorDiv.textContent = data.error || t('console.renameFailed');
+          errorDiv.style.display = 'block';
         }
       } catch (error) {
         alert(t('common.networkError'));

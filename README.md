@@ -156,7 +156,7 @@ pm2 save && pm2 startup
 **创建应用**
 - 点击「创建应用」，填写 Slug 和标题
 - Slug 规则：小写字母开头，只含小写字母、数字、连字符
-- Slug 全局唯一，删除后永久保留不可重用
+- Slug 全局唯一；支持在应用卡片重命名（访问地址同步变更），删除应用后也可以重新创建同名应用
 
 **发布版本**
 - 在应用卡片点击「发布」，上传 Zip 文件
@@ -635,15 +635,6 @@ sudo certbot certonly --manual --preferred-challenges dns \
 | user_id | INTEGER FK | 所属用户 |
 | email | TEXT | 用户邮箱 |
 | expires_at | INTEGER | 过期时间（Unix ms） |
-
-### reserved_slugs — 保留 Slug 表
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| slug | TEXT PK | 被保留的 slug |
-| reserved_at | TEXT | 保留时间 |
-
-删除应用后 slug 永久保留，防止域名冲突。
 
 ---
 

@@ -87,8 +87,13 @@
       'console.confirmRollback': '确认回滚',
       'console.deleteTitle': '确认删除',
       'console.deletePrefix': '确定要删除应用',
-      'console.deleteSuffix': '吗？此操作不可撤销，slug 将被永久占用。',
+      'console.deleteSuffix': '吗？此操作不可撤销。',
       'console.delete': '删除',
+      'console.rename': '重命名',
+      'console.renameTitle': '重命名应用',
+      'console.renameDesc': '修改应用标题或 Slug。修改 Slug 后访问地址将同步变更。',
+      'console.confirmRename': '确认重命名',
+      'console.renameFailed': '重命名失败',
       'console.revokeTitle': '确认撤销',
       'console.revokePrefix': '确定要撤销 API Key',
       'console.revokeSuffix': '吗？使用此 key 的 Agent 将无法继续访问。',
@@ -184,18 +189,18 @@
       'docs.faq1Q': '访问页面显示 404 或空白',
       'docs.faq1A': '请确认 <code>index.html</code> 位于 ZIP 根目录。如果页面依赖服务端接口或后端语言（如 PHP、Node.js），平台无法运行，需要先改成纯静态页面。',
       'docs.faq2Q': 'Slug 可以修改或重复使用吗',
-      'docs.faq2A': '创建后不能修改。删除应用后 Slug 会被永久保留，不能再次使用，因此建议使用有意义且稳定的名称。',
+      'docs.faq2A': '可以在应用卡片点「重命名」修改 Slug，访问地址会同步变更。删除应用后也可以用相同的 Slug 重新创建应用。',
       'docs.faq3Q': '上传提示文件类型不支持',
       'docs.faq3A': '平台只允许静态资源，例如 <code>.html</code> <code>.css</code> <code>.js</code> <code>.json</code>、图片、字体和音视频文件。请从 ZIP 中移除其他类型的文件。',
       'docs.faq4Q': '需要自己配置域名和 HTTPS 吗',
       'docs.faq4A': '不需要。平台会自动分配 <code>https://&lt;slug&gt;.&lt;平台域名&gt;</code> 的地址，并启用 HTTPS。',
       'docs.faq5Q': '可以通过程序自动发布吗',
       'docs.faq5A': '可以。控制台支持创建 API Key，通过 REST API 上传 ZIP 和回滚版本，适合接入 CI/CD 或脚本。',
-      'docs.footer': 'DeployPages · 遇到问题？点击右下角「运维支持」联系我们。',
+      'docs.footer': 'DeployPages · 遇到问题？点击右下角「AI 助手」咨询。',
 
-      'widget.support': '运维支持',
-      'widget.supportAria': '联系运维支持（Microsoft Teams）',
-      'widget.supportTitle': '联系运维支持'
+      'widget.assistant': 'AI 助手',
+      'widget.assistantAria': '打开 AI 助手',
+      'widget.assistantTitle': 'AI 助手'
     },
 
     en: {
@@ -283,8 +288,13 @@
       'console.confirmRollback': 'Confirm rollback',
       'console.deleteTitle': 'Confirm deletion',
       'console.deletePrefix': 'Delete app',
-      'console.deleteSuffix': '? This cannot be undone, and the slug will be permanently reserved.',
+      'console.deleteSuffix': '? This cannot be undone.',
       'console.delete': 'Delete',
+      'console.rename': 'Rename',
+      'console.renameTitle': 'Rename app',
+      'console.renameDesc': 'Update the title or slug. Changing the slug also changes the site URL.',
+      'console.confirmRename': 'Confirm rename',
+      'console.renameFailed': 'Rename failed',
       'console.revokeTitle': 'Confirm revocation',
       'console.revokePrefix': 'Revoke API key',
       'console.revokeSuffix': '? Agents using this key will lose access.',
@@ -380,18 +390,18 @@
       'docs.faq1Q': 'The page shows 404 or is blank',
       'docs.faq1A': 'Make sure <code>index.html</code> is at the ZIP root. If the page depends on server APIs or backend languages such as PHP or Node.js, it cannot run here; convert it to a purely static page first.',
       'docs.faq2Q': 'Can a slug be changed or reused?',
-      'docs.faq2A': 'It cannot be changed after creation. After an app is deleted, the slug is permanently reserved and cannot be reused, so choose a meaningful, stable name.',
+      'docs.faq2A': 'Yes. Click "Rename" on the app card to change the slug, and the site URL updates accordingly. After an app is deleted, you can also create a new app with the same slug.',
       'docs.faq3Q': 'Upload says a file type is not supported',
       'docs.faq3A': 'Only static assets are allowed, such as <code>.html</code>, <code>.css</code>, <code>.js</code>, <code>.json</code>, images, fonts, and audio/video files. Remove other file types from the ZIP.',
       'docs.faq4Q': 'Do I need to configure a domain and HTTPS?',
       'docs.faq4A': 'No. The platform automatically assigns a <code>https://&lt;slug&gt;.&lt;platform-domain&gt;</code> URL with HTTPS enabled.',
       'docs.faq5Q': 'Can I publish programmatically?',
       'docs.faq5A': 'Yes. Create an API key in the console and use the REST API to upload ZIPs and roll back versions, suitable for CI/CD or scripts.',
-      'docs.footer': 'DeployPages · Need help? Click "Support" in the bottom-right corner to contact us.',
+      'docs.footer': 'DeployPages · Need help? Ask the "AI Assistant" in the bottom-right corner.',
 
-      'widget.support': 'Support',
-      'widget.supportAria': 'Contact support (Microsoft Teams)',
-      'widget.supportTitle': 'Contact support'
+      'widget.assistant': 'AI Assistant',
+      'widget.assistantAria': 'Open AI Assistant',
+      'widget.assistantTitle': 'AI Assistant'
     }
   };
 

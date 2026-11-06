@@ -12,7 +12,6 @@ describe('Quota API', () => {
     // Clear all tables
     db.exec('DELETE FROM versions');
     db.exec('DELETE FROM apps');
-    db.exec('DELETE FROM reserved_slugs');
     db.exec('DELETE FROM users');
 
     // Create a test user and get session cookie
@@ -28,7 +27,6 @@ describe('Quota API', () => {
     // Clean up
     db.exec('DELETE FROM versions');
     db.exec('DELETE FROM apps');
-    db.exec('DELETE FROM reserved_slugs');
     db.exec('DELETE FROM users');
   });
 
