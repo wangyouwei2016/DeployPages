@@ -1,6 +1,6 @@
 # DeployPages 动态应用托管设计（Docker 运行时 + 阿里云 RDS PostgreSQL 多租户）
 
-- 状态：设计稿（Design / 未实施）
+- 状态：已被 2026-11-06 与 2026-11-07 两份方案取代，仅作历史参考
 - 日期：2026-11-04
 - 相关：`docs/specs/2026-10-28-static-publish-platform-mvp.md`（静态发布 MVP）、`docs/adr/0001-0005`
 
