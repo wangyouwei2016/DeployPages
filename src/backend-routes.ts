@@ -1,0 +1,327 @@
+import { Router, Request, Response } from 'express';
+import type { IncomingMessage } from 'http';
+import { db } from './db.js';
+import { requireAuth, requireBackendPilot } from './auth.js';
+import { config } from './config.js';
+import { K8sApiError, getK8sApi, type K8sPod } from './k8s-client.js';
+import { KubeConnectionError } from './k8s-connection.js';
+import { KubeconfigError } from './kubeconfig.js';
+import { appSelector, parseRuntimeConfig } from './k8s-templates.js';
+import { toIsoUtc } from './time.js';
+import {
+  BackendError,
+  type AppRow,
+  type DeploymentRow,
+  describeError,
+  ensureBackendEnabled,
+  getAppBySlug,
+  getBackendEnvKeys,
+  requestDeploy,
+  requestRestart,
+  requestStart,
+  requestStop,
+} from './backend-service.js';
+
+const router = Router();
+
+export function siteUrl(slug: string): string {
+  return `https://${slug}.${config.domains.site}`;
+}
+
+export function serializeDeployment(row: DeploymentRow) {
+  return {
+    id: row.id,
+    appId: row.app_id,
+    deploymentNumber: row.deployment_number,
+    imageRef: row.image_ref,
+    imageDigest: row.image_digest,
+    status: row.status,
+    nodePort: row.node_port,
+    failureReason: row.failure_reason,
+    runtime: parseRuntimeConfig(row.config_snapshot),
+    createdBy: row.created_by,
+    createdAt: toIsoUtc(row.created_at),
+    startedAt: toIsoUtc(row.started_at),
+    finishedAt: toIsoUtc(row.finished_at),
+  };
+}
+
+export function serializeBackendApp(app: AppRow) {
+  return {
+    id: app.id,
+    userId: app.user_id,
+    slug: app.slug,
+    title: app.title,
+    kind: app.kind,
+    desiredState: app.desired_state,
+    backendStatus: app.backend_status,
+    activeDeploymentId: app.active_deployment_id,
+    nodePort: app.node_port,
+    runtimeConfig: parseRuntimeConfig(app.runtime_config),
+    siteUrl: siteUrl(app.slug),
+    createdAt: toIsoUtc(app.created_at),
+  };
+}
+
+function loadOwnedApp(req: Request, res: Response): AppRow | null {
+  const app = getAppBySlug(req.params.slug);
+  if (!app || app.kind !== 'backend') {
+    res.status(404).json({ error: 'App not found' });
+    return null;
+  }
+  if (app.user_id !== req.user!.userId) {
+    res.status(403).json({ error: 'Forbidden' });
+    return null;
+  }
+  return app;
+}
+
+function guard(handler: (req: Request, res: Response) => Promise<void>) {
+  return (req: Request, res: Response): void => {
+    handler(req, res).catch(error => {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      if (error instanceof BackendError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      if (error instanceof KubeConnectionError || error instanceof KubeconfigError) {
+        console.error('Backend route error:', error.message);
+        res.status(503).json({ error: error.message });
+        return;
+      }
+      if (error instanceof K8sApiError) {
+        console.error('Backend route error:', error.message);
+        res.status(502).json({ error: 'Kubernetes API request failed' });
+        return;
+      }
+      console.error('Backend route error:', error);
+      res.status(500).json({ error: 'Internal server error' });
+    });
+  };
+}
+
+function latestDeployment(appId: number): DeploymentRow | null {
+  return (
+    (db
+      .prepare(
+        'SELECT * FROM deployments WHERE app_id = ? ORDER BY deployment_number DESC LIMIT 1',
+      )
+      .get(appId) as DeploymentRow | undefined) ?? null
+  );
+}
+
+function isReady(pod: K8sPod): boolean {
+  const statuses = pod.status?.containerStatuses;
+  return Boolean(statuses?.length) && statuses!.every(status => status.ready);
+}
+
+// GET /api/apps/:slug/status - lightweight status for polling
+router.get(
+  '/:slug/status',
+  requireAuth,
+  guard(async (req, res) => {
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    const deployment = latestDeployment(app.id);
+    res.status(200).json({
+      status: {
+        slug: app.slug,
+        kind: app.kind,
+        desiredState: app.desired_state,
+        backendStatus: app.backend_status,
+        activeDeploymentId: app.active_deployment_id,
+        nodePort: app.node_port,
+        siteUrl: siteUrl(app.slug),
+        deployment: deployment ? serializeDeployment(deployment) : null,
+      },
+    });
+  }),
+);
+
+// GET /api/apps/:slug/deployments - deployment history
+router.get(
+  '/:slug/deployments',
+  requireAuth,
+  guard(async (req, res) => {
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    const deployments = db
+      .prepare('SELECT * FROM deployments WHERE app_id = ? ORDER BY deployment_number DESC')
+      .all(app.id) as DeploymentRow[];
+
+    res.status(200).json({ deployments: deployments.map(serializeDeployment) });
+  }),
+);
+
+// POST /api/apps/:slug/deployments - deploy an image digest
+router.post(
+  '/:slug/deployments',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    const { image, env } = req.body ?? {};
+    if (typeof image !== 'string' || !image) {
+      res.status(400).json({ error: 'Image reference is required' });
+      return;
+    }
+
+    const result = requestDeploy(app.id, {
+      image,
+      env,
+      createdBy: req.user!.userId,
+    });
+
+    res.status(202).json({
+      deployment: serializeDeployment(
+        db.prepare('SELECT * FROM deployments WHERE id = ?').get(result.deploymentId) as DeploymentRow,
+      ),
+    });
+  }),
+);
+
+// GET /api/apps/:slug/deployments/:number/logs - current/previous container logs
+router.get(
+  '/:slug/deployments/:number/logs',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    const deploymentNumber = Number(req.params.number);
+    if (!Number.isInteger(deploymentNumber) || deploymentNumber <= 0) {
+      res.status(404).json({ error: 'Deployment not found' });
+      return;
+    }
+    const deployment = db
+      .prepare('SELECT id FROM deployments WHERE app_id = ? AND deployment_number = ?')
+      .get(app.id, deploymentNumber);
+    if (!deployment) {
+      res.status(404).json({ error: 'Deployment not found' });
+      return;
+    }
+
+    const pods = await getK8sApi().listPods(appSelector(app.id));
+    if (pods.length === 0) {
+      res.status(404).json({ error: 'No pod is available for this deployment' });
+      return;
+    }
+    const pod = pods.find(isReady) ?? pods[0];
+
+    const parsedTail = parseInt(String(req.query.tail ?? '500'), 10);
+    const tail = Number.isFinite(parsedTail)
+      ? Math.min(Math.max(parsedTail, 1), 500)
+      : 500;
+    const follow = req.query.follow === '1' || req.query.follow === 'true';
+
+    let stream: IncomingMessage;
+    try {
+      stream = await getK8sApi().podLogStream(pod.metadata.name, tail, follow);
+    } catch (error) {
+      res.status(502).json({ error: `Could not read pod logs: ${describeError(error)}` });
+      return;
+    }
+
+    if (!follow) {
+      res.type('text/plain; charset=utf-8');
+      stream.on('data', chunk => res.write(chunk));
+      stream.on('end', () => res.end());
+      stream.on('error', () => res.end());
+      return;
+    }
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.write('retry: 5000\n\n');
+
+    let buffer = '';
+    stream.on('data', chunk => {
+      buffer += chunk.toString('utf8');
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        res.write(`data: ${JSON.stringify(line)}\n\n`);
+      }
+    });
+    const finish = () => {
+      if (buffer) res.write(`data: ${JSON.stringify(buffer)}\n\n`);
+      res.end();
+    };
+    stream.on('end', finish);
+    stream.on('error', finish);
+    req.on('close', () => stream.destroy());
+  }),
+);
+
+// GET /api/apps/:slug/env - environment variable names only
+router.get(
+  '/:slug/env',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    const keys = await getBackendEnvKeys(app.id);
+    res.status(200).json({ keys });
+  }),
+);
+
+router.post(
+  '/:slug/stop',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    requestStop(app.id);
+    res.status(202).json({ message: 'Stop requested' });
+  }),
+);
+
+router.post(
+  '/:slug/start',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    requestStart(app.id);
+    res.status(202).json({ message: 'Start requested' });
+  }),
+);
+
+router.post(
+  '/:slug/restart',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    requestRestart(app.id);
+    res.status(202).json({ message: 'Restart requested' });
+  }),
+);
+
+export { router as backendRouter };

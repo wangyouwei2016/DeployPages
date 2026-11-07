@@ -1,0 +1,27 @@
+[Unit]
+Description=DeployPages nginx route helper
+Documentation=file:///opt/deploypages/nginx-router/README.md
+After=network-online.target nginx.service
+Requires=nginx.service
+
+[Service]
+Type=simple
+User=root
+Group=deploypages
+RuntimeDirectory=deploypages
+RuntimeDirectoryMode=0750
+EnvironmentFile=-/etc/deploypages/nginx-router.env
+Environment=NGINX_ROUTER_SOCKET=/run/deploypages/nginx-router.sock
+Environment=NGINX_ROUTER_CONF=/etc/nginx/conf.d/deploypages-backends.conf
+ExecStart=/usr/bin/node /opt/deploypages/nginx-router/server.mjs
+Restart=on-failure
+RestartSec=2
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/etc/nginx/conf.d /run/deploypages
+
+[Install]
+WantedBy=multi-user.target

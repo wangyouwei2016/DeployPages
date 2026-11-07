@@ -467,6 +467,43 @@
       box-shadow: var(--shadow-ghost);
     }
 
+    .badge-ok {
+      background: #ecfdf3;
+      color: #067647;
+    }
+
+    .badge-warn {
+      background: #fffaeb;
+      color: #b54708;
+    }
+
+    .badge-danger {
+      background: #fef3f2;
+      color: #b42318;
+    }
+
+    .badge-muted {
+      background: rgba(0, 0, 0, 0.045);
+      color: var(--color-slate);
+    }
+
+    .backend-meta {
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-graphite);
+      text-align: right;
+    }
+
+    .section-header.spaced {
+      margin-top: var(--spacing-24);
+    }
+
+    .table-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
     .empty-state {
       text-align: center;
       padding: var(--spacing-32) var(--spacing-20);
@@ -543,6 +580,37 @@
       </div>
     </div>
 
+    <section class="section" id="backendSection">
+      <div class="section-header">
+        <div>
+          <div class="eyebrow eyebrow-en">Backend</div>
+          <h2 data-i18n="admin.backendTitle">后端应用</h2>
+        </div>
+        <div class="backend-meta" id="backendMeta">-</div>
+      </div>
+      <div class="data-table" id="backendAppsTable">
+        <div class="empty-state" data-i18n="admin.loading">加载中...</div>
+      </div>
+
+      <div class="section-header spaced">
+        <div>
+          <h2 data-i18n="admin.failedDeployments">最近失败部署</h2>
+        </div>
+      </div>
+      <div class="data-table" id="backendFailuresTable">
+        <div class="empty-state" data-i18n="admin.loading">加载中...</div>
+      </div>
+
+      <div class="section-header spaced">
+        <div>
+          <h2 data-i18n="admin.backendUsers">后端试点用户</h2>
+        </div>
+      </div>
+      <div class="data-table" id="backendUsersTable">
+        <div class="empty-state" data-i18n="admin.loading">加载中...</div>
+      </div>
+    </section>
+
     <section class="section">
       <div class="section-header">
         <div>
@@ -571,6 +639,8 @@
   <script>
     let siteDomain = '';
     let adminEmail = '';
+    let adminId = null;
+    let backendState = null;
 
     async function init() {
       try {
@@ -589,6 +659,7 @@
 
         document.getElementById('userEmail').textContent = data.user.email;
         adminEmail = data.user.email;
+        adminId = data.user.id;
         document.getElementById('userMenu').style.display = 'inline-block';
 
         try {
@@ -600,6 +671,7 @@
         }
 
         await loadStats();
+        await loadBackend();
         await loadUsers();
         await loadApps();
       } catch (error) {
@@ -624,6 +696,175 @@
       }
     }
 
+    function backendStatusBadge(status) {
+      const variants = {
+        running: 'badge-ok',
+        deploying: 'badge-warn',
+        deleting: 'badge-warn',
+        failed: 'badge-danger',
+        stopped: 'badge-muted',
+        none: 'badge-outline',
+      };
+      const cls = variants[status] || 'badge-outline';
+      return `<span class="badge ${cls}">${t(`console.backendStatus.${status}`)}</span>`;
+    }
+
+    function tierLabel(tier) {
+      const suffix = String(tier || 'small');
+      return t(`console.tier${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}`);
+    }
+
+    async function loadBackend() {
+      try {
+        const response = await fetch('/api/admin/backend');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        backendState = data;
+
+        const meta = document.getElementById('backendMeta');
+        if (!data.enabled) {
+          meta.textContent = t('admin.backendDisabled');
+        } else {
+          const totalPorts = data.nodePort.range.max - data.nodePort.range.min + 1;
+          meta.textContent = [
+            `${t('admin.nodePortUsage')} ${data.nodePort.used.length}/${totalPorts}`,
+            `${data.nodePort.range.min}-${data.nodePort.range.max}`,
+            `${t('admin.quotaApps')} ${data.quota.maxAppsPerUser}`,
+            `${t('admin.quotaCpu')} ${data.quota.maxCpuMillicores}m`,
+            `${t('admin.quotaMemory')} ${formatSize(data.quota.maxMemoryBytes)}`,
+          ].join(' · ');
+        }
+
+        renderBackendApps(data);
+        renderBackendFailures(data);
+        renderBackendUsers(data);
+      } catch (error) {
+        console.error('Load backend error:', error);
+        for (const id of ['backendAppsTable', 'backendFailuresTable', 'backendUsersTable']) {
+          document.getElementById(id).innerHTML = `<div class="empty-state">${t('admin.loadFailed')}</div>`;
+        }
+      }
+    }
+
+    function renderBackendApps(data) {
+      const table = document.getElementById('backendAppsTable');
+      if (!data.enabled) {
+        table.innerHTML = `<div class="empty-state">${t('admin.backendDisabled')}</div>`;
+        return;
+      }
+      if (data.apps.length === 0) {
+        table.innerHTML = `<div class="empty-state">${t('admin.emptyBackendApps')}</div>`;
+        return;
+      }
+
+      table.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Slug</th>
+              <th>${t('admin.thTitle')}</th>
+              <th>${t('admin.thOwner')}</th>
+              <th>${t('admin.thStatus')}</th>
+              <th>${t('admin.thPort')}</th>
+              <th>NodePort</th>
+              <th>${t('admin.thTier')}</th>
+              <th>${t('admin.thCreated')}</th>
+              <th>${t('admin.thActions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.apps.map(app => {
+              const runtime = app.runtimeConfig || {};
+              const siteUrl = app.activeDeploymentId && siteDomain
+                ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}`
+                : '';
+              return `
+                <tr>
+                  <td>${siteUrl ? `<a class="slug-link" href="${siteUrl}" target="_blank" rel="noopener"><code class="code">${escapeHtml(app.slug)}</code></a>` : `<code class="code">${escapeHtml(app.slug)}</code>`}</td>
+                  <td>${escapeHtml(app.title)}</td>
+                  <td>${escapeHtml(app.userEmail)}</td>
+                  <td>${backendStatusBadge(app.backendStatus)}</td>
+                  <td>${runtime.port == null ? '—' : runtime.port}</td>
+                  <td>${app.nodePort == null ? '—' : `<code class="code">${app.nodePort}</code>`}</td>
+                  <td>${tierLabel(runtime.tier)}</td>
+                  <td>${new Date(app.createdAt).toLocaleString(i18n.locale())}</td>
+                  <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}" data-delete-kind="backend">${t('admin.deleteApp')}</button></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderBackendFailures(data) {
+      const table = document.getElementById('backendFailuresTable');
+      if (data.failedDeployments.length === 0) {
+        table.innerHTML = `<div class="empty-state">${t('admin.emptyFailures')}</div>`;
+        return;
+      }
+
+      table.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Slug</th>
+              <th>${t('admin.thOwner')}</th>
+              <th>${t('admin.thDeployment')}</th>
+              <th>${t('admin.thFailure')}</th>
+              <th>${t('admin.thCreated')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.failedDeployments.map(deployment => `
+              <tr>
+                <td><code class="code">${escapeHtml(deployment.slug)}</code></td>
+                <td>${escapeHtml(deployment.userEmail)}</td>
+                <td>#${deployment.deploymentNumber}</td>
+                <td>${escapeHtml(deployment.failureReason || '—')}</td>
+                <td>${deployment.createdAt ? new Date(deployment.createdAt).toLocaleString(i18n.locale()) : '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderBackendUsers(data) {
+      const table = document.getElementById('backendUsersTable');
+      if (data.users.length === 0) {
+        table.innerHTML = `<div class="empty-state">${t('admin.emptyBackendUsers')}</div>`;
+        return;
+      }
+
+      table.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>${t('admin.thEmail')}</th>
+              <th>${t('admin.thPilot')}</th>
+              <th>${t('admin.thBackendApps')}</th>
+              <th>CPU</th>
+              <th>${t('admin.thMemory')}</th>
+              <th>${t('admin.thActions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.users.map(user => `
+              <tr>
+                <td>${escapeHtml(user.email)}</td>
+                <td>${user.canDeployBackend ? `<span class="badge badge-ok">${t('admin.pilotOn')}</span>` : `<span class="badge badge-outline">${t('admin.pilotOff')}</span>`}</td>
+                <td>${user.usage.appCount} / ${data.quota.maxAppsPerUser}</td>
+                <td>${user.usage.cpuMillicores}m / ${data.quota.maxCpuMillicores}m</td>
+                <td>${formatSize(user.usage.memoryBytes)} / ${formatSize(data.quota.maxMemoryBytes)}</td>
+                <td><button type="button" class="btn btn-sm ${user.canDeployBackend ? 'btn-delete' : 'btn-ghost'}" data-backend-pilot-user-id="${user.id}" data-pilot-enabled="${user.canDeployBackend ? 'false' : 'true'}">${user.canDeployBackend ? t('admin.disableBackend') : t('admin.enableBackend')}</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
     async function loadUsers() {
       try {
         const response = await fetch('/api/admin/users');
@@ -643,6 +884,7 @@
                 <th>${t('admin.thEmail')}</th>
                 <th>${t('admin.thRole')}</th>
                 <th>${t('admin.thApps')}</th>
+                <th>${t('admin.thBackendApps')}</th>
                 <th>${t('admin.thDisk')}</th>
                 <th>${t('admin.thRegistered')}</th>
                 <th>${t('admin.thActions')}</th>
@@ -655,11 +897,17 @@
                   <td>${escapeHtml(user.email)}</td>
                   <td>${user.is_admin ? `<span class="badge">${t('admin.roleAdmin')}</span>` : `<span class="badge badge-outline">${t('admin.roleUser')}</span>`}</td>
                   <td>${user.app_count}</td>
+                  <td>${user.backend_app_count || 0}</td>
                   <td>${formatSize(user.disk_usage)}</td>
                   <td>${new Date(user.created_at).toLocaleString(i18n.locale())}</td>
-                  <td>${user.email === adminEmail
-                    ? `<button type="button" class="btn btn-sm btn-delete" disabled title="${t('admin.deleteUserSelf')}">${t('admin.deleteUser')}</button>`
-                    : `<button type="button" class="btn btn-sm btn-delete" data-delete-user-id="${user.id}" data-delete-user-email="${escapeHtml(user.email)}">${t('admin.deleteUser')}</button>`}</td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="btn btn-sm ${user.can_deploy_backend ? 'btn-delete' : 'btn-ghost'}" data-backend-pilot-user-id="${user.id}" data-pilot-enabled="${user.can_deploy_backend ? 'false' : 'true'}">${user.can_deploy_backend ? t('admin.disableBackend') : t('admin.enableBackend')}</button>
+                      ${user.email === adminEmail
+                        ? `<button type="button" class="btn btn-sm btn-delete" disabled title="${t('admin.deleteUserSelf')}">${t('admin.deleteUser')}</button>`
+                        : `<button type="button" class="btn btn-sm btn-delete" data-delete-user-id="${user.id}" data-delete-user-email="${escapeHtml(user.email)}">${t('admin.deleteUser')}</button>`}
+                    </div>
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
@@ -687,6 +935,7 @@
               <tr>
                 <th>Slug</th>
                 <th>${t('admin.thTitle')}</th>
+                <th>${t('admin.thKind')}</th>
                 <th>${t('admin.thOwner')}</th>
                 <th>${t('admin.thVersions')}</th>
                 <th>${t('admin.thSize')}</th>
@@ -697,17 +946,22 @@
             </thead>
             <tbody>
               ${data.apps.map(app => {
-                const siteUrl = app.active_version_id && siteDomain ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}` : '';
+                const isBackend = app.kind === 'backend';
+                const isLive = isBackend ? app.active_deployment_id : app.active_version_id;
+                const siteUrl = isLive && siteDomain ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}` : '';
                 return `
                 <tr>
                   <td>${siteUrl ? `<a class="slug-link" href="${siteUrl}" target="_blank" rel="noopener"><code class="code">${escapeHtml(app.slug)}</code><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h-3a2 2 0 00-2 2v6a2 2 0 002 2h6a2 2 0 002-2V9M10 3h4m0 0v4m0-4L8 9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : `<code class="code">${escapeHtml(app.slug)}</code>`}</td>
                   <td>${escapeHtml(app.title)}</td>
+                  <td>${isBackend ? `<span class="badge badge-outline">${t('console.kindBackend')}</span>` : `<span class="badge badge-outline">${t('console.kindStatic')}</span>`}</td>
                   <td>${escapeHtml(app.user_email)}</td>
-                  <td>${app.version_count}</td>
+                  <td>${isBackend ? '—' : app.version_count}</td>
                   <td>${formatSize(app.total_size || 0)}</td>
-                  <td>${app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`}</td>
+                  <td>${isBackend
+                    ? backendStatusBadge(app.backend_status)
+                    : (app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`)}</td>
                   <td>${new Date(app.created_at).toLocaleString(i18n.locale())}</td>
-                  <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}">${t('admin.deleteApp')}</button></td>
+                  <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}" data-delete-kind="${isBackend ? 'backend' : 'static'}">${t('admin.deleteApp')}</button></td>
                 </tr>
               `;}).join('')}
             </tbody>
@@ -723,7 +977,9 @@
       if (!btn) return;
 
       const slug = btn.getAttribute('data-delete-slug');
-      if (!confirm(t('admin.deleteAppConfirm').replace('{slug}', slug))) return;
+      const kind = btn.getAttribute('data-delete-kind');
+      const confirmKey = kind === 'backend' ? 'admin.deleteBackendAppConfirm' : 'admin.deleteAppConfirm';
+      if (!confirm(t(confirmKey).replace('{slug}', slug))) return;
 
       btn.disabled = true;
       try {
@@ -737,11 +993,37 @@
       } finally {
         btn.disabled = false;
         await loadStats();
+        await loadBackend();
         await loadApps();
       }
     });
 
     document.getElementById('usersTable').addEventListener('click', async (e) => {
+      const pilotBtn = e.target.closest('[data-backend-pilot-user-id]');
+      if (pilotBtn) {
+        const id = pilotBtn.getAttribute('data-backend-pilot-user-id');
+        const enabled = pilotBtn.getAttribute('data-pilot-enabled') === 'true';
+        pilotBtn.disabled = true;
+        try {
+          const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}/backend-pilot`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled }),
+          });
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            alert(data.error || t('admin.pilotToggleFailed'));
+          }
+        } catch (error) {
+          alert(t('admin.pilotToggleFailed'));
+        } finally {
+          pilotBtn.disabled = false;
+          await loadBackend();
+          await loadUsers();
+        }
+        return;
+      }
+
       const btn = e.target.closest('[data-delete-user-id]');
       if (!btn) return;
 
@@ -761,7 +1043,9 @@
       } finally {
         btn.disabled = false;
         await loadStats();
+        await loadBackend();
         await loadUsers();
+        await loadApps();
       }
     });
 

@@ -259,6 +259,17 @@ spec:
 | DNS/证书 | 沿用现有 `*.agentic-ai.ali.bba.cloud.bmw` 泛域名与证书，无需新增 |
 | 网络隔离 | 如需默认拒绝或出站白名单，由运维在 namespace 层配置；平台不生成 NetworkPolicy |
 
+### 5.8 平台连接 k8s 的方式
+
+二选一，同时配置时首次调用即报错：
+
+| 方式 | 配置 |
+|---|---|
+| kubeconfig 文件（推荐） | `K8S_KUBECONFIG=/etc/deploypages/kubeconfig`，文件 `chmod 600`；可用 `K8S_CONTEXT` 指定 context，默认用 `current-context` |
+| 显式凭据 | `K8S_API_URL` + `K8S_TOKEN` + `K8S_CA_CERT_PATH` |
+
+kubeconfig 支持 `token`、`tokenFile`、客户端证书（`client-certificate(-data)` / `client-key(-data)`）、basic auth、`certificate-authority(-data)` 与 `insecure-skip-tls-verify`；相对路径按 kubeconfig 所在目录解析。不支持 `exec` 凭据插件（kubelogin/browser 登录等）和 `auth-provider`，这两种情况会给出明确报错，需运维换成静态 token 或客户端证书。凭据只在首次调用时读取并缓存，轮换后需重启平台进程。`K8S_NAMESPACE` 决定目标命名空间（默认 `deploypages`），不取 kubeconfig context 里的 namespace。
+
 ## 6. 控制面与数据模型
 
 沿用现有 `src/migrate.ts` 的内联 DDL 与 `try/catch ALTER` 模式，不引入迁移框架。
@@ -587,7 +598,7 @@ server {
 
 **新增：**
 
-- `src/k8s-client.ts`、`src/k8s-templates.ts`、`src/nodeport-allocator.ts`
+- `src/k8s-client.ts`、`src/k8s-connection.ts`、`src/kubeconfig.ts`、`src/k8s-templates.ts`、`src/nodeport-allocator.ts`
 - `src/backend-routes.ts`、`src/backend-deploy.ts`、`src/backend-reconciler.ts`
 - `src/backend-secrets.ts`、`src/backend-quota.ts`
 - `src/nginx-router-client.ts`

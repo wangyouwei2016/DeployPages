@@ -2,6 +2,15 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+export type BackendTier = 'small' | 'medium' | 'large';
+
+function parseList(value: string | undefined): string[] {
+  return (value || '')
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '3000', 10),
@@ -23,6 +32,41 @@ export const config = {
     maxAppsPerUser: parseInt(process.env.MAX_APPS_PER_USER || '10', 10),
     maxDiskBytesPerUser: parseInt(process.env.MAX_DISK_BYTES_PER_USER || String(2 * 1024 * 1024 * 1024), 10), // 2GB
     maxDiskBytesTotal: parseInt(process.env.MAX_DISK_BYTES_TOTAL || String(30 * 1024 * 1024 * 1024), 10), // 30GB
+  },
+  backend: {
+    enabled: (process.env.BACKEND_ENABLED || 'false') === 'true',
+    kubernetes: {
+      kubeconfigPath: process.env.K8S_KUBECONFIG || '',
+      context: process.env.K8S_CONTEXT || '',
+      apiUrl: process.env.K8S_API_URL || '',
+      token: process.env.K8S_TOKEN || '',
+      caCertPath: process.env.K8S_CA_CERT_PATH || '',
+      namespace: process.env.K8S_NAMESPACE || 'deploypages',
+      requestTimeoutMs: 15000,
+    },
+    nodeIps: parseList(process.env.K8S_NODE_IPS),
+    imagePullSecret: process.env.K8S_IMAGE_PULL_SECRET || '',
+    nodePort: {
+      min: parseInt(process.env.K8S_NODEPORT_MIN || '30000', 10),
+      max: parseInt(process.env.K8S_NODEPORT_MAX || '30999', 10),
+    },
+    registryPrefixes: parseList(process.env.BACKEND_REGISTRY_PREFIXES),
+    tiers: {
+      small: { cpu: '250m', memory: '256Mi', cpuMillicores: 250, memoryBytes: 256 * 1024 * 1024 },
+      medium: { cpu: '500m', memory: '512Mi', cpuMillicores: 500, memoryBytes: 512 * 1024 * 1024 },
+      large: { cpu: '1', memory: '1Gi', cpuMillicores: 1000, memoryBytes: 1024 * 1024 * 1024 },
+    } as Record<BackendTier, { cpu: string; memory: string; cpuMillicores: number; memoryBytes: number }>,
+    quota: {
+      maxAppsPerUser: parseInt(process.env.BACKEND_MAX_APPS_PER_USER || '5', 10),
+      maxCpuMillicores: parseInt(process.env.BACKEND_MAX_CPU_MILLICORES || '2000', 10),
+      maxMemoryBytes: parseInt(process.env.BACKEND_MAX_MEMORY_BYTES || String(4 * 1024 * 1024 * 1024), 10),
+    },
+    deployTimeoutMs: parseInt(process.env.BACKEND_DEPLOY_TIMEOUT_MS || '120000', 10),
+    pollIntervalMs: parseInt(process.env.BACKEND_POLL_INTERVAL_MS || '2000', 10),
+    nginxRouter: {
+      socketPath: process.env.NGINX_ROUTER_SOCKET || '/run/deploypages/nginx-router.sock',
+      timeoutMs: 5000,
+    },
   },
   nginx: {
     statusUrl: process.env.NGINX_STATUS_URL || 'http://127.0.0.1:8080/nginx_status',

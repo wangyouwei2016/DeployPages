@@ -1,0 +1,826 @@
+import { config, type BackendTier } from './config.js';
+import { db } from './db.js';
+import { parseImageRef } from './backend-image.js';
+import { K8sApiError, getK8sApi, type K8sPod } from './k8s-client.js';
+import {
+  appSelector,
+  deploymentManifest,
+  parseRuntimeConfig,
+  resourceNames,
+  secretManifest,
+  serviceManifest,
+  type BackendRuntimeConfig,
+} from './k8s-templates.js';
+import { allocateNodePort } from './nodeport-allocator.js';
+import { scheduleRouteSync, syncRoutesNow } from './nginx-router-client.js';
+
+export class BackendError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'BackendError';
+  }
+}
+
+export interface AppRow {
+  id: number;
+  user_id: number;
+  slug: string;
+  title: string;
+  kind: string;
+  desired_state: string;
+  backend_status: string;
+  active_deployment_id: number | null;
+  generation: number;
+  node_port: number | null;
+  runtime_config: string | null;
+  created_at?: string;
+}
+
+export interface DeploymentRow {
+  id: number;
+  app_id: number;
+  deployment_number: number;
+  image_ref: string;
+  image_digest: string;
+  config_snapshot: string;
+  status: string;
+  node_port: number | null;
+  failure_reason: string | null;
+  created_by: number | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+const RESERVED_ENV_NAMES = new Set(['PORT', 'HOME', 'PATH', 'NODE_ENV', 'HOSTNAME']);
+const RESERVED_ENV_PREFIXES = ['KUBERNETES_', 'DEPLOYPAGES_'];
+const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const MAX_ENV_KEYS = 64;
+const MAX_ENV_KEY_LENGTH = 128;
+const MAX_ENV_VALUE_LENGTH = 8192;
+const MAX_ENV_TOTAL_BYTES = 64 * 1024;
+const FATAL_WAITING_REASONS = new Set([
+  'CrashLoopBackOff',
+  'ImagePullBackOff',
+  'InvalidImageName',
+  'CreateContainerConfigError',
+  'CreateContainerError',
+  'RunContainerError',
+]);
+const OLD_POD_TIMEOUT_MS = 60_000;
+
+const busy = new Set<number>();
+const operations = new Set<Promise<void>>();
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref();
+  });
+}
+
+export function isBackendEnabled(): boolean {
+  return config.backend.enabled;
+}
+
+export function ensureBackendEnabled(): void {
+  if (!config.backend.enabled) {
+    throw new BackendError(403, 'Backend apps are not enabled on this server');
+  }
+}
+
+export function isAppBusy(appId: number): boolean {
+  return busy.has(appId);
+}
+
+export async function waitForBackendOperations(): Promise<void> {
+  while (operations.size > 0) {
+    await Promise.allSettled([...operations]);
+  }
+}
+
+function acquire(appId: number): void {
+  if (busy.has(appId)) {
+    throw new BackendError(409, 'Another operation is in progress for this app');
+  }
+  busy.add(appId);
+}
+
+function release(appId: number): void {
+  busy.delete(appId);
+}
+
+function track(operation: Promise<void>): void {
+  operations.add(operation);
+  operation.finally(() => operations.delete(operation));
+}
+
+export function getApp(appId: number): AppRow | null {
+  return (db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as AppRow | undefined) ?? null;
+}
+
+export function getAppBySlug(slug: string): AppRow | null {
+  return (db.prepare('SELECT * FROM apps WHERE slug = ?').get(slug) as AppRow | undefined) ?? null;
+}
+
+export function requireBackendApp(appId: number): AppRow {
+  const app = getApp(appId);
+  if (!app || app.kind !== 'backend') {
+    throw new BackendError(404, 'App not found');
+  }
+  return app;
+}
+
+export function validateRuntimeInput(input: unknown): BackendRuntimeConfig {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new BackendError(400, 'Runtime configuration is required');
+  }
+  const raw = input as Record<string, unknown>;
+  const port = Number(raw.port);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new BackendError(400, 'Port must be an integer between 1024 and 65535');
+  }
+  if (typeof raw.healthPath !== 'string' || !raw.healthPath.startsWith('/')) {
+    throw new BackendError(400, 'Health path must start with /');
+  }
+  if (raw.healthPath.length > 256 || /\s/.test(raw.healthPath)) {
+    throw new BackendError(400, 'Health path is invalid');
+  }
+  const tier = raw.tier;
+  if (tier !== 'small' && tier !== 'medium' && tier !== 'large') {
+    throw new BackendError(400, 'Tier must be small, medium or large');
+  }
+  return { port, healthPath: raw.healthPath, tier };
+}
+
+export function validateEnvInput(input: unknown): Record<string, string> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new BackendError(400, 'Environment variables must be an object');
+  }
+  const entries = Object.entries(input as Record<string, unknown>);
+  if (entries.length > MAX_ENV_KEYS) {
+    throw new BackendError(400, `At most ${MAX_ENV_KEYS} environment variables are allowed`);
+  }
+
+  const env: Record<string, string> = {};
+  let totalBytes = 0;
+  for (const [key, value] of entries) {
+    if (key.length > MAX_ENV_KEY_LENGTH || !ENV_KEY_RE.test(key)) {
+      throw new BackendError(400, `Invalid environment variable name: ${key}`);
+    }
+    if (RESERVED_ENV_NAMES.has(key) || RESERVED_ENV_PREFIXES.some(prefix => key.startsWith(prefix))) {
+      throw new BackendError(400, `Environment variable name is reserved: ${key}`);
+    }
+    if (typeof value !== 'string') {
+      throw new BackendError(400, `Environment variable ${key} must be a string`);
+    }
+    if (value.length > MAX_ENV_VALUE_LENGTH) {
+      throw new BackendError(400, `Environment variable ${key} is too long`);
+    }
+    totalBytes += Buffer.byteLength(key) + Buffer.byteLength(value);
+    env[key] = value;
+  }
+  if (totalBytes > MAX_ENV_TOTAL_BYTES) {
+    throw new BackendError(400, 'Environment variables are too large');
+  }
+  return env;
+}
+
+export interface BackendUsage {
+  appCount: number;
+  cpuMillicores: number;
+  memoryBytes: number;
+}
+
+export function getBackendUsage(userId: number): BackendUsage {
+  const rows = db
+    .prepare(`SELECT runtime_config FROM apps WHERE user_id = ? AND kind = 'backend'`)
+    .all(userId) as Array<{ runtime_config: string | null }>;
+
+  const usage: BackendUsage = { appCount: rows.length, cpuMillicores: 0, memoryBytes: 0 };
+  for (const row of rows) {
+    const runtime = parseRuntimeConfig(row.runtime_config);
+    const tier = config.backend.tiers[(runtime?.tier ?? 'small') as BackendTier];
+    usage.cpuMillicores += tier.cpuMillicores;
+    usage.memoryBytes += tier.memoryBytes;
+  }
+  return usage;
+}
+
+export function assertBackendCreationAllowed(userId: number, tier: BackendTier): void {
+  const usage = getBackendUsage(userId);
+  const quota = config.backend.quota;
+  const tierResources = config.backend.tiers[tier];
+  if (usage.appCount + 1 > quota.maxAppsPerUser) {
+    throw new BackendError(403, 'Backend app quota exceeded');
+  }
+  if (usage.cpuMillicores + tierResources.cpuMillicores > quota.maxCpuMillicores) {
+    throw new BackendError(403, 'Backend CPU quota exceeded');
+  }
+  if (usage.memoryBytes + tierResources.memoryBytes > quota.maxMemoryBytes) {
+    throw new BackendError(403, 'Backend memory quota exceeded');
+  }
+}
+
+export function getBackendDeployments(appId: number): DeploymentRow[] {
+  return db
+    .prepare('SELECT * FROM deployments WHERE app_id = ? ORDER BY deployment_number DESC')
+    .all(appId) as DeploymentRow[];
+}
+
+export async function getBackendEnvKeys(appId: number): Promise<string[]> {
+  ensureBackendEnabled();
+  const secret = await getK8sApi().getSecret(resourceNames(appId).secret);
+  return Object.keys(secret?.data ?? {}).sort();
+}
+
+interface EnqueueParams {
+  imageRef: string;
+  imageDigest: string;
+  runtime: BackendRuntimeConfig;
+  env?: Record<string, string>;
+  createdBy: number | null;
+}
+
+function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: number; nodePort: number } {
+  if (config.backend.nodeIps.length === 0) {
+    throw new BackendError(503, 'No Kubernetes node IPs are configured');
+  }
+
+  acquire(app.id);
+  let deploymentId: number;
+  let nodePort: number;
+  try {
+    let port = app.node_port;
+    if (port === null) {
+      const allocated = allocateNodePort();
+      if (allocated === null) {
+        throw new BackendError(503, 'No NodePort is available');
+      }
+      port = allocated;
+      db.prepare('UPDATE apps SET node_port = ? WHERE id = ?').run(port, app.id);
+    }
+    nodePort = port;
+
+    const last = db
+      .prepare('SELECT MAX(deployment_number) as max FROM deployments WHERE app_id = ?')
+      .get(app.id) as { max: number | null };
+    const deploymentNumber = (last.max ?? 0) + 1;
+
+    const result = db
+      .prepare(
+        `INSERT INTO deployments
+           (app_id, deployment_number, image_ref, image_digest, config_snapshot, status, node_port, created_by)
+         VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)`,
+      )
+      .run(
+        app.id,
+        deploymentNumber,
+        params.imageRef,
+        params.imageDigest,
+        JSON.stringify(params.runtime),
+        nodePort,
+        params.createdBy,
+      );
+    deploymentId = Number(result.lastInsertRowid);
+
+    db.prepare(
+      `UPDATE apps SET generation = generation + 1, backend_status = 'deploying' WHERE id = ?`,
+    ).run(app.id);
+  } catch (error) {
+    release(app.id);
+    throw error;
+  }
+
+  const operation = executeDeploy(app.id, deploymentId, params)
+    .catch(error => {
+      console.error(`[backend] deploy app ${app.id} failed:`, error instanceof Error ? error.message : error);
+    })
+    .finally(() => release(app.id));
+  track(operation);
+
+  return { deploymentId, nodePort };
+}
+
+export function requestDeploy(
+  appId: number,
+  params: { image: string; env?: unknown; createdBy: number | null },
+): { deploymentId: number } {
+  ensureBackendEnabled();
+  const app = requireBackendApp(appId);
+  const runtime = parseRuntimeConfig(app.runtime_config);
+  if (!runtime) {
+    throw new BackendError(409, 'App runtime configuration is invalid');
+  }
+
+  const parsed = parseImageRef(params.image, config.backend.registryPrefixes);
+  if (!parsed.ok) {
+    throw new BackendError(400, parsed.error);
+  }
+  const env = params.env === undefined ? undefined : validateEnvInput(params.env);
+
+  const result = enqueueDeployment(app, {
+    imageRef: parsed.ref,
+    imageDigest: parsed.digest,
+    runtime,
+    env,
+    createdBy: params.createdBy,
+  });
+  return { deploymentId: result.deploymentId };
+}
+
+export function requestRollback(
+  appId: number,
+  deploymentNumber: number,
+  createdBy: number | null,
+): { deploymentId: number } {
+  ensureBackendEnabled();
+  const app = requireBackendApp(appId);
+  const target = db
+    .prepare('SELECT * FROM deployments WHERE app_id = ? AND deployment_number = ?')
+    .get(appId, deploymentNumber) as DeploymentRow | undefined;
+  if (!target) {
+    throw new BackendError(404, 'Deployment not found');
+  }
+  const runtime =
+    parseRuntimeConfig(target.config_snapshot) ?? parseRuntimeConfig(app.runtime_config);
+  if (!runtime) {
+    throw new BackendError(409, 'Deployment configuration is invalid');
+  }
+
+  const result = enqueueDeployment(app, {
+    imageRef: target.image_ref,
+    imageDigest: target.image_digest,
+    runtime,
+    createdBy,
+  });
+  return { deploymentId: result.deploymentId };
+}
+
+async function executeDeploy(appId: number, deploymentId: number, params: EnqueueParams): Promise<void> {
+  const api = getK8sApi();
+  const names = resourceNames(appId);
+  db.prepare(
+    `UPDATE deployments SET status = 'deploying', started_at = datetime('now') WHERE id = ?`,
+  ).run(deploymentId);
+
+  try {
+    const existing = await api.getDeployment(names.deployment);
+    if (existing) {
+      await api.applyDeployment(scaleManifest(appId, 0));
+      await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
+    }
+
+    if (params.env !== undefined) {
+      await api.applySecret(secretManifest({ appId, env: params.env }));
+    } else if (!(await api.getSecret(names.secret))) {
+      await api.applySecret(secretManifest({ appId, env: {} }));
+    }
+
+    await ensureService(appId, deploymentId, params.runtime.port);
+
+    await api.applyDeployment(
+      deploymentManifest({
+        appId,
+        deploymentId,
+        imageRef: params.imageRef,
+        runtime: params.runtime,
+        replicas: 1,
+      }),
+    );
+
+    const ready = await waitForReady(appId);
+    if (!ready.ok) {
+      throw new Error(ready.reason);
+    }
+
+    markDeploymentReady(appId, deploymentId);
+    try {
+      await syncRoutesNow();
+    } catch (error) {
+      console.error(
+        '[backend] route sync failed after successful deploy:',
+        error instanceof Error ? error.message : error,
+      );
+    }
+  } catch (error) {
+    const reason = describeError(error);
+    markDeploymentFailed(appId, deploymentId, reason);
+    throw error;
+  }
+}
+
+function markDeploymentReady(appId: number, deploymentId: number): void {
+  const transaction = db.transaction(() => {
+    db.prepare(
+      `UPDATE deployments SET status = 'superseded' WHERE app_id = ? AND id <> ? AND status = 'ready'`,
+    ).run(appId, deploymentId);
+    db.prepare(
+      `UPDATE deployments
+       SET status = 'ready', failure_reason = NULL, finished_at = datetime('now')
+       WHERE id = ?`,
+    ).run(deploymentId);
+    db.prepare(
+      `UPDATE apps
+       SET active_deployment_id = ?, desired_state = 'running', backend_status = 'running'
+       WHERE id = ?`,
+    ).run(deploymentId, appId);
+  });
+  transaction();
+}
+
+export function convergeDeploymentReady(appId: number, deploymentId: number): void {
+  markDeploymentReady(appId, deploymentId);
+}
+
+function markDeploymentFailed(appId: number, deploymentId: number, reason: string): void {
+  const transaction = db.transaction(() => {
+    db.prepare(
+      `UPDATE deployments
+       SET status = 'failed', failure_reason = ?, finished_at = datetime('now')
+       WHERE id = ?`,
+    ).run(reason.slice(0, 2000), deploymentId);
+    db.prepare(`UPDATE apps SET backend_status = 'failed' WHERE id = ?`).run(appId);
+  });
+  transaction();
+}
+
+function scaleManifest(appId: number, replicas: number): Record<string, unknown> {
+  return {
+    apiVersion: 'apps/v1',
+    kind: 'Deployment',
+    metadata: {
+      name: resourceNames(appId).deployment,
+      namespace: config.backend.kubernetes.namespace,
+    },
+    spec: { replicas },
+  };
+}
+
+async function ensureService(appId: number, deploymentId: number, port: number): Promise<void> {
+  const api = getK8sApi();
+  const app = requireBackendApp(appId);
+  let nodePort = app.node_port;
+  if (nodePort === null) {
+    throw new BackendError(503, 'App has no NodePort assigned');
+  }
+
+  const tried = new Set<number>();
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      await api.applyService(serviceManifest({ appId, port, nodePort }));
+      if (nodePort !== app.node_port) {
+        db.prepare('UPDATE apps SET node_port = ? WHERE id = ?').run(nodePort, appId);
+        db.prepare('UPDATE deployments SET node_port = ? WHERE id = ?').run(nodePort, deploymentId);
+      }
+      return;
+    } catch (error) {
+      const isPortConflict =
+        error instanceof K8sApiError &&
+        (error.status === 409 || error.status === 422) &&
+        /node\s*port/i.test(error.message);
+      if (!isPortConflict) throw error;
+
+      tried.add(nodePort);
+      const next = allocateNodePort(tried);
+      if (next === null) {
+        throw new BackendError(503, 'No NodePort is available');
+      }
+      nodePort = next;
+    }
+  }
+  throw new BackendError(503, 'Could not allocate a NodePort');
+}
+
+interface ReadyResult {
+  ok: boolean;
+  reason: string;
+}
+
+async function waitForReady(appId: number): Promise<ReadyResult> {
+  const api = getK8sApi();
+  const names = resourceNames(appId);
+  const selector = appSelector(appId);
+  const deadline = Date.now() + config.backend.deployTimeoutMs;
+  let lastError = '';
+
+  while (Date.now() < deadline) {
+    try {
+      const [deployment, pods] = await Promise.all([
+        api.getDeployment(names.deployment),
+        api.listPods(selector),
+      ]);
+
+      const fatal = fatalPodReason(pods);
+      if (fatal) {
+        const events = await collectFailureMessages(pods);
+        return { ok: false, reason: [`Pod failed: ${fatal}`, ...events].join('; ') };
+      }
+
+      const hasReadyPod = pods.some(pod => !pod.metadata.deletionTimestamp && isPodReady(pod));
+      if (hasReadyPod && (deployment?.status?.availableReplicas ?? 0) >= 1) {
+        return { ok: true, reason: '' };
+      }
+    } catch (error) {
+      lastError = describeError(error);
+    }
+    await sleep(config.backend.pollIntervalMs);
+  }
+
+  const pods = await api.listPods(selector).catch(() => [] as K8sPod[]);
+  const events = await collectFailureMessages(pods);
+  const reason = [
+    `Timed out waiting for the pod to become ready${
+      lastError ? ` (${lastError})` : ''
+    }`,
+    ...events,
+  ].join('; ');
+  return { ok: false, reason };
+}
+
+async function collectFailureMessages(pods: K8sPod[]): Promise<string[]> {
+  const messages = new Set<string>();
+  for (const pod of pods.slice(0, 3)) {
+    for (const status of pod.status?.containerStatuses ?? []) {
+      const waiting = status.state?.waiting;
+      if (waiting?.message) messages.add(`${waiting.reason || 'Waiting'}: ${waiting.message}`);
+    }
+    try {
+      for (const message of await getK8sApi().podFailureMessages(pod.metadata.name)) {
+        messages.add(message);
+      }
+    } catch {
+      // Events are best-effort diagnostics.
+    }
+  }
+  return [...messages].slice(-5);
+}
+
+function isPodReady(pod: K8sPod): boolean {
+  const statuses = pod.status?.containerStatuses;
+  if (!statuses || statuses.length === 0) return false;
+  return statuses.every(status => status.ready);
+}
+
+function fatalPodReason(pods: K8sPod[]): string | null {
+  for (const pod of pods) {
+    for (const status of pod.status?.containerStatuses ?? []) {
+      const waiting = status.state?.waiting;
+      if (waiting?.reason && FATAL_WAITING_REASONS.has(waiting.reason)) {
+        return `${waiting.reason}${waiting.message ? `: ${waiting.message}` : ''}`;
+      }
+    }
+  }
+  return null;
+}
+
+async function waitForPodsGone(appId: number, timeoutMs: number): Promise<void> {
+  const api = getK8sApi();
+  const selector = appSelector(appId);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const pods = await api.listPods(selector);
+    if (pods.length === 0) return;
+    await sleep(config.backend.pollIntervalMs);
+  }
+  throw new Error('Previous pod did not terminate in time');
+}
+
+export function requestStop(appId: number): void {
+  ensureBackendEnabled();
+  const app = requireBackendApp(appId);
+  acquire(appId);
+
+  const operation = (async () => {
+    db.prepare(
+      `UPDATE apps SET desired_state = 'stopped', backend_status = 'stopped' WHERE id = ?`,
+    ).run(appId);
+    const api = getK8sApi();
+    try {
+      const deployment = await api.getDeployment(resourceNames(appId).deployment);
+      if (deployment) {
+        await api.applyDeployment(scaleManifest(appId, 0));
+        await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
+      }
+    } catch (error) {
+      console.error(
+        `[backend] stop app ${appId} could not scale down:`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+    scheduleRouteSync();
+  })()
+    .catch(error => {
+      console.error(`[backend] stop app ${appId} failed:`, error instanceof Error ? error.message : error);
+    })
+    .finally(() => release(appId));
+  track(operation);
+}
+
+export function requestStart(appId: number): void {
+  ensureBackendEnabled();
+  const app = requireBackendApp(appId);
+  const active = activeDeployment(app);
+  if (!active) {
+    throw new BackendError(409, 'App has no successful deployment to start');
+  }
+  acquire(appId);
+
+  const operation = (async () => {
+    db.prepare(
+      `UPDATE apps SET desired_state = 'running', backend_status = 'deploying' WHERE id = ?`,
+    ).run(appId);
+    await applyActiveDeployment(app, active);
+    const ready = await waitForReady(appId);
+    if (!ready.ok) {
+      markAppFailed(appId, ready.reason);
+      throw new Error(ready.reason);
+    }
+    db.prepare(`UPDATE apps SET backend_status = 'running' WHERE id = ?`).run(appId);
+    scheduleRouteSync();
+  })()
+    .catch(error => {
+      console.error(`[backend] start app ${appId} failed:`, error instanceof Error ? error.message : error);
+    })
+    .finally(() => release(appId));
+  track(operation);
+}
+
+export function requestRestart(appId: number): void {
+  ensureBackendEnabled();
+  const app = requireBackendApp(appId);
+  const active = activeDeployment(app);
+
+  if (app.desired_state !== 'running' || !active) {
+    requestStart(appId);
+    return;
+  }
+
+  acquire(appId);
+  const operation = (async () => {
+    db.prepare(`UPDATE apps SET backend_status = 'deploying' WHERE id = ?`).run(appId);
+    const api = getK8sApi();
+    const pods = await api.listPods(appSelector(appId));
+    for (const pod of pods) {
+      await api.deletePod(pod.metadata.name);
+    }
+    await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
+    const ready = await waitForReady(appId);
+    if (!ready.ok) {
+      markAppFailed(appId, ready.reason);
+      throw new Error(ready.reason);
+    }
+    db.prepare(`UPDATE apps SET backend_status = 'running' WHERE id = ?`).run(appId);
+  })()
+    .catch(error => {
+      console.error(
+        `[backend] restart app ${appId} failed:`,
+        error instanceof Error ? error.message : error,
+      );
+    })
+    .finally(() => release(appId));
+  track(operation);
+}
+
+function activeDeployment(app: AppRow): DeploymentRow | null {
+  if (app.active_deployment_id === null) return null;
+  return (
+    (db
+      .prepare('SELECT * FROM deployments WHERE id = ?')
+      .get(app.active_deployment_id) as DeploymentRow | undefined) ?? null
+  );
+}
+
+export function getActiveDeployment(app: AppRow): DeploymentRow | null {
+  return activeDeployment(app);
+}
+
+async function applyActiveDeployment(app: AppRow, deployment: DeploymentRow): Promise<void> {
+  const runtime =
+    parseRuntimeConfig(deployment.config_snapshot) ?? parseRuntimeConfig(app.runtime_config);
+  if (!runtime) {
+    throw new BackendError(409, 'Deployment configuration is invalid');
+  }
+  const api = getK8sApi();
+  const names = resourceNames(app.id);
+  if (!(await api.getSecret(names.secret))) {
+    await api.applySecret(secretManifest({ appId: app.id, env: {} }));
+  }
+  if (app.node_port === null) {
+    throw new BackendError(503, 'App has no NodePort assigned');
+  }
+  await api.applyService(
+    serviceManifest({ appId: app.id, port: runtime.port, nodePort: app.node_port }),
+  );
+  await api.applyDeployment(
+    deploymentManifest({
+      appId: app.id,
+      deploymentId: deployment.id,
+      imageRef: deployment.image_ref,
+      runtime,
+      replicas: 1,
+    }),
+  );
+}
+
+function markAppFailed(appId: number, reason: string): void {
+  console.error(`[backend] app ${appId} failed: ${reason}`);
+  db.prepare(`UPDATE apps SET backend_status = 'failed' WHERE id = ?`).run(appId);
+}
+
+export function markAppFailedForReconcile(appId: number, reason: string): void {
+  markAppFailed(appId, reason);
+}
+
+export interface AppRuntimeState {
+  ready: boolean;
+  fatalReason: string | null;
+  podCount: number;
+}
+
+export async function inspectApp(appId: number): Promise<AppRuntimeState> {
+  const api = getK8sApi();
+  const [deployment, pods] = await Promise.all([
+    api.getDeployment(resourceNames(appId).deployment),
+    api.listPods(appSelector(appId)),
+  ]);
+  const hasReadyPod = pods.some(pod => !pod.metadata.deletionTimestamp && isPodReady(pod));
+  return {
+    ready: hasReadyPod && (deployment?.status?.availableReplicas ?? 0) >= 1,
+    fatalReason: fatalPodReason(pods),
+    podCount: pods.length,
+  };
+}
+
+export async function setDesiredReplicas(appId: number, replicas: number): Promise<void> {
+  await getK8sApi().applyDeployment(scaleManifest(appId, replicas));
+}
+
+export async function reapplyActiveDeployment(appId: number): Promise<void> {
+  const app = requireBackendApp(appId);
+  const active = activeDeployment(app);
+  if (!active) {
+    throw new BackendError(409, 'App has no successful deployment');
+  }
+  await applyActiveDeployment(app, active);
+}
+
+export function markDeploymentFailedForReconcile(
+  appId: number,
+  deploymentId: number,
+  reason: string,
+): void {
+  markDeploymentFailed(appId, deploymentId, reason);
+}
+
+export async function deleteBackendApp(appId: number): Promise<void> {
+  ensureBackendEnabled();
+  const app = requireBackendApp(appId);
+  acquire(appId);
+  try {
+    db.prepare(
+      `UPDATE apps SET desired_state = 'deleted', backend_status = 'deleting' WHERE id = ?`,
+    ).run(appId);
+    await performDelete(app);
+  } finally {
+    release(appId);
+  }
+}
+
+async function performDelete(app: AppRow): Promise<void> {
+  const api = getK8sApi();
+  const names = resourceNames(app.id);
+
+  console.log(`[backend] deleting app ${app.id} (${app.slug})`);
+  const deployment = await api.getDeployment(names.deployment);
+  if (deployment) {
+    await api.applyDeployment(scaleManifest(app.id, 0));
+    await waitForPodsGone(app.id, OLD_POD_TIMEOUT_MS);
+  }
+
+  await api.deleteDeployment(names.deployment);
+  await api.deleteService(names.service);
+  await api.deleteSecret(names.secret);
+
+  const transaction = db.transaction(() => {
+    db.prepare('DELETE FROM deployments WHERE app_id = ?').run(app.id);
+    db.prepare('DELETE FROM apps WHERE id = ?').run(app.id);
+  });
+  transaction();
+
+  try {
+    await syncRoutesNow();
+  } catch (error) {
+    console.error(
+      '[backend] route sync failed after delete (will retry):',
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
+export function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

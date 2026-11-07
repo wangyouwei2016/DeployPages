@@ -2,15 +2,46 @@ import { Router, Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { db } from './db.js';
-import { requireAuth } from './auth.js';
+import { requireAuth, canDeployBackend } from './auth.js';
 import { config } from './config.js';
 import { toIsoUtc } from './time.js';
+import {
+  BackendError,
+  assertBackendCreationAllowed,
+  deleteBackendApp,
+  isAppBusy,
+  validateRuntimeInput,
+} from './backend-service.js';
+import { parseRuntimeConfig } from './k8s-templates.js';
+import { scheduleRouteSync } from './nginx-router-client.js';
 
 const router = Router();
 
-// GET /api/apps/config - Return site domain for URL display
+function serializeApp(app: any) {
+  return {
+    id: app.id,
+    userId: app.user_id,
+    slug: app.slug,
+    title: app.title,
+    kind: app.kind,
+    desiredState: app.desired_state,
+    backendStatus: app.backend_status,
+    activeDeploymentId: app.active_deployment_id,
+    nodePort: app.node_port,
+    runtimeConfig: parseRuntimeConfig(app.runtime_config),
+    siteUrl: `https://${app.slug}.${config.domains.site}`,
+    activeVersionId: app.active_version_id,
+    createdAt: toIsoUtc(app.created_at),
+  };
+}
+
+// GET /api/apps/config - Return site domain and backend capabilities
 router.get('/config', (req: Request, res: Response) => {
-  res.json({ siteDomain: config.domains.site });
+  res.json({
+    siteDomain: config.domains.site,
+    backendEnabled: config.backend.enabled,
+    backendTiers: config.backend.enabled ? Object.keys(config.backend.tiers) : [],
+  });
 });
 
 // Validate slug format
@@ -23,10 +54,16 @@ function isValidSlug(slug: string): boolean {
 router.post('/', requireAuth, (req: Request, res: Response) => {
   try {
     const { slug, title } = req.body;
+    const kind = req.body.kind === undefined ? 'static' : req.body.kind;
 
     // Validate input
     if (!slug || !title) {
       res.status(400).json({ error: 'Slug and title are required' });
+      return;
+    }
+
+    if (kind !== 'static' && kind !== 'backend') {
+      res.status(400).json({ error: 'Kind must be static or backend' });
       return;
     }
 
@@ -36,6 +73,25 @@ router.post('/', requireAuth, (req: Request, res: Response) => {
         error: 'Invalid slug format. Must start with letter, contain only lowercase letters, numbers, and hyphens' 
       });
       return;
+    }
+
+    let runtimeConfig = null;
+    if (kind === 'backend') {
+      if (!config.backend.enabled) {
+        res.status(403).json({ error: 'Backend apps are not enabled on this server' });
+        return;
+      }
+      if (!canDeployBackend(req.user!.userId, Boolean(req.user!.isAdmin))) {
+        res.status(403).json({ error: 'Backend app deployment is not enabled for this user' });
+        return;
+      }
+      const source = req.body.runtimeConfig ?? {};
+      runtimeConfig = validateRuntimeInput({
+        port: source.port,
+        healthPath: source.healthPath,
+        tier: req.body.tier ?? source.tier,
+      });
+      assertBackendCreationAllowed(req.user!.userId, runtimeConfig.tier);
     }
 
     // Check quota
@@ -55,23 +111,24 @@ router.post('/', requireAuth, (req: Request, res: Response) => {
 
     // Create app
     const result = db
-      .prepare('INSERT INTO apps (user_id, slug, title) VALUES (?, ?, ?)')
-      .run(req.user!.userId, slug, title);
+      .prepare('INSERT INTO apps (user_id, slug, title, kind, runtime_config) VALUES (?, ?, ?, ?, ?)')
+      .run(
+        req.user!.userId,
+        slug,
+        title,
+        kind,
+        runtimeConfig ? JSON.stringify(runtimeConfig) : null,
+      );
 
     const appId = result.lastInsertRowid as number;
     const app = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
 
-    res.status(201).json({
-      app: {
-        id: app.id,
-        userId: app.user_id,
-        slug: app.slug,
-        title: app.title,
-        activeVersionId: app.active_version_id,
-        createdAt: toIsoUtc(app.created_at),
-      },
-    });
+    res.status(201).json({ app: serializeApp(app) });
   } catch (error) {
+    if (error instanceof BackendError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('Create app error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -84,16 +141,7 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
       .prepare('SELECT * FROM apps WHERE user_id = ? ORDER BY created_at DESC')
       .all(req.user!.userId) as any[];
 
-    res.status(200).json({
-      apps: apps.map(app => ({
-        id: app.id,
-        userId: app.user_id,
-        slug: app.slug,
-        title: app.title,
-        activeVersionId: app.active_version_id,
-        createdAt: toIsoUtc(app.created_at),
-      })),
-    });
+    res.status(200).json({ apps: apps.map(serializeApp) });
   } catch (error) {
     console.error('List apps error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -117,9 +165,16 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
       return;
     }
 
+    const isBackend = app.kind === 'backend';
+    if (isBackend && isAppBusy(app.id)) {
+      res.status(409).json({ error: 'Another operation is in progress for this app' });
+      return;
+    }
+
     const updates: string[] = [];
     const params: unknown[] = [];
     let movedDir = false;
+    let slugChanged = false;
     const oldDir = path.resolve(config.sites.root, app.slug);
 
     if (newSlug !== undefined) {
@@ -137,31 +192,34 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
           return;
         }
 
-        const newDir = path.resolve(config.sites.root, newSlug);
-        if (fs.existsSync(newDir)) {
-          res.status(409).json({ error: 'Slug already taken' });
-          return;
-        }
+        if (!isBackend) {
+          const newDir = path.resolve(config.sites.root, newSlug);
+          if (fs.existsSync(newDir)) {
+            res.status(409).json({ error: 'Slug already taken' });
+            return;
+          }
 
-        if (fs.existsSync(oldDir)) {
-          fs.renameSync(oldDir, newDir);
-          movedDir = true;
+          if (fs.existsSync(oldDir)) {
+            fs.renameSync(oldDir, newDir);
+            movedDir = true;
 
-          // The current symlink is absolute and points into the old path; retarget it.
-          const currentLink = path.join(newDir, 'current');
-          try {
-            const target = fs.readlinkSync(currentLink);
-            if (target.startsWith(oldDir + path.sep)) {
-              fs.unlinkSync(currentLink);
-              fs.symlinkSync(newDir + target.slice(oldDir.length), currentLink, 'dir');
+            // The current symlink is absolute and points into the old path; retarget it.
+            const currentLink = path.join(newDir, 'current');
+            try {
+              const target = fs.readlinkSync(currentLink);
+              if (target.startsWith(oldDir + path.sep)) {
+                fs.unlinkSync(currentLink);
+                fs.symlinkSync(newDir + target.slice(oldDir.length), currentLink, 'dir');
+              }
+            } catch (e) {
+              // No current link (app never published)
             }
-          } catch (e) {
-            // No current link (app never published)
           }
         }
 
         updates.push('slug = ?');
         params.push(newSlug);
+        slugChanged = true;
       }
     }
 
@@ -193,16 +251,10 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
     }
 
     const updated = db.prepare('SELECT * FROM apps WHERE id = ?').get(app.id) as any;
-    res.status(200).json({
-      app: {
-        id: updated.id,
-        userId: updated.user_id,
-        slug: updated.slug,
-        title: updated.title,
-        activeVersionId: updated.active_version_id,
-        createdAt: toIsoUtc(updated.created_at),
-      },
-    });
+    if (isBackend && slugChanged) {
+      scheduleRouteSync();
+    }
+    res.status(200).json({ app: serializeApp(updated) });
   } catch (error) {
     console.error('Update app error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -210,7 +262,7 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
 });
 
 // DELETE /api/apps/:slug - Delete app
-router.delete('/:slug', requireAuth, (req: Request, res: Response) => {
+router.delete('/:slug', requireAuth, async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
 
@@ -228,11 +280,21 @@ router.delete('/:slug', requireAuth, (req: Request, res: Response) => {
       return;
     }
 
+    if (app.kind === 'backend') {
+      await deleteBackendApp(app.id);
+      res.status(200).json({ message: 'App deleted successfully' });
+      return;
+    }
+
     // Delete app
     db.prepare('DELETE FROM apps WHERE id = ?').run(app.id);
 
     res.status(200).json({ message: 'App deleted successfully' });
   } catch (error) {
+    if (error instanceof BackendError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('Delete app error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

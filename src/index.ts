@@ -8,10 +8,12 @@ import { sessionMiddleware } from './auth.js';
 import { authRouter } from './auth-routes.js';
 import { appsRouter } from './apps-routes.js';
 import { versionsRouter } from './versions-routes.js';
+import { backendRouter } from './backend-routes.js';
 import { quotaRouter } from './quota-routes.js';
 import { apiKeyRouter } from './api-key-routes.js';
 import { adminRouter } from './admin-routes.js';
 import { ssoRouter } from './sso-routes.js';
+import { startBackendReconciler } from './backend-reconciler.js';
 import './migrate.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -32,6 +34,9 @@ app.use('/api/apps', appsRouter);
 
 // Versions routes
 app.use('/api/apps', versionsRouter);
+
+// Backend app routes
+app.use('/api/apps', backendRouter);
 
 // Quota routes
 app.use('/api/quota', quotaRouter);
@@ -90,6 +95,7 @@ if (isMainModule) {
     console.log(`Environment: ${config.env}`);
     console.log(`Database: ${config.database.path}`);
     console.log(`Sites root: ${config.sites.root}`);
+    startBackendReconciler();
   });
 
   // Graceful shutdown

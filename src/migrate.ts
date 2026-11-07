@@ -50,6 +50,58 @@ db.exec(`
 // Drop the legacy reserved_slugs table (slugs are now reusable after deletion)
 db.exec(`DROP TABLE IF EXISTS reserved_slugs`);
 
+// Backend apps: stateless containers deployed to Kubernetes
+const appColumns: Array<[string, string]> = [
+  ['kind', `TEXT NOT NULL DEFAULT 'static'`],
+  ['desired_state', `TEXT NOT NULL DEFAULT 'none'`],   // none|running|stopped|deleted
+  ['backend_status', `TEXT NOT NULL DEFAULT 'none'`],  // none|deploying|running|stopped|failed|deleting
+  ['active_deployment_id', 'INTEGER'],
+  ['generation', 'INTEGER NOT NULL DEFAULT 0'],
+  ['node_port', 'INTEGER'],
+  ['runtime_config', 'TEXT'],
+];
+for (const [column, definition] of appColumns) {
+  try {
+    db.exec(`ALTER TABLE apps ADD COLUMN ${column} ${definition}`);
+  } catch (e: any) {
+    if (!e.message.includes('duplicate column name')) {
+      throw e;
+    }
+  }
+}
+
+try {
+  db.exec(`ALTER TABLE users ADD COLUMN can_deploy_backend INTEGER NOT NULL DEFAULT 0`);
+} catch (e: any) {
+  if (!e.message.includes('duplicate column name')) {
+    throw e;
+  }
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS deployments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    app_id INTEGER NOT NULL,
+    deployment_number INTEGER NOT NULL,
+    image_ref TEXT NOT NULL,
+    image_digest TEXT NOT NULL,
+    config_snapshot TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    node_port INTEGER,
+    k8s_generation INTEGER,
+    failure_reason TEXT,
+    created_by INTEGER,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    started_at TEXT,
+    finished_at TEXT,
+    UNIQUE(app_id, deployment_number),
+    FOREIGN KEY (app_id) REFERENCES apps(id) ON DELETE CASCADE
+  )
+`);
+
+db.exec(`CREATE INDEX IF NOT EXISTS idx_deployments_app_id ON deployments(app_id)`);
+
+
 // Create index for faster lookups
 db.exec(`CREATE INDEX IF NOT EXISTS idx_apps_user_id ON apps(user_id)`);
 db.exec(`CREATE INDEX IF NOT EXISTS idx_apps_slug ON apps(slug)`);
