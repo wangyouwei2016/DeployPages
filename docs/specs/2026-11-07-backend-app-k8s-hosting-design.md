@@ -40,7 +40,7 @@
 | 4 | 使用者 | 管理员授予试点资格的用户，服务端强制校验 |
 | 5 | 副本模型 | 副本固定 1，`Recreate`，单写者 |
 | 6 | 版本模型 | 新增 `deployments` 实体；静态 `versions` 不动 |
-| 7 | 身份 | `App ID` 是身份；slug 可变、删除后可复用 |
+| 7 | 身份 | `App ID` 是身份；静态 slug 可变、删除后可复用；后端 slug 创建后不可变 |
 | 8 | 域名 | 沿用现有站点域；静态与后端共用 slug 命名空间 |
 | 9 | 控制面 | 平台 VM 持有运维提供的 namespace 级 kubeconfig |
 | 10 | namespace | 运维预置共享 `deploypages`，按 pod label 区分应用 |
@@ -69,9 +69,9 @@
 - **App ID**：不可变内部身份，用于 k8s 资源名、审计与历史记录。slug 只是访问地址的一部分。
 - **试点资格**：允许创建后端应用的用户范围，服务端强制校验，不只是隐藏 UI。
 
-术语冲突已裁决：slug 可改名、删除后可复用，`App ID` 才是身份；`docs/adr/0004` 由 `0007` 取代。
+术语冲突已裁决：静态应用 slug 可改名，所有应用删除后 slug 可复用，后端应用 slug 创建后不可变；`App ID` 才是身份，`docs/adr/0004` 由 `0007` 取代。
 
-静态与后端应用共用 slug 的全局唯一命名空间；一个 slug 只能属于一个应用。slug 改名与部署、删除互斥：改名只更新 nginx 路由，不改 k8s 资源名，也不触碰 `SITES_ROOT`。
+静态与后端应用共用 slug 的全局唯一命名空间；一个 slug 只能属于一个应用。静态应用改名只更新目录与路由，不改 k8s 资源名；后端应用不允许改 slug，只允许改标题，更换访问地址需删除重建。
 
 ## 4. 架构
 
@@ -130,7 +130,7 @@ deploypages.io/app-kind: "backend"
 deploypages.io/deployment-id: "<deploymentId>"
 ```
 
-资源名只依赖 `App ID`。slug 改名、删除后复用都不会重命名或复用集群资源。
+资源名只依赖 `App ID`。删除后 slug 复用不会重命名或复用集群资源；后端应用 slug 创建后不可变。
 
 ### 5.3 Deployment
 
@@ -479,7 +479,7 @@ server {
 | POST | `/api/apps` | 扩展 `kind`、`runtimeConfig`（端口、健康路径）、`tier`；`kind` 不可变 |
 | GET | `/api/apps/config` | 扩展 `backendEnabled`、可用档位 |
 | GET | `/api/apps` | 扩展 `kind`、`backendStatus`、`siteUrl` |
-| PATCH | `/api/apps/:slug` | 静态/后端都可改标题和 slug；后端改名只更新路由 |
+| PATCH | `/api/apps/:slug` | 静态应用可改标题和 slug；后端应用只能改标题，改 slug 返回 409 |
 | POST | `/api/apps/:slug/deployments` | `{image, env?}`，校验 digest/仓库/配额/并发，202 |
 | GET | `/api/apps/:slug/deployments` | 部署历史、状态、镜像、时间 |
 | GET | `/api/apps/:slug/deployments/:n/logs` | `?tail=500` 或 `?follow=1`（SSE）；只读当前/上次容器日志 |
@@ -505,6 +505,7 @@ server {
 - 日志查看器用 SSE，转义所有内容；显示最近 500 行。
 - 环境变量只显示名称；修改需在重新部署时提交。
 - 删除弹窗明确说明「应用会立即停止并删除，容器内数据不可恢复，slug 可被他人复用」。
+- 后端应用的重命名弹窗隐藏 slug 字段，仅允许改标题；更换访问地址需删除重建。
 - 后端应用需在 UI 上重复提示「无持久存储」。
 
 管理端：
@@ -553,7 +554,7 @@ server {
 
 | 层次 | 必须覆盖 |
 |---|---|
-| 单元/API | kind 边界、试点资格、越权、配额、digest 校验、并发 409、slug 改名/复用 |
+| 单元/API | kind 边界、试点资格、越权、配额、digest 校验、并发 409、静态 slug 改名/复用、后端改 slug 被拒 |
 | k8s | 资源模板无 privileged/hostPath/hostNetwork/持久卷；单副本；Recreate；readiness；NodePort 稳定；删除后资源消失 |
 | 机密 | API 不回显、日志脱敏、Pod 无 SA token |
 | 路由 | `nginx -t`、精确匹配优先、未知 slug 404、reload 失败回滚、WebSocket/SSE、维护页 |

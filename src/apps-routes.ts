@@ -9,11 +9,9 @@ import {
   BackendError,
   assertBackendCreationAllowed,
   deleteBackendApp,
-  isAppBusy,
   validateRuntimeInput,
 } from './backend-service.js';
 import { parseRuntimeConfig } from './k8s-templates.js';
-import { scheduleRouteSync } from './nginx-router-client.js';
 
 const router = Router();
 
@@ -87,9 +85,9 @@ router.post('/', requireAuth, (req: Request, res: Response) => {
       }
       const source = req.body.runtimeConfig ?? {};
       runtimeConfig = validateRuntimeInput({
-        port: source.port,
-        healthPath: source.healthPath,
-        tier: req.body.tier ?? source.tier,
+        port: source.port ?? 8080,
+        healthPath: source.healthPath ?? '/',
+        tier: req.body.tier ?? source.tier ?? 'small',
       });
       assertBackendCreationAllowed(req.user!.userId, runtimeConfig.tier);
     }
@@ -166,15 +164,16 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
     }
 
     const isBackend = app.kind === 'backend';
-    if (isBackend && isAppBusy(app.id)) {
-      res.status(409).json({ error: 'Another operation is in progress for this app' });
+    if (isBackend && newSlug !== undefined && newSlug !== app.slug) {
+      res.status(409).json({
+        error: 'Backend app slug cannot be changed; delete the app and create a new one',
+      });
       return;
     }
 
     const updates: string[] = [];
     const params: unknown[] = [];
     let movedDir = false;
-    let slugChanged = false;
     const oldDir = path.resolve(config.sites.root, app.slug);
 
     if (newSlug !== undefined) {
@@ -219,7 +218,6 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
 
         updates.push('slug = ?');
         params.push(newSlug);
-        slugChanged = true;
       }
     }
 
@@ -251,9 +249,6 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
     }
 
     const updated = db.prepare('SELECT * FROM apps WHERE id = ?').get(app.id) as any;
-    if (isBackend && slugChanged) {
-      scheduleRouteSync();
-    }
     res.status(200).json({ app: serializeApp(updated) });
   } catch (error) {
     console.error('Update app error:', error);

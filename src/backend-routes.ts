@@ -168,7 +168,7 @@ router.post(
     const app = loadOwnedApp(req, res);
     if (!app) return;
 
-    const { image, env } = req.body ?? {};
+    const { image, env, port } = req.body ?? {};
     if (typeof image !== 'string' || !image) {
       res.status(400).json({ error: 'Image reference is required' });
       return;
@@ -177,6 +177,7 @@ router.post(
     const result = requestDeploy(app.id, {
       image,
       env,
+      port,
       createdBy: req.user!.userId,
     });
 

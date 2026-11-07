@@ -663,6 +663,66 @@
       word-break: break-all;
     }
 
+    .volume-placeholder {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: var(--spacing-14);
+      border: 1px dashed var(--color-hairline);
+      border-radius: var(--radius-cards);
+      background: var(--color-paper-white);
+      color: var(--color-graphite);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .volume-placeholder strong {
+      color: var(--color-slate);
+      font-weight: 500;
+    }
+
+    .port-table {
+      margin-top: var(--spacing-8);
+      border-top: 1px solid var(--color-hairline);
+    }
+
+    .port-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 0.7fr;
+      gap: var(--spacing-12);
+      align-items: center;
+      padding: var(--spacing-8) 0;
+      border-bottom: 1px solid var(--color-hairline);
+    }
+
+    .port-row.port-head {
+      color: var(--color-graphite);
+      font-size: 12px;
+    }
+
+    .port-row input,
+    .port-row select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-cards);
+      background: var(--color-pure-white);
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-obsidian);
+      box-sizing: border-box;
+    }
+
+    .port-row input[readonly] {
+      background: var(--color-paper-white);
+      color: var(--color-graphite);
+    }
+
+    @media (max-width: 768px) {
+      .port-row { grid-template-columns: 1fr; }
+      .port-row.port-head { display: none; }
+    }
+
     .deployment-failure {
       margin-top: var(--spacing-4);
       font-size: 12px;
@@ -1169,24 +1229,8 @@
           </select>
         </div>
         <div id="backendFields" style="display:none">
-          <div class="form-row">
-            <div class="form-group">
-              <label for="backendPort" data-i18n="console.backendPort">容器端口</label>
-              <input type="number" id="backendPort" value="8080" min="1024" max="65535">
-            </div>
-            <div class="form-group">
-              <label for="backendTier" data-i18n="console.backendTier">资源档位</label>
-              <select id="backendTier">
-                <option value="small" data-i18n="console.tierSmall">小 (0.25 CPU / 256Mi)</option>
-                <option value="medium" data-i18n="console.tierMedium">中 (0.5 CPU / 512Mi)</option>
-                <option value="large" data-i18n="console.tierLarge">大 (1 CPU / 1Gi)</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="backendHealthPath" data-i18n="console.backendHealthPath">健康检查路径</label>
-            <input type="text" id="backendHealthPath" value="/" placeholder="/health">
-          </div>
+          <p class="backend-note" data-i18n="console.backendCreateHint">创建后在部署时填写镜像和容器端口；平台会自动分配 NodePort 并通过应用域名暴露。</p>
+          <p class="backend-note" data-i18n="console.backendResourceDefault">资源限制使用默认档位，暂不支持调整。</p>
           <p class="backend-note" data-i18n="console.backendHint">后端应用无持久存储：容器重启后写入的数据会丢失。创建后需要部署镜像才能访问。</p>
         </div>
         <div class="modal-actions">
@@ -1279,7 +1323,8 @@
       <p data-i18n="console.renameDesc">修改应用标题或 Slug。修改 Slug 后访问地址将同步变更。</p>
       <div class="error" id="renameError"></div>
       <form id="renameForm" style="margin-top: 24px;">
-        <div class="form-group">
+        <p class="backend-note" id="backendRenameNote" style="display:none" data-i18n="console.backendRenameLocked">后端应用的 Slug 创建后不可修改，访问域名保持不变。如需更换地址，请删除应用后重新创建并部署。</p>
+        <div class="form-group" id="renameSlugGroup">
           <label for="renameSlug">Slug</label>
           <input type="text" id="renameSlug" name="slug" required pattern="[a-z][a-z0-9\-]*">
           <small data-i18n="console.slugHint">小写字母开头，只能包含小写字母、数字和连字符</small>
@@ -1307,11 +1352,37 @@
           <label for="deployImage" data-i18n="console.backendImage">镜像地址</label>
           <input type="text" id="deployImage" required placeholder="registry.example.com/team/app@sha256:...">
           <small data-i18n="console.backendImageHint">必须使用 repo@sha256:&lt;64 位十六进制&gt; 形式，且仓库在批准列表内。</small>
+          <small data-i18n="console.backendResourceDefault">资源限制使用默认档位，暂不支持调整。</small>
+        </div>
+        <div class="form-group">
+          <label data-i18n="console.backendPortSettings">端口设置</label>
+          <div class="port-table">
+            <div class="port-row port-head">
+              <span data-i18n="console.backendPortName">名称</span>
+              <span data-i18n="console.backendPort">容器端口</span>
+              <span data-i18n="console.backendPortProtocol">协议</span>
+            </div>
+            <div class="port-row">
+              <input type="text" id="deployPortName" value="app-port-8080" readonly>
+              <input type="number" id="deployPort" value="8080" min="1024" max="65535" required>
+              <select id="deployPortProtocol" disabled>
+                <option>TCP</option>
+              </select>
+            </div>
+          </div>
+          <small data-i18n="console.backendPortHint">平台会自动从 NodePort 区间分配端口，并通过应用域名暴露，无需手动填写 NodePort。</small>
         </div>
         <div class="form-group">
           <label for="deployEnv" data-i18n="console.backendEnv">环境变量（可选）</label>
           <textarea id="deployEnv" rows="4" placeholder="DATABASE_URL=postgres://&#10;API_KEY=..."></textarea>
           <small data-i18n="console.backendEnvHint">每行一个 KEY=VALUE。留空则沿用现有环境变量；变量值只写入集群 Secret，平台不回显。</small>
+        </div>
+        <div class="form-group">
+          <label data-i18n="console.backendVolume">数据卷</label>
+          <div class="volume-placeholder">
+            <strong data-i18n="console.backendVolumePlaceholder">暂不支持数据卷挂载</strong>
+            <small data-i18n="console.backendVolumeHint">容器文件系统为临时存储，重启或重新部署后数据会丢失。</small>
+          </div>
         </div>
         <p class="backend-note" data-i18n="console.backendNoStorage">此应用无持久存储：容器重启后写入的数据会丢失。部署失败时不会自动回滚。</p>
         <div class="modal-actions">
@@ -1391,7 +1462,6 @@
     let currentRevokeKeyName = '';
     let siteDomain = '';
     let backendEnabled = false;
-    let backendTiers = [];
     let backendPollTimer = null;
     let logStream = null;
 
@@ -1417,7 +1487,6 @@
           const configData = await configResp.json();
           siteDomain = configData.siteDomain;
           backendEnabled = Boolean(configData.backendEnabled);
-          backendTiers = Array.isArray(configData.backendTiers) ? configData.backendTiers : [];
         } catch (e) {
           console.error('Load config error:', e);
         }
@@ -1448,9 +1517,6 @@
         kindGroup.style.display = 'block';
       }
       document.getElementById('kind').addEventListener('change', syncKindFields);
-      document.querySelectorAll('#backendTier option').forEach(option => {
-        if (!backendTiers.includes(option.value)) option.remove();
-      });
     }
 
     async function loadQuota() {
@@ -1512,18 +1578,13 @@
             <div class="app-actions">
               <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">${t('console.publish')}</button>
               <button class="btn btn-ghost btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">${t('console.versions')}</button>
-              <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">${t('console.rename')}</button>
+              <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}', 'static')">${t('console.rename')}</button>
               <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}', 'static')">${t('console.delete')}</button>
             </div>
           </div>
           ${siteUrl ? `<div class="site-url"><span>${t('console.siteUrl')}</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-ghost btn-sm" onclick="copyUrl('${siteUrl}')">${t('common.copy')}</button></div>` : ''}
           <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
         </div>`;
-    }
-
-    function backendTierLabel(tier) {
-      const suffix = String(tier || 'small');
-      return t(`console.tier${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}`);
     }
 
     function renderBackendApp(app) {
@@ -1544,17 +1605,17 @@
             <div class="app-info">
               <h3>${title}<span class="status-pill status-${statusKey}">${t('console.backendStatus.' + statusKey)}</span></h3>
               <p>slug: ${slug} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
-              <p class="backend-meta">:${runtime.port || '-'}${escapeHtml(runtime.healthPath || '')} &middot; ${t('console.backendTier')}: ${escapeHtml(backendTierLabel(runtime.tier))}</p>
+              <p class="backend-meta">${t('console.backendPort')} :${runtime.port || '-'}</p>
             </div>
             <div class="app-actions">
-              <button class="btn btn-sm" onclick="showDeployModal('${slug}', '${title}')">${t('console.deploy')}</button>
+              <button class="btn btn-sm" onclick="showDeployModal('${slug}', ${Number(runtime.port) || 8080})">${t('console.deploy')}</button>
               <button class="btn btn-ghost btn-sm" onclick="toggleBackendDeployments('${slug}')">${t('console.deployments')}</button>
               <button class="btn btn-ghost btn-sm" onclick="showEnvModal('${slug}')">${t('console.env')}</button>
               ${isRunning
                 ? `<button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'restart')">${t('console.restart')}</button>
                    <button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'stop')">${t('console.stop')}</button>`
                 : `<button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'start')" ${hasDeployment ? '' : 'disabled'}>${t('console.start')}</button>`}
-              <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${slug}', '${title}')">${t('console.rename')}</button>
+              <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${slug}', '${title}', 'backend')">${t('console.rename')}</button>
               <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${slug}', '${title}', 'backend')">${t('console.delete')}</button>
             </div>
           </div>
@@ -1630,10 +1691,19 @@
     }
 
     // ---- Backend app actions ----
-    window.showDeployModal = function(slug) {
+    function syncDeployPortName() {
+      const port = document.getElementById('deployPort').value || '';
+      document.getElementById('deployPortName').value = `app-port-${port}`;
+    }
+
+    document.getElementById('deployPort').addEventListener('input', syncDeployPortName);
+
+    window.showDeployModal = function(slug, port) {
       currentDeploySlug = slug;
       document.getElementById('deployError').style.display = 'none';
       document.getElementById('deployForm').reset();
+      document.getElementById('deployPort').value = port || 8080;
+      syncDeployPortName();
       document.getElementById('deployModal').classList.add('active');
     };
 
@@ -1665,7 +1735,10 @@
       const envText = document.getElementById('deployEnv').value;
 
       try {
-        const body = { image };
+        const body = {
+          image,
+          port: Number(document.getElementById('deployPort').value),
+        };
         if (envText.trim()) {
           body.env = parseEnvText(envText);
         }
@@ -1855,13 +1928,6 @@
       const errorDiv = document.getElementById('createError');
 
       const payload = { slug, title, kind };
-      if (kind === 'backend') {
-        payload.runtimeConfig = {
-          port: Number(document.getElementById('backendPort').value),
-          healthPath: document.getElementById('backendHealthPath').value || '/',
-        };
-        payload.tier = document.getElementById('backendTier').value;
-      }
 
       try {
         const response = await fetch('/api/apps', {
@@ -2399,10 +2465,19 @@
     });
 
     let currentRenameSlug = null;
+    let currentRenameKind = 'static';
 
-    window.showRenameModal = function(slug, title) {
+    window.showRenameModal = function(slug, title, kind) {
       currentRenameSlug = slug;
-      document.getElementById('renameSlug').value = slug;
+      currentRenameKind = kind === 'backend' ? 'backend' : 'static';
+      const isBackend = currentRenameKind === 'backend';
+      const slugInput = document.getElementById('renameSlug');
+
+      slugInput.value = slug;
+      slugInput.required = !isBackend;
+      slugInput.disabled = isBackend;
+      document.getElementById('renameSlugGroup').style.display = isBackend ? 'none' : '';
+      document.getElementById('backendRenameNote').style.display = isBackend ? 'block' : 'none';
       document.getElementById('renameTitle').value = title;
       document.getElementById('renameError').style.display = 'none';
       document.getElementById('renameModal').classList.add('active');
@@ -2417,15 +2492,18 @@
       e.preventDefault();
       if (!currentRenameSlug) return;
 
-      const newSlug = document.getElementById('renameSlug').value;
       const newTitle = document.getElementById('renameTitle').value;
       const errorDiv = document.getElementById('renameError');
+      const body = { title: newTitle };
+      if (currentRenameKind !== 'backend') {
+        body.slug = document.getElementById('renameSlug').value;
+      }
 
       try {
         const response = await fetch(`/api/apps/${currentRenameSlug}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug: newSlug, title: newTitle })
+          body: JSON.stringify(body)
         });
 
         if (response.ok) {

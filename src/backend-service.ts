@@ -134,15 +134,20 @@ export function requireBackendApp(appId: number): AppRow {
   return app;
 }
 
+export function validatePort(input: unknown): number {
+  const port = Number(input);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    throw new BackendError(400, 'Port must be an integer between 1024 and 65535');
+  }
+  return port;
+}
+
 export function validateRuntimeInput(input: unknown): BackendRuntimeConfig {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new BackendError(400, 'Runtime configuration is required');
   }
   const raw = input as Record<string, unknown>;
-  const port = Number(raw.port);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
-    throw new BackendError(400, 'Port must be an integer between 1024 and 65535');
-  }
+  const port = validatePort(raw.port);
   if (typeof raw.healthPath !== 'string' || !raw.healthPath.startsWith('/')) {
     throw new BackendError(400, 'Health path must start with /');
   }
@@ -307,12 +312,12 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
 
 export function requestDeploy(
   appId: number,
-  params: { image: string; env?: unknown; createdBy: number | null },
+  params: { image: string; env?: unknown; port?: unknown; createdBy: number | null },
 ): { deploymentId: number } {
   ensureBackendEnabled();
   const app = requireBackendApp(appId);
-  const runtime = parseRuntimeConfig(app.runtime_config);
-  if (!runtime) {
+  const current = parseRuntimeConfig(app.runtime_config);
+  if (!current) {
     throw new BackendError(409, 'App runtime configuration is invalid');
   }
 
@@ -321,6 +326,10 @@ export function requestDeploy(
     throw new BackendError(400, parsed.error);
   }
   const env = params.env === undefined ? undefined : validateEnvInput(params.env);
+  const runtime =
+    params.port === undefined || params.port === null
+      ? current
+      : { ...current, port: validatePort(params.port) };
 
   const result = enqueueDeployment(app, {
     imageRef: parsed.ref,
@@ -425,9 +434,13 @@ function markDeploymentReady(appId: number, deploymentId: number): void {
     ).run(deploymentId);
     db.prepare(
       `UPDATE apps
-       SET active_deployment_id = ?, desired_state = 'running', backend_status = 'running'
+       SET active_deployment_id = ?, desired_state = 'running', backend_status = 'running',
+           runtime_config = COALESCE(
+             (SELECT config_snapshot FROM deployments WHERE id = ?),
+             runtime_config
+           )
        WHERE id = ?`,
-    ).run(deploymentId, appId);
+    ).run(deploymentId, deploymentId, appId);
   });
   transaction();
 }

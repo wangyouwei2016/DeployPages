@@ -375,6 +375,49 @@ describe('backend hosting', () => {
     });
   });
 
+  describe('console defaults', () => {
+    it('defaults the health path and resource tier when omitted', async () => {
+      const response = await request(app)
+        .post('/api/apps')
+        .set('Cookie', userCookie)
+        .send({
+          slug: 'defaults-app',
+          title: 'Defaults',
+          kind: 'backend',
+        });
+
+      expect(response.status).toBe(201);
+      expect(response.body.app.runtimeConfig).toEqual({
+        port: 8080,
+        healthPath: '/',
+        tier: 'small',
+      });
+    });
+  });
+
+  describe('rename policy', () => {
+    it('rejects slug changes but still allows title updates', async () => {
+      const appId = await createBackendApp('fixed-slug');
+
+      const renamed = await request(app)
+        .patch('/api/apps/fixed-slug')
+        .set('Cookie', userCookie)
+        .send({ slug: 'new-slug' });
+      expect(renamed.status).toBe(409);
+      expect(renamed.body.error).toContain('cannot be changed');
+
+      const unchanged = db.prepare('SELECT slug FROM apps WHERE id = ?').get(appId) as any;
+      expect(unchanged.slug).toBe('fixed-slug');
+
+      const retitled = await request(app)
+        .patch('/api/apps/fixed-slug')
+        .set('Cookie', userCookie)
+        .send({ title: 'New Title' });
+      expect(retitled.status).toBe(200);
+      expect(retitled.body.app).toMatchObject({ slug: 'fixed-slug', title: 'New Title' });
+    });
+  });
+
   describe('deployment lifecycle', () => {
     it('deploys an image, exposes the app, and stores env names only', async () => {
       const appId = await createBackendApp();
@@ -412,6 +455,36 @@ describe('backend hosting', () => {
           status: 'running',
         },
       ]);
+    });
+
+    it('redeploys on a new container port while keeping the NodePort', async () => {
+      const appId = await createBackendApp();
+      await deploy('api-app');
+
+      const invalid = await request(app)
+        .post('/api/apps/api-app/deployments')
+        .set('Cookie', userCookie)
+        .send({ image: secondImage, port: 80 });
+      expect(invalid.status).toBe(400);
+
+      const response = await request(app)
+        .post('/api/apps/api-app/deployments')
+        .set('Cookie', userCookie)
+        .send({ image: secondImage, port: 9090 });
+      expect(response.status).toBe(202);
+      await waitForBackendOperations();
+
+      const appRow = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
+      expect(appRow.node_port).toBe(30000);
+      expect(JSON.parse(appRow.runtime_config)).toMatchObject({ port: 9090 });
+
+      const service = fakeApi.services.get(`app-${appId}-svc`) as any;
+      expect(service.spec.ports[0]).toMatchObject({ port: 9090, targetPort: 9090, nodePort: 30000 });
+
+      const deployment = fakeApi.appliedDeployments.at(-1) as any;
+      const container = deployment.spec.template.spec.containers[0];
+      expect(container.ports).toEqual([{ containerPort: 9090 }]);
+      expect(container.env).toContainEqual({ name: 'PORT', value: '9090' });
     });
 
     it('returns 503 instead of a generic error when Kubernetes is not configured', async () => {
