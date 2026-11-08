@@ -6,6 +6,8 @@ import { config } from './config.js';
 import { K8sApiError, getK8sApi, type K8sPod } from './k8s-client.js';
 import { KubeConnectionError } from './k8s-connection.js';
 import { KubeconfigError } from './kubeconfig.js';
+import { buildState, triggerBuild } from './ci-service.js';
+import { readProjectConfig, saveProjectConfig, validateGitConnection } from './project-config.js';
 import { appSelector, parseRuntimeConfig } from './k8s-templates.js';
 import { toIsoUtc } from './time.js';
 import {
@@ -40,6 +42,8 @@ export function serializeDeployment(row: DeploymentRow) {
     failureReason: row.failure_reason,
     runtime: parseRuntimeConfig(row.config_snapshot),
     createdBy: row.created_by,
+    gitCommit: row.git_commit ?? null,
+    buildUrl: row.build_url ?? null,
     createdAt: toIsoUtc(row.created_at),
     startedAt: toIsoUtc(row.started_at),
     finishedAt: toIsoUtc(row.finished_at),
@@ -59,6 +63,10 @@ export function serializeBackendApp(app: AppRow) {
     nodePort: app.node_port,
     runtimeConfig: parseRuntimeConfig(app.runtime_config),
     siteUrl: siteUrl(app.slug),
+    ciStatus: app.ci_status ?? 'idle',
+    ciBuildUrl: app.ci_build_url ?? null,
+    ciError: app.ci_error ?? null,
+    gitConfigured: Boolean(app.git_url),
     createdAt: toIsoUtc(app.created_at),
   };
 }
@@ -136,8 +144,81 @@ router.get(
         activeDeploymentId: app.active_deployment_id,
         nodePort: app.node_port,
         siteUrl: siteUrl(app.slug),
+        ciStatus: app.ci_status ?? 'idle',
+        ciBuildUrl: app.ci_build_url ?? null,
+        ciError: app.ci_error ?? null,
         deployment: deployment ? serializeDeployment(deployment) : null,
       },
+    });
+  }),
+);
+
+// GET /api/apps/:slug/project-config - project build and runtime configuration
+router.get(
+  '/:slug/project-config',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json(await readProjectConfig(app, { includeGitPassword: true }));
+  }),
+);
+
+// PATCH /api/apps/:slug/project-config - save Git settings, port and env vars
+router.patch(
+  '/:slug/project-config',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+    res.status(200).json(await saveProjectConfig(app, req.body ?? {}));
+  }),
+);
+
+// POST /api/apps/:slug/git/validate - validate repository access with the supplied credentials
+router.post(
+  '/:slug/git/validate',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+    const result = await validateGitConnection(app, req.body ?? {});
+    res.status(200).json({ ok: true, branches: result.branches });
+  }),
+);
+
+// GET /api/apps/:slug/build - CI build configuration and derived image repo
+router.get(
+  '/:slug/build',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+    res.status(200).json({ build: buildState(app) });
+  }),
+);
+
+// POST /api/apps/:slug/builds - build on this server, push to the registry and deploy
+router.post(
+  '/:slug/builds',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+    const result = triggerBuild(app);
+    res.status(202).json({
+      status: result.status,
+      build: { imageRepo: result.imageRepo },
     });
   }),
 );
@@ -168,7 +249,7 @@ router.post(
     const app = loadOwnedApp(req, res);
     if (!app) return;
 
-    const { image, env, port } = req.body ?? {};
+    const { image } = req.body ?? {};
     if (typeof image !== 'string' || !image) {
       res.status(400).json({ error: 'Image reference is required' });
       return;
@@ -176,8 +257,6 @@ router.post(
 
     const result = requestDeploy(app.id, {
       image,
-      env,
-      port,
       createdBy: req.user!.userId,
     });
 

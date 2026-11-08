@@ -14,6 +14,7 @@ import { apiKeyRouter } from './api-key-routes.js';
 import { adminRouter } from './admin-routes.js';
 import { ssoRouter } from './sso-routes.js';
 import { startBackendReconciler } from './backend-reconciler.js';
+import { resetStaleBuilds } from './ci-service.js';
 import './migrate.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -90,6 +91,7 @@ const isMainModule = import.meta.url.endsWith(process.argv[1]) ||
                      process.argv[1]?.includes('dist/index.js') ||
                      process.env.NODE_ENV === 'production';
 if (isMainModule) {
+  resetStaleBuilds();
   const server = app.listen(config.port, () => {
     console.log(`Server running on port ${config.port}`);
     console.log(`Environment: ${config.env}`);

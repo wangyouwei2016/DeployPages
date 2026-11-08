@@ -36,6 +36,15 @@ export interface AppRow {
   generation: number;
   node_port: number | null;
   runtime_config: string | null;
+  git_url?: string | null;
+  git_branch?: string | null;
+  dockerfile_path?: string | null;
+  git_username?: string | null;
+  git_secret?: string | null;
+  ci_status?: string | null;
+  ci_build_url?: string | null;
+  ci_error?: string | null;
+  ci_updated_at?: string | null;
   created_at?: string;
 }
 
@@ -50,6 +59,8 @@ export interface DeploymentRow {
   node_port: number | null;
   failure_reason: string | null;
   created_by: number | null;
+  git_commit: string | null;
+  build_url: string | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -236,18 +247,27 @@ export function getBackendDeployments(appId: number): DeploymentRow[] {
     .all(appId) as DeploymentRow[];
 }
 
-export async function getBackendEnvKeys(appId: number): Promise<string[]> {
+export async function getBackendEnv(appId: number): Promise<Record<string, string>> {
   ensureBackendEnabled();
   const secret = await getK8sApi().getSecret(resourceNames(appId).secret);
-  return Object.keys(secret?.data ?? {}).sort();
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(secret?.data ?? {})) {
+    env[key] = Buffer.from(value, 'base64').toString('utf8');
+  }
+  return env;
+}
+
+export async function getBackendEnvKeys(appId: number): Promise<string[]> {
+  return Object.keys(await getBackendEnv(appId)).sort();
 }
 
 interface EnqueueParams {
   imageRef: string;
   imageDigest: string;
   runtime: BackendRuntimeConfig;
-  env?: Record<string, string>;
   createdBy: number | null;
+  gitCommit?: string | null;
+  buildUrl?: string | null;
 }
 
 function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: number; nodePort: number } {
@@ -278,8 +298,8 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
     const result = db
       .prepare(
         `INSERT INTO deployments
-           (app_id, deployment_number, image_ref, image_digest, config_snapshot, status, node_port, created_by)
-         VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)`,
+           (app_id, deployment_number, image_ref, image_digest, config_snapshot, status, node_port, created_by, git_commit, build_url)
+         VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
       )
       .run(
         app.id,
@@ -289,6 +309,8 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
         JSON.stringify(params.runtime),
         nodePort,
         params.createdBy,
+        params.gitCommit ?? null,
+        params.buildUrl ?? null,
       );
     deploymentId = Number(result.lastInsertRowid);
 
@@ -312,12 +334,17 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
 
 export function requestDeploy(
   appId: number,
-  params: { image: string; env?: unknown; port?: unknown; createdBy: number | null },
+  params: {
+    image: string;
+    createdBy: number | null;
+    gitCommit?: string | null;
+    buildUrl?: string | null;
+  },
 ): { deploymentId: number } {
   ensureBackendEnabled();
   const app = requireBackendApp(appId);
-  const current = parseRuntimeConfig(app.runtime_config);
-  if (!current) {
+  const runtime = parseRuntimeConfig(app.runtime_config);
+  if (!runtime) {
     throw new BackendError(409, 'App runtime configuration is invalid');
   }
 
@@ -325,18 +352,14 @@ export function requestDeploy(
   if (!parsed.ok) {
     throw new BackendError(400, parsed.error);
   }
-  const env = params.env === undefined ? undefined : validateEnvInput(params.env);
-  const runtime =
-    params.port === undefined || params.port === null
-      ? current
-      : { ...current, port: validatePort(params.port) };
 
   const result = enqueueDeployment(app, {
     imageRef: parsed.ref,
     imageDigest: parsed.digest,
     runtime,
-    env,
     createdBy: params.createdBy,
+    gitCommit: params.gitCommit,
+    buildUrl: params.buildUrl,
   });
   return { deploymentId: result.deploymentId };
 }
@@ -354,10 +377,9 @@ export function requestRollback(
   if (!target) {
     throw new BackendError(404, 'Deployment not found');
   }
-  const runtime =
-    parseRuntimeConfig(target.config_snapshot) ?? parseRuntimeConfig(app.runtime_config);
+  const runtime = parseRuntimeConfig(app.runtime_config);
   if (!runtime) {
-    throw new BackendError(409, 'Deployment configuration is invalid');
+    throw new BackendError(409, 'App runtime configuration is invalid');
   }
 
   const result = enqueueDeployment(app, {
@@ -383,9 +405,7 @@ async function executeDeploy(appId: number, deploymentId: number, params: Enqueu
       await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
     }
 
-    if (params.env !== undefined) {
-      await api.applySecret(secretManifest({ appId, env: params.env }));
-    } else if (!(await api.getSecret(names.secret))) {
+    if (!(await api.getSecret(names.secret))) {
       await api.applySecret(secretManifest({ appId, env: {} }));
     }
 

@@ -730,6 +730,22 @@
       word-break: break-word;
     }
 
+    .apps-notice {
+      display: none;
+      margin-bottom: var(--spacing-16);
+      padding: 10px 14px;
+      border-radius: var(--radius-cards);
+      background: var(--color-paper-white);
+      box-shadow: var(--shadow-ghost);
+      font-size: 13px;
+      color: var(--color-obsidian);
+      word-break: break-word;
+    }
+
+    .apps-notice.error {
+      color: #991b1b;
+    }
+
     .log-view {
       margin-top: var(--spacing-16);
       max-height: 55vh;
@@ -760,6 +776,36 @@
       font-family: var(--font-geist-mono);
       font-size: 12px;
       color: var(--color-obsidian);
+    }
+
+    .branch-list {
+      display: none;
+      flex-wrap: wrap;
+      gap: var(--spacing-8);
+      margin: 0 0 16px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .branch-list.active {
+      display: flex;
+    }
+
+    .branch-chip {
+      padding: 4px 10px;
+      background: var(--color-paper-white);
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-pills);
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-obsidian);
+      cursor: pointer;
+    }
+
+    .branch-chip.selected {
+      border-color: var(--color-obsidian);
+      background: var(--color-obsidian);
+      color: var(--color-paper-white);
     }
 
     .form-group textarea,
@@ -821,6 +867,9 @@
       box-shadow: var(--shadow-card);
       width: 100%;
       max-width: 440px;
+      max-height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
     }
 
     .modal-content h3 {
@@ -851,6 +900,17 @@
       font-size: 13px;
       font-weight: 500;
     }
+
+    .form-label-row {
+      display: flex;
+      align-items: baseline;
+      gap: var(--spacing-8);
+      margin-bottom: var(--spacing-8);
+    }
+
+    .form-label-row label { margin-bottom: 0; }
+
+    .form-label-row .backend-meta { margin-top: 0; }
 
     .form-group input {
       width: 100%;
@@ -1145,6 +1205,7 @@
             </div>
             <button class="btn" id="createAppBtn" data-i18n="console.createApp">创建应用</button>
           </div>
+          <div class="apps-notice" id="appsNotice"></div>
           <div class="apps-list" id="appsList">
             <div class="empty-state" data-i18n="console.emptyApps">暂无应用</div>
           </div>
@@ -1346,6 +1407,7 @@
     <div class="modal-content">
       <h3 data-i18n="console.deployTitle">部署镜像</h3>
       <p><span data-i18n="console.deployDesc">为应用部署一个不可变镜像。每次部署都会替换当前容器。</span></p>
+      <p class="backend-note" data-i18n="console.deployFromConfigNote">程序端口和环境变量取自项目配置，部署后生效。</p>
       <div class="error" id="deployError"></div>
       <form id="deployForm" style="margin-top: 24px;">
         <div class="form-group">
@@ -1354,40 +1416,76 @@
           <small data-i18n="console.backendImageHint">必须使用 repo@sha256:&lt;64 位十六进制&gt; 形式，且仓库在批准列表内。</small>
           <small data-i18n="console.backendResourceDefault">资源限制使用默认档位，暂不支持调整。</small>
         </div>
-        <div class="form-group">
-          <label data-i18n="console.backendPortSettings">端口设置</label>
-          <div class="port-table">
-            <div class="port-row port-head">
-              <span data-i18n="console.backendPortName">名称</span>
-              <span data-i18n="console.backendPort">容器端口</span>
-              <span data-i18n="console.backendPortProtocol">协议</span>
-            </div>
-            <div class="port-row">
-              <input type="text" id="deployPortName" value="app-port-8080" readonly>
-              <input type="number" id="deployPort" value="8080" min="1024" max="65535" required>
-              <select id="deployPortProtocol" disabled>
-                <option>TCP</option>
-              </select>
-            </div>
-          </div>
-          <small data-i18n="console.backendPortHint">平台会自动从 NodePort 区间分配端口，并通过应用域名暴露，无需手动填写 NodePort。</small>
-        </div>
-        <div class="form-group">
-          <label for="deployEnv" data-i18n="console.backendEnv">环境变量（可选）</label>
-          <textarea id="deployEnv" rows="4" placeholder="DATABASE_URL=postgres://&#10;API_KEY=..."></textarea>
-          <small data-i18n="console.backendEnvHint">每行一个 KEY=VALUE。留空则沿用现有环境变量；变量值只写入集群 Secret，平台不回显。</small>
-        </div>
-        <div class="form-group">
-          <label data-i18n="console.backendVolume">数据卷</label>
-          <div class="volume-placeholder">
-            <strong data-i18n="console.backendVolumePlaceholder">暂不支持数据卷挂载</strong>
-            <small data-i18n="console.backendVolumeHint">容器文件系统为临时存储，重启或重新部署后数据会丢失。</small>
-          </div>
-        </div>
         <p class="backend-note" data-i18n="console.backendNoStorage">此应用无持久存储：容器重启后写入的数据会丢失。部署失败时不会自动回滚。</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancelDeployBtn" data-i18n="common.cancel">取消</button>
           <button type="submit" class="btn" id="deploySubmitBtn" data-i18n="console.deploy">部署</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Backend Project Config Modal -->
+  <div class="modal" id="projectModal">
+    <div class="modal-content">
+      <h3 data-i18n="console.projectTitle">项目配置</h3>
+      <p data-i18n="console.projectDesc">保存构建和运行所需配置；“发布”和手动部署都使用这里的设置。</p>
+      <div class="error" id="projectError"></div>
+      <form id="projectForm" style="margin-top: 24px;">
+        <div class="form-group">
+          <label for="projectGitUrl" data-i18n="console.projectGitUrl">Git 地址</label>
+          <input type="text" id="projectGitUrl" required placeholder="https://git.example.com/team/app.git">
+          <small data-i18n="console.projectGitUrlHint">支持 https://、ssh:// 或 git@ 形式；用户名/密码仅用于 http(s) 仓库。</small>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="projectGitUsername" data-i18n="console.projectGitUsername">用户名</label>
+            <input type="text" id="projectGitUsername" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label for="projectGitPassword" data-i18n="console.projectGitPassword">密码 / Token</label>
+            <input type="password" id="projectGitPassword" autocomplete="new-password">
+            <small id="projectPasswordHint" data-i18n="console.projectPasswordHint">留空则保持已保存的密码</small>
+          </div>
+        </div>
+        <div class="modal-actions" style="justify-content:flex-start;margin:0 0 16px">
+          <button type="button" class="btn btn-ghost btn-sm" id="validateGitBtn" data-i18n="console.projectValidate">验证连接</button>
+          <span class="backend-meta" id="validateGitStatus"></span>
+        </div>
+        <div class="branch-list" id="projectBranches"></div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="projectGitBranch" data-i18n="console.projectGitBranch">分支</label>
+            <input type="text" id="projectGitBranch" value="main" required>
+          </div>
+          <div class="form-group">
+            <label for="projectDockerfile" data-i18n="console.projectDockerfile">Dockerfile 路径</label>
+            <input type="text" id="projectDockerfile" value="Dockerfile" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="projectPort" data-i18n="console.projectPort">程序端口</label>
+          <input type="number" id="projectPort" min="1024" max="65535" value="8080" required>
+          <small data-i18n="console.projectPortHint">容器监听的端口；平台自动分配 NodePort 并通过应用域名暴露。</small>
+        </div>
+        <div class="form-group">
+          <div class="form-label-row">
+            <label for="projectEnv" data-i18n="console.projectEnv">环境变量</label>
+            <span class="backend-meta" id="projectEnvSecret"></span>
+          </div>
+          <textarea id="projectEnv" rows="5" placeholder="DATABASE_URL=...&#10;API_KEY=..."></textarea>
+          <small data-i18n="console.projectEnvHint">每行一个 KEY=VALUE。已有变量留空值表示保持原值；新变量必须填写值。值只写入集群 Secret，平台不回显。</small>
+        </div>
+        <div class="form-group">
+          <label data-i18n="console.backendVolume">持久化数据卷</label>
+          <input type="text" disabled placeholder="暂不支持数据卷挂载" data-i18n-placeholder="console.backendVolumePlaceholder">
+          <small data-i18n="console.backendVolumeHint">容器文件系统为临时存储，重启或重新部署后数据会丢失。</small>
+        </div>
+        <p class="backend-note" id="projectBuildInfo"></p>
+        <p class="backend-note" data-i18n="console.projectApplyNote">保存后在下次构建或部署时生效；重新部署会替换当前容器。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancelProjectBtn" data-i18n="common.cancel">取消</button>
+          <button type="submit" class="btn" data-i18n="console.projectSave">保存配置</button>
         </div>
       </form>
     </div>
@@ -1401,18 +1499,6 @@
       <pre class="log-view" id="logOutput"></pre>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" id="closeLogsBtn" data-i18n="console.close">关闭</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Backend Environment Modal -->
-  <div class="modal" id="envModal">
-    <div class="modal-content">
-      <h3 data-i18n="console.envTitle">环境变量</h3>
-      <p data-i18n="console.envDesc">只显示变量名称，值不可读取；修改环境变量需要在重新部署时提交。</p>
-      <div class="env-key-list" id="envList"></div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="closeEnvBtn" data-i18n="console.close">关闭</button>
       </div>
     </div>
   </div>
@@ -1462,6 +1548,7 @@
     let currentRevokeKeyName = '';
     let siteDomain = '';
     let backendEnabled = false;
+    let backendBuildEnabled = false;
     let backendPollTimer = null;
     let logStream = null;
 
@@ -1487,6 +1574,7 @@
           const configData = await configResp.json();
           siteDomain = configData.siteDomain;
           backendEnabled = Boolean(configData.backendEnabled);
+          backendBuildEnabled = Boolean(configData.backendBuildEnabled);
         } catch (e) {
           console.error('Load config error:', e);
         }
@@ -1540,11 +1628,31 @@
       }
     }
 
+    const activeBuilds = new Set();
+
     async function loadApps() {
       try {
         const response = await fetch('/api/apps');
         const data = await response.json();
-        renderApps(data.apps || []);
+        const apps = data.apps || [];
+        apps.forEach(app => {
+          if (app.kind !== 'backend') return;
+          const running = app.ciStatus === 'queued' || app.ciStatus === 'building';
+          if (activeBuilds.has(app.slug) && !running) {
+            activeBuilds.delete(app.slug);
+            const siteUrl = `https://${app.slug}.${siteDomain}`;
+            if (app.ciStatus === 'success') {
+              showAppsNotice(t('console.publishSucceeded').replace('{url}', siteUrl));
+            } else {
+              showAppsNotice(
+                `${t('console.buildFailed')}${app.ciError ? `: ${app.ciError}` : ''}`,
+                'error',
+              );
+            }
+          }
+          if (running) activeBuilds.add(app.slug);
+        });
+        renderApps(apps);
       } catch (error) {
         console.error('Load apps error:', error);
       }
@@ -1598,6 +1706,12 @@
       const isRunning = app.desiredState === 'running';
       const hasDeployment = Boolean(app.activeDeploymentId);
       const siteUrl = app.siteUrl || `https://${app.slug}.${siteDomain}`;
+      const ciStatus = app.ciStatus || 'idle';
+      const gitReady = Boolean(app.gitConfigured);
+      const buildActions = backendBuildEnabled
+        ? `<button class="btn btn-sm" onclick="buildNow('${slug}')" ${gitReady ? '' : 'disabled'}>${t('console.buildDeploy')}</button>
+           <button class="btn btn-ghost btn-sm" onclick="showDeployModal('${slug}')">${t('console.manualDeploy')}</button>`
+        : `<button class="btn btn-sm" onclick="showDeployModal('${slug}')">${t('console.deploy')}</button>`;
 
       return `
         <div class="app-item">
@@ -1606,11 +1720,14 @@
               <h3>${title}<span class="status-pill status-${statusKey}">${t('console.backendStatus.' + statusKey)}</span></h3>
               <p>slug: ${slug} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
               <p class="backend-meta">${t('console.backendPort')} :${runtime.port || '-'}</p>
+              ${ciStatus === 'queued' ? `<p class="backend-meta">${t('console.buildQueued')}</p>` : ''}
+              ${ciStatus === 'building' ? `<p class="backend-meta">${t('console.buildRunning')}</p>` : ''}
+              ${ciStatus === 'failed' ? `<p class="deployment-failure">${t('console.buildFailed')}${app.ciError ? `: ${escapeHtml(app.ciError)}` : ''}</p>` : ''}
             </div>
             <div class="app-actions">
-              <button class="btn btn-sm" onclick="showDeployModal('${slug}', ${Number(runtime.port) || 8080})">${t('console.deploy')}</button>
+              <button class="btn btn-ghost btn-sm" onclick="showProjectModal('${slug}')">${t('console.projectConfig')}</button>
+              ${buildActions}
               <button class="btn btn-ghost btn-sm" onclick="toggleBackendDeployments('${slug}')">${t('console.deployments')}</button>
-              <button class="btn btn-ghost btn-sm" onclick="showEnvModal('${slug}')">${t('console.env')}</button>
               ${isRunning
                 ? `<button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'restart')">${t('console.restart')}</button>
                    <button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'stop')">${t('console.stop')}</button>`
@@ -1627,7 +1744,11 @@
 
     function updateBackendPolling(apps) {
       const transient = apps.some(
-        app => app.kind === 'backend' && ['deploying', 'deleting'].includes(app.backendStatus),
+        app =>
+          app.kind === 'backend' &&
+          (['deploying', 'deleting'].includes(app.backendStatus) ||
+            app.ciStatus === 'queued' ||
+            app.ciStatus === 'building'),
       );
       if (transient && !backendPollTimer) {
         backendPollTimer = setInterval(loadApps, 2000);
@@ -1691,19 +1812,10 @@
     }
 
     // ---- Backend app actions ----
-    function syncDeployPortName() {
-      const port = document.getElementById('deployPort').value || '';
-      document.getElementById('deployPortName').value = `app-port-${port}`;
-    }
-
-    document.getElementById('deployPort').addEventListener('input', syncDeployPortName);
-
-    window.showDeployModal = function(slug, port) {
+    window.showDeployModal = function(slug) {
       currentDeploySlug = slug;
       document.getElementById('deployError').style.display = 'none';
       document.getElementById('deployForm').reset();
-      document.getElementById('deployPort').value = port || 8080;
-      syncDeployPortName();
       document.getElementById('deployModal').classList.add('active');
     };
 
@@ -1712,41 +1824,18 @@
       currentDeploySlug = null;
     });
 
-    function parseEnvText(text) {
-      const env = {};
-      for (const rawLine of text.split('\n')) {
-        const line = rawLine.trim();
-        if (!line) continue;
-        const index = line.indexOf('=');
-        if (index <= 0) {
-          throw new Error(t('console.backendEnvInvalid'));
-        }
-        env[line.slice(0, index).trim()] = line.slice(index + 1);
-      }
-      return env;
-    }
-
     document.getElementById('deployForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!currentDeploySlug) return;
 
       const errorDiv = document.getElementById('deployError');
       const image = document.getElementById('deployImage').value.trim();
-      const envText = document.getElementById('deployEnv').value;
 
       try {
-        const body = {
-          image,
-          port: Number(document.getElementById('deployPort').value),
-        };
-        if (envText.trim()) {
-          body.env = parseEnvText(envText);
-        }
-
         const response = await fetch(`/api/apps/${currentDeploySlug}/deployments`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
+          body: JSON.stringify({ image }),
         });
         const data = await response.json().catch(() => ({}));
 
@@ -1764,6 +1853,231 @@
         errorDiv.style.display = 'block';
       }
     });
+
+    let currentProjectSlug = null;
+
+    function projectEnvToText(env) {
+      return Object.entries(env || {})
+        .map(([key, value]) => `${key}=${value}`)
+        .join('\n');
+    }
+
+    function clearProjectBranches() {
+      const list = document.getElementById('projectBranches');
+      list.innerHTML = '';
+      list.classList.remove('active');
+    }
+
+    function renderProjectBranches(branches, selected) {
+      const list = document.getElementById('projectBranches');
+      clearProjectBranches();
+      if (!branches.length) return;
+
+      const current = selected || document.getElementById('projectGitBranch').value.trim();
+      branches.forEach(branch => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'branch-chip' + (branch === current ? ' selected' : '');
+        chip.textContent = branch;
+        chip.addEventListener('click', () => {
+          document.getElementById('projectGitBranch').value = branch;
+          list.querySelectorAll('.branch-chip').forEach(item => {
+            item.classList.toggle('selected', item === chip);
+          });
+        });
+        list.appendChild(chip);
+      });
+      list.classList.add('active');
+    }
+
+    function closeProjectModal() {
+      document.getElementById('projectModal').classList.remove('active');
+      currentProjectSlug = null;
+    }
+
+    window.showProjectModal = async function(slug) {
+      currentProjectSlug = slug;
+      document.getElementById('projectError').style.display = 'none';
+      document.getElementById('projectForm').reset();
+      document.getElementById('validateGitStatus').textContent = '';
+      document.getElementById('projectEnvSecret').textContent = '';
+      clearProjectBranches();
+      document.getElementById('projectModal').classList.add('active');
+
+      try {
+        const response = await fetch(`/api/apps/${slug}/project-config`);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          showProjectError(data.error || t('console.projectLoadFailed'));
+          return;
+        }
+        const config = data.config || {};
+        document.getElementById('projectGitUrl').value = config.gitUrl || '';
+        document.getElementById('projectGitUsername').value = config.gitUsername || '';
+        document.getElementById('projectGitPassword').value = config.gitPassword || '';
+        document.getElementById('projectGitBranch').value = config.gitBranch || 'main';
+        document.getElementById('projectDockerfile').value = config.dockerfilePath || 'Dockerfile';
+        document.getElementById('projectPort').value = config.port || 8080;
+        document.getElementById('projectEnv').value = projectEnvToText(config.env);
+        document.getElementById('projectEnvSecret').textContent = config.envSecretName
+          ? `Secret: ${config.envSecretName}`
+          : '';
+        document.getElementById('projectPasswordHint').textContent = config.gitPassword
+          ? t('console.projectPasswordKeep')
+          : t('console.projectPasswordHint');
+
+        const build = data.build || {};
+        const info = document.getElementById('projectBuildInfo');
+        info.textContent = build.enabled
+          ? `${t('console.projectBuildInfo')}${build.imageRepo || '-'}`
+          : t('console.projectBuildDisabled');
+      } catch (error) {
+        showProjectError(t('common.networkError'));
+      }
+    };
+
+    function showProjectError(message) {
+      const errorDiv = document.getElementById('projectError');
+      errorDiv.textContent = message;
+      errorDiv.style.display = 'block';
+    }
+
+    document.getElementById('cancelProjectBtn').addEventListener('click', closeProjectModal);
+
+    document.getElementById('projectModal').addEventListener('click', (event) => {
+      if (event.target === event.currentTarget) closeProjectModal();
+    });
+
+    function readProjectForm() {
+      return {
+        gitUrl: document.getElementById('projectGitUrl').value.trim(),
+        gitUsername: document.getElementById('projectGitUsername').value.trim(),
+        gitPassword: document.getElementById('projectGitPassword').value,
+        gitBranch: document.getElementById('projectGitBranch').value.trim() || 'main',
+        dockerfilePath: document.getElementById('projectDockerfile').value.trim() || 'Dockerfile',
+        port: Number(document.getElementById('projectPort').value),
+        envText: document.getElementById('projectEnv').value,
+      };
+    }
+
+    document.getElementById('validateGitBtn').addEventListener('click', async () => {
+      if (!currentProjectSlug) return;
+
+      const statusEl = document.getElementById('validateGitStatus');
+      const form = readProjectForm();
+      if (!form.gitUrl) {
+        statusEl.textContent = t('console.projectGitUrlRequired');
+        return;
+      }
+
+      document.getElementById('projectError').style.display = 'none';
+      statusEl.textContent = t('console.projectValidating');
+      clearProjectBranches();
+      try {
+        const body = { gitUrl: form.gitUrl };
+        if (form.gitUsername) {
+          body.gitUsername = form.gitUsername;
+          body.gitPassword = form.gitPassword;
+        }
+        const response = await fetch(`/api/apps/${currentProjectSlug}/git/validate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          statusEl.textContent = data.error || t('console.projectValidateFailed');
+          return;
+        }
+        const branches = Array.isArray(data.branches) ? data.branches : [];
+        statusEl.textContent = branches.length
+          ? t('console.projectValidateOk').replace('{count}', String(branches.length))
+          : t('console.projectNoBranches');
+        renderProjectBranches(branches, form.gitBranch);
+      } catch (error) {
+        statusEl.textContent = t('common.networkError');
+      }
+    });
+
+    document.getElementById('projectForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!currentProjectSlug) return;
+
+      document.getElementById('projectError').style.display = 'none';
+
+      const form = readProjectForm();
+      const env = {};
+      for (const rawLine of form.envText.split('\n')) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const index = line.indexOf('=');
+        if (index <= 0) {
+          showProjectError(t('console.backendEnvInvalid'));
+          return;
+        }
+        env[line.slice(0, index).trim()] = line.slice(index + 1);
+      }
+
+      const body = {
+        gitUrl: form.gitUrl,
+        gitUsername: form.gitUsername,
+        gitBranch: form.gitBranch,
+        dockerfilePath: form.dockerfilePath,
+        port: form.port,
+        env,
+      };
+      if (form.gitPassword) body.gitPassword = form.gitPassword;
+
+      try {
+        const response = await fetch(`/api/apps/${currentProjectSlug}/project-config`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          showProjectError(data.error || t('console.projectSaveFailed'));
+          return;
+        }
+        closeProjectModal();
+        showAppsNotice(t('console.projectSaved'));
+        await loadApps();
+      } catch (error) {
+        showProjectError(t('common.networkError'));
+      }
+    });
+
+    let appsNoticeTimer = null;
+
+    function showAppsNotice(message, type) {
+      const notice = document.getElementById('appsNotice');
+      notice.textContent = message;
+      notice.className = 'apps-notice' + (type === 'error' ? ' error' : '');
+      notice.style.display = 'block';
+      if (appsNoticeTimer) clearTimeout(appsNoticeTimer);
+      appsNoticeTimer = setTimeout(() => {
+        notice.style.display = 'none';
+        appsNoticeTimer = null;
+      }, 8000);
+    }
+
+    window.buildNow = async function(slug) {
+      try {
+        const response = await fetch(`/api/apps/${slug}/builds`, { method: 'POST' });
+        const data = await response.json().catch(() => ({}));
+        if (response.status !== 202) {
+          showAppsNotice(data.error || t('console.buildTriggerFailed'), 'error');
+          await loadApps();
+          return;
+        }
+        showAppsNotice(t('console.publishStarted'));
+        activeBuilds.add(slug);
+        await loadApps();
+      } catch (error) {
+        showAppsNotice(t('common.networkError'), 'error');
+      }
+    };
 
     window.backendAction = async function(slug, action) {
       try {
@@ -1837,34 +2151,6 @@
         section.innerHTML = `<div class="empty-state">${t('console.loadFailed')}</div>`;
       }
     }
-
-    window.showEnvModal = async function(slug) {
-      const envList = document.getElementById('envList');
-      envList.innerHTML = '';
-      document.getElementById('envModal').classList.add('active');
-
-      try {
-        const response = await fetch(`/api/apps/${slug}/env`);
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          envList.innerHTML = `<div class="empty-state">${escapeHtml(data.error || t('console.loadFailed'))}</div>`;
-          return;
-        }
-        if (!data.keys || data.keys.length === 0) {
-          envList.innerHTML = `<div class="empty-state">${t('console.envEmpty')}</div>`;
-          return;
-        }
-        envList.innerHTML = data.keys
-          .map(key => `<span class="env-key">${escapeHtml(key)}</span>`)
-          .join('');
-      } catch (error) {
-        envList.innerHTML = `<div class="empty-state">${t('common.networkError')}</div>`;
-      }
-    };
-
-    document.getElementById('closeEnvBtn').addEventListener('click', () => {
-      document.getElementById('envModal').classList.remove('active');
-    });
 
     window.showLogsModal = function(slug, deploymentNumber) {
       closeLogsModal();

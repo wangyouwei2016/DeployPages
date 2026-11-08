@@ -12,6 +12,7 @@ import {
   validateRuntimeInput,
 } from './backend-service.js';
 import { parseRuntimeConfig } from './k8s-templates.js';
+import { isCiEnabled } from './ci-service.js';
 
 const router = Router();
 
@@ -29,6 +30,10 @@ function serializeApp(app: any) {
     runtimeConfig: parseRuntimeConfig(app.runtime_config),
     siteUrl: `https://${app.slug}.${config.domains.site}`,
     activeVersionId: app.active_version_id,
+    ciStatus: app.ci_status ?? 'idle',
+    ciBuildUrl: app.ci_build_url ?? null,
+    ciError: app.ci_error ?? null,
+    gitConfigured: Boolean(app.git_url),
     createdAt: toIsoUtc(app.created_at),
   };
 }
@@ -39,6 +44,7 @@ router.get('/config', (req: Request, res: Response) => {
     siteDomain: config.domains.site,
     backendEnabled: config.backend.enabled,
     backendTiers: config.backend.enabled ? Object.keys(config.backend.tiers) : [],
+    backendBuildEnabled: config.backend.enabled && isCiEnabled(),
   });
 });
 

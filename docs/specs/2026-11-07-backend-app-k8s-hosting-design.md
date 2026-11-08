@@ -1,7 +1,7 @@
 # DeployPages 后端应用托管：独立 Kubernetes 集群 + NodePort + nginx 域名路由
 
-- 日期：2026-11-07（简化版）
-- 状态：设计已确认；集群与域名等前置由运维手工完成；未实施
+- 日期：2026-11-07（简化版）；2026-11-08 增补代码构建（平台 VM 本机构建 + ACR）
+- 状态：设计已确认；集群与域名等前置由运维手工完成；已实施
 - 范围：为平台增加「后端应用」类型；静态应用路径保持零回归。本文只做设计与实施计划，不修改代码、不创建云资源。
 - 取代：`2026-11-06-dynamic-app-hosting-appvm-design.md`（App VM + Docker agent）、`2026-11-04-dynamic-app-hosting-design.md`（单机 Docker + RDS）。旧稿保留为历史参考，不能与本方案叠加实施。
 - 关联 ADR：`0006-kubernetes-runtime-for-backend-apps.md`、`0007-app-id-is-identity-slug-is-mutable.md`、`0009-backend-apps-share-site-domain.md`（`0008` 已被取代）
@@ -10,7 +10,7 @@
 
 平台当前只托管静态文件：用户上传 zip，解压到 `/var/www/sites/<slug>/versions/<N>`，`current` 软链指向活跃版本，nginx 泛域名直接读盘。
 
-新增需求：用户可以创建「后端应用」，把已构建的容器镜像部署到**另一套独立 k8s 集群**，通过 NodePort 暴露，由平台 nginx 自动配置域名路由。
+新增需求：用户可以创建「后端应用」，把已构建的容器镜像部署到**另一套独立 k8s 集群**，通过 NodePort 暴露，由平台 nginx 自动配置域名路由。镜像既可以由用户手工提供 digest，也可以由平台**在自身所在的 VM 上构建**：项目配置提供 Git 与端口等信息，发布时平台 clone 仓库、`docker build`、推送 ACR，再用推送得到的 digest 直接部署到 k8s。
 
 本版方案的边界：
 
@@ -21,7 +21,8 @@
 本文的结论：
 
 - 用 k8s 取代旧稿的「单台 App VM + Docker + 特权 agent」。不引入 agent，平台进程通过受限 ServiceAccount 直接调用 k8s API。
-- 后端应用只接受**批准仓库中的不可变镜像 digest**；首版不做源码构建。
+- 后端应用只接受**批准仓库中的不可变镜像 digest**；平台在自身 VM 上执行 `git clone` + `docker build`，推送 ACR 后以 digest 部署。
+- 构建通道是**平台进程本机执行的构建任务**：用户在“项目配置”里维护 Git 地址、凭据、分支、Dockerfile 路径、程序端口和环境变量；Git 密码加密保存，发布时在临时目录 clone、构建、推送，结束后清理工作区和本地镜像。ACR 推送账号在平台 `.env` 中配置。
 - 每个后端应用一组 k8s 资源：1 个 Deployment（副本固定 1，`Recreate`）、1 个 NodePort Service、1 个 Secret，统一放在运维预置的 `deploypages` namespace，资源名用 `app-<App ID>`。
 - 入口仍由平台 VM 上的 nginx 承担：为每个后端应用生成精确 server 块 + upstream（列全部 k8s 节点 IP），由 root 窄权限助手原子写配置、`nginx -t`、reload，失败回滚。
 - 后端应用与静态应用共用现有站点域 `*.agentic-ai.ali.bba.cloud.bmw` 和同一 slug 命名空间；后端 slug 用精确 server 块压过静态泛域名块。
@@ -35,7 +36,7 @@
 | # | 决策 | 结论 |
 |---|---|---|
 | 1 | 运行时 | 独立 k8s 集群；旧 App VM / Docker agent 方案作废 |
-| 2 | 交付物 | 批准仓库的 `repo@sha256:...`；首版不构建源码 |
+| 2 | 交付物 | 批准仓库的 `repo@sha256:...`；平台可在自身 VM 上从 Git 构建、推送 ACR 并直接部署 digest |
 | 3 | 状态 | 后端应用无状态，不挂 PVC、不做备份与恢复 |
 | 4 | 使用者 | 管理员授予试点资格的用户，服务端强制校验 |
 | 5 | 副本模型 | 副本固定 1，`Recreate`，单写者 |
@@ -47,7 +48,7 @@
 | 11 | 入口故障转移 | 每应用 upstream 列全部节点 IP，`proxy_next_upstream` |
 | 12 | nginx 改配 | root 窄权限助手 + 固定模板；Node 进程无 sudo |
 | 13 | 删除 | 立即删除资源、路由与记录；不保留数据 |
-| 14 | 机密 | 环境变量只写 k8s Secret，平台不落库 |
+| 14 | 机密 | 环境变量只写 k8s Secret，平台不落库；仅应用所有者可在项目配置中读取回填 |
 | 15 | 网络与隔离 | 由运维在 namespace 层提供；平台不生成 NetworkPolicy |
 | 16 | 健康检查 | 用户端口 + 可选路径，只做 readiness，不做 liveness |
 | 17 | 日志 | 实时 tail + 最近 500 行；不落平台磁盘 |
@@ -233,10 +234,11 @@ spec:
 
 ### 5.5 环境变量
 
-- 用户在部署时提交环境变量；平台直接写入 k8s Secret `env-app-<appId>`，不落平台数据库，也不回显值。
-- Secret 只通过 `envFrom` 注入，不挂载文件；API 只返回变量名，管理员也读不到值。
+- 用户在“项目配置”里维护环境变量；保存时以界面提交的完整集合替换 k8s Secret `env-app-<appId>` 的内容：新增/修改直接写入，界面中删掉的变量从 Secret 中移除，全部清空则删除 Secret。变量不落平台数据库。
+- 每行一个 `KEY=VALUE`；空值表示空字符串，删除整行表示移除该变量。
+- 读取项目配置时，平台从 Secret 解码后把值回填给应用所有者（响应 `Cache-Control: no-store`），便于直接编辑；其他用户读不到该应用的配置。环境变量标题旁显示对应的 Secret 名称 `env-app-<appId>`。
 - 保留名禁止用户设置：`PORT`、`HOME`、`PATH`、`NODE_ENV`、`HOSTNAME`、`KUBERNETES_*`、`DEPLOYPAGES_*`。
-- 修改环境变量只能在重新部署时提交；未提交的键沿用现有 Secret。
+- 保存后立即更新 Secret，但运行中的 Pod 不会重启；新值在下次构建/部署创建新 Pod 时生效。
 - Secret 的静态加密与访问控制由运维在集群层负责；k8s Secret 默认只是 base64，不是加密。
 
 ### 5.6 镜像与拉取
@@ -246,7 +248,38 @@ spec:
 - 集群使用预置的 imagePullSecret；平台不保存、不转发用户仓库密码。
 - 镜像不存在、拉取失败表现为 `ImagePullBackOff` → readiness 超时 → 部署 failed，平台展示 Pod 事件。
 
-### 5.7 运维前置（手工完成，不属平台代码）
+### 5.7 代码构建（平台 VM 本机 + ACR）
+
+构建是可选的入口，产物仍然必须是批准仓库里的不可变 digest；部署路径不区分镜像来源。
+
+**项目配置**
+
+- 后端应用创建后，第一个操作是“项目配置”，保存构建与运行所需的设置：Git 地址、可选用户名/密码、分支（默认 `main`）、Dockerfile 路径（默认 `Dockerfile`）、程序端口、环境变量、数据卷路径（首版仅占位）。
+- “验证连接”用当前填写的凭据（未填密码时用已保存的）执行 `git ls-remote --heads <url>`，超时默认 10 秒，成功后返回分支列表供用户点选；凭据只在内存中用于本次校验。
+- Git 密码用 `BACKEND_CREDENTIAL_KEY`（32 字节，AES-256-GCM）加密后存 `apps.git_secret`；读取项目配置时把解密后的密码回填给应用所有者（响应带 `Cache-Control: no-store`），保存接口本身不回显密码，其他用户拿不到该应用配置。
+- 清除凭据的方式是用户名与密码都留空；修改用户名时必须同时提供新密码。
+- 程序端口保存到 `runtime_config`；保存后不重建现有 Pod，下次构建/部署时生效。NodePort 在应用生命周期内不变。
+- 用户名/密码只支持 http(s) 仓库；ssh/git 形式只支持公开访问。
+
+**发布流程**
+
+- 用户点击“发布”后，平台先把应用置为 `queued` 并返回 202，由后台队列执行构建（默认同时 1 个，`BACKEND_BUILD_CONCURRENCY`）。
+- 每个构建在 `BACKEND_BUILD_ROOT` 下创建临时工作区执行 `git clone --depth 1 --single-branch --branch <branch>`；http(s) 凭据通过 `GIT_ASKPASS` 临时脚本传入，不进入命令行参数。
+- 使用临时 `DOCKER_CONFIG` 目录执行 `docker login <registry> --password-stdin`（账号来自 `BACKEND_REGISTRY_USERNAME` / `BACKEND_REGISTRY_PASSWORD`），随后 `docker build -f <dockerfile> -t <repo>:<commit>`、`docker push`。
+- 用 `docker image inspect` 的 `RepoDigests` 解析出 `repo@sha256:...`；tag 使用 commit 前 12 位。
+- 推送成功后复用现有部署流程：校验 digest 与白名单、配额和并发，然后入队部署；若当前活跃部署已是同一 digest，则不追加记录，只补齐 `gitCommit`（幂等）。
+- 构建失败只更新应用的 CI 状态与错误信息（含最后一行命令错误），不产生部署记录，不影响当前运行版本。
+- 构建结束后删除临时工作区、临时 docker 配置与本地镜像；单次构建总超时 `BACKEND_BUILD_TIMEOUT_MS`（默认 15 分钟）。
+- 镜像仓库按 slug 自动派生：`BACKEND_REGISTRY_PREFIXES` 第一项 + `/` + slug。ACR 中同名命名空间需提前存在；该前缀同时受部署白名单约束。
+- 应用新增 `ci_status`（`idle|queued|building|success|failed`）、`ci_error`；部署记录新增 `git_commit`。平台重启时把残留的 `queued`/`building` 标记为失败。
+
+**边界**
+
+- 平台保存项目配置（Git 地址、分支、Dockerfile 路径、可选用户名和加密后的密码）；Git 密码以密文入库，ACR 推送账号只存在平台 `.env`，构建日志不落库（失败原因只保留一行摘要）。
+- 构建配置不全（镜像前缀、ACR 账号或密码任一缺失）时，控制台只显示手动镜像部署。
+- 平台不解析 Dockerfile、不做构建缓存；构建串行排队，资源与主机隔离由运维保障。
+
+### 5.8 运维前置（手工完成，不属平台代码）
 
 | 项 | 要求 |
 |---|---|
@@ -258,8 +291,10 @@ spec:
 | VPC | 平台 VM 可访问 k8s API 与节点 NodePort；NodePort 不对公网开放 |
 | DNS/证书 | 沿用现有 `*.agentic-ai.ali.bba.cloud.bmw` 泛域名与证书，无需新增 |
 | 网络隔离 | 如需默认拒绝或出站白名单，由运维在 namespace 层配置；平台不生成 NetworkPolicy |
+| 构建主机 | 平台 VM 需安装 `git` 与 `docker`，运行平台的服务账号可调用 docker（通常加入 docker 组）；预留构建磁盘空间（`BACKEND_BUILD_ROOT`），并能访问 Git 仓库与 ACR |
+| 推送凭据 | 平台 `.env` 配置 `BACKEND_REGISTRY_USERNAME` / `BACKEND_REGISTRY_PASSWORD`（ACR 推送账号），只用于构建时临时 `docker login` |
 
-### 5.8 平台连接 k8s 的方式
+### 5.9 平台连接 k8s 的方式
 
 二选一，同时配置时首次调用即报错：
 
@@ -268,7 +303,7 @@ spec:
 | kubeconfig 文件（推荐） | `K8S_KUBECONFIG=/etc/deploypages/kubeconfig`，文件 `chmod 600`；可用 `K8S_CONTEXT` 指定 context，默认用 `current-context` |
 | 显式凭据 | `K8S_API_URL` + `K8S_TOKEN` + `K8S_CA_CERT_PATH` |
 
-kubeconfig 支持 `token`、`tokenFile`、客户端证书（`client-certificate(-data)` / `client-key(-data)`）、basic auth、`certificate-authority(-data)` 与 `insecure-skip-tls-verify`；相对路径按 kubeconfig 所在目录解析。不支持 `exec` 凭据插件（kubelogin/browser 登录等）和 `auth-provider`，这两种情况会给出明确报错，需运维换成静态 token 或客户端证书。凭据只在首次调用时读取并缓存，轮换后需重启平台进程。`K8S_NAMESPACE` 决定目标命名空间（默认 `deploypages`），不取 kubeconfig context 里的 namespace。
+kubeconfig 支持 `token`、`tokenFile`、客户端证书（`client-certificate(-data)` / `client-key(-data)`）、basic auth、`certificate-authority(-data)` 与 `insecure-skip-tls-verify`；相对路径按 kubeconfig 所在目录解析。不支持 `exec` 凭据插件（kubelogin/browser 登录等）和 `auth-provider`，这两种情况会给出明确报错，需运维换成静态 token 或客户端证书。凭据只在首次调用时读取并缓存，轮换后需重启平台进程。目标命名空间固定为 `deploypages`（代码内硬编码，不读环境变量，也不取 kubeconfig context 里的 namespace）。
 
 ## 6. 控制面与数据模型
 
@@ -284,6 +319,17 @@ ALTER TABLE apps  ADD COLUMN backend_status TEXT NOT NULL DEFAULT 'none';  -- no
 ALTER TABLE apps  ADD COLUMN active_deployment_id INTEGER;
 ALTER TABLE apps  ADD COLUMN generation INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE apps  ADD COLUMN node_port INTEGER;
+ALTER TABLE apps  ADD COLUMN runtime_config TEXT;             -- JSON：port/healthPath/tier
+-- 项目配置；Git 密码以 AES-256-GCM 密文保存
+ALTER TABLE apps  ADD COLUMN git_url TEXT;
+ALTER TABLE apps  ADD COLUMN git_branch TEXT;
+ALTER TABLE apps  ADD COLUMN dockerfile_path TEXT;
+ALTER TABLE apps  ADD COLUMN git_username TEXT;
+ALTER TABLE apps  ADD COLUMN git_secret TEXT;
+ALTER TABLE apps  ADD COLUMN ci_status TEXT NOT NULL DEFAULT 'idle';  -- idle|queued|building|success|failed
+ALTER TABLE apps  ADD COLUMN ci_build_url TEXT;                      -- 历史字段，本机构建不再写入
+ALTER TABLE apps  ADD COLUMN ci_error TEXT;
+ALTER TABLE apps  ADD COLUMN ci_updated_at TEXT;
 ```
 
 ```sql
@@ -299,6 +345,8 @@ CREATE TABLE IF NOT EXISTS deployments (
   k8s_generation INTEGER,
   failure_reason TEXT,
   created_by INTEGER,
+  git_commit TEXT,                      -- 构建检出并部署的 commit
+  build_url TEXT,                       -- 历史字段，本机构建不再写入
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   started_at TEXT,
   finished_at TEXT,
@@ -311,7 +359,7 @@ CREATE TABLE IF NOT EXISTS deployments (
 - `apps.kind` 创建后不可变；`apps.node_port` 首次部署时分配，删除应用后释放。
 - 后端部署不再写 `versions`；静态版本 API 对 `kind=backend` 返回 409。
 - `deployments` 是追加式历史；回滚不修改旧记录，而是新增一条。应用删除时一并删除该应用的历史。
-- 环境变量只存在于 k8s Secret，平台数据库不保存名称或值。
+- 环境变量只存在于 k8s Secret，平台数据库不保存名称或值；读取项目配置时按需从 Secret 解码回填给所有者。Git 密码只保存密文，明文仅在读取配置、构建或校验时短暂驻留内存。
 - 没有资源账本：NodePort 记录在 `apps`，不存在需要跨应用保留的存储或备份对象。
 
 ### 6.2 状态机
@@ -352,16 +400,16 @@ backend_status: none → deploying → running
 
 1. 校验镜像 digest 与仓库前缀；校验配额与并发。
 2. 分配 NodePort（如尚未分配），追加 `deployments(status='queued')`，`generation++`。
-3. Worker 创建 Secret（本次提交的环境变量）、Service（NodePort）、Deployment。
+3. Worker 确保 Secret 存在（环境变量在项目配置保存时写入，未配置时创建空 Secret），按项目配置的端口创建 Service（NodePort）和 Deployment。
 4. 等待 readiness（最长 120 秒），同时观察 Pod 事件与崩溃循环。
-5. 成功：`deployments.status='ready'`、`apps.active_deployment_id`、`desired_state='running'`、`backend_status='running'`，由 nginx 助手添加路由。
+5. 成功：`deployments.status='ready'`、`apps.active_deployment_id`、`desired_state='running'`、`backend_status='running'`，由 nginx 助手按 slug 添加域名路由。
 6. 失败：`deployments.status='failed'`、`backend_status='failed'`，保留 Pod 供查日志，不添加路由（该 slug 仍落到静态泛域名 404）。
 
 ### 7.3 重新部署
 
 1. 追加新部署记录，保留旧记录。
 2. 将现有 Deployment 缩到 0，等待 Pod 退出（最多 60 秒）；确认旧写者停止。
-3. 更新 Secret（仅当本次提交了环境变量）、Deployment（新镜像 + 新配置）；端口与 NodePort 不变。
+3. 使用当前 `runtime_config`（新镜像、端口、健康路径）更新 Deployment；Secret 在项目配置保存时已更新；NodePort 不变。
 4. 等待 readiness；成功标记 ready、旧的标记 superseded；失败保持 failed，**不自动拉起旧镜像**。
 5. 部署期间 Service 没有 ready endpoint，nginx 返回 503 并由维护页接管；这是已接受的停机窗口。
 
@@ -459,9 +507,10 @@ server {
 | 威胁 | 控制 |
 |---|---|
 | 容器逃逸 / 提权 | non-root、只读根、cap-drop ALL、no-new-privileges、RuntimeDefault seccomp、无设备、无 hostPath |
-| 恶意镜像 | 仅批准仓库 + digest；不在业务节点构建；镜像扫描由仓库侧负责（首版不承诺） |
+| 恶意镜像 | 仅批准仓库 + digest；构建不在业务节点执行；镜像扫描由仓库侧负责（首版不承诺） |
+| 构建代码执行 | 用户 Dockerfile 在平台 VM 上执行，等价于执行用户代码；平台 VM 只额外授予 docker 调用权限，不放置其他高权限凭据。需要更强隔离时由运维把构建迁到独立主机 |
 | 机密泄漏 | 值只进 k8s Secret；API 只回显变量名；静态加密由运维在集群层负责 |
-| 用户凭据泄漏 | 不接收用户仓库凭据；只用集群预置 pull secret |
+| 用户凭据泄漏 | Git 密码加密入库、构建时经 `GIT_ASKPASS` 传入；ACR 推送账号只存 `.env`，构建时用临时 `DOCKER_CONFIG` 登录，结束即删除 |
 | 资源耗尽 | Pod limits、每用户配额、NodePort 保留区间 |
 | 跨应用网络 / 出站 | 由运维在 namespace 层配置；平台不生成策略，也不承诺隔离强度 |
 | 认证域 cookie 竞争 | 后端与静态、管理域同属 `cloud.bmw`；接受该风险，试点范围内使用 |
@@ -477,16 +526,21 @@ server {
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/apps` | 扩展 `kind`、`runtimeConfig`（端口、健康路径）、`tier`；`kind` 不可变 |
-| GET | `/api/apps/config` | 扩展 `backendEnabled`、可用档位 |
+| GET | `/api/apps/config` | 扩展 `backendEnabled`、可用档位、`backendBuildEnabled` |
 | GET | `/api/apps` | 扩展 `kind`、`backendStatus`、`siteUrl` |
 | PATCH | `/api/apps/:slug` | 静态应用可改标题和 slug；后端应用只能改标题，改 slug 返回 409 |
-| POST | `/api/apps/:slug/deployments` | `{image, env?}`，校验 digest/仓库/配额/并发，202 |
+| GET | `/api/apps/:slug/project-config` | 项目配置（Git/分支/Dockerfile/端口、回填的 Git 密码与环境变量值）、构建目标与启用状态；仅所有者可读 |
+| PATCH | `/api/apps/:slug/project-config` | 保存 Git 连接、分支、Dockerfile、程序端口与环境变量（整集合替换，缺省变量即删除）；密码加密入库，保存响应不回显密码 |
+| POST | `/api/apps/:slug/git/validate` | 用提交的凭据或已存凭据执行 `git ls-remote`，返回 `{ok, branches}` |
+| POST | `/api/apps/:slug/deployments` | `{image}`，校验 digest/仓库/配额/并发，202；端口与环境变量取自项目配置 |
 | GET | `/api/apps/:slug/deployments` | 部署历史、状态、镜像、时间 |
+| GET | `/api/apps/:slug/build` | 派生镜像仓库与构建启用状态 |
+| POST | `/api/apps/:slug/builds` | 按已保存的项目配置排队构建，202；未完成项目配置、已有构建或应用繁忙返回 409 |
 | GET | `/api/apps/:slug/deployments/:n/logs` | `?tail=500` 或 `?follow=1`（SSE）；只读当前/上次容器日志 |
 | POST | `/api/apps/:slug/rollback` | 扩展现有路由，按 kind 分支；后端用 `{deploymentNumber}`，追加新部署 |
 | POST | `/api/apps/:slug/stop` / `start` / `restart` | 202，幂等 |
 | GET | `/api/apps/:slug/status` | 轻量状态，供 2 秒轮询 |
-| GET | `/api/apps/:slug/env` | 从 Secret 读取变量名，值不可读；修改随部署提交 |
+| GET | `/api/apps/:slug/env` | 从 Secret 读取变量名，值不可读；修改通过项目配置保存 |
 | DELETE | `/api/apps/:slug` | 立即删除资源与记录；slug 可复用 |
 | GET | `/api/admin/backend` | NodePort 使用、失败部署、每用户配额 |
 | PUT | `/api/admin/users/:id/backend-pilot` | 授予/撤销试点资格 |
@@ -501,9 +555,12 @@ server {
 控制台：
 
 - 创建应用增加「静态 / 后端」选择；后端表单包含 slug、标题、内部端口、健康路径、资源档位。
-- 应用卡片按 `kind` 展示不同操作：后端显示状态胶囊、站点链接、部署（镜像 digest）、日志、环境变量、停止/启动/重启、回滚、删除。
+- 应用卡片按 `kind` 展示不同操作：后端第一个按钮是“项目配置”，随后是“发布”（CI 可用时）、手动部署镜像、部署历史、日志、停止/启动/重启、回滚、删除。
+- “项目配置”弹窗包含 Git 地址、用户名/密码（保存后回填，无需重复输入，清空用户名可移除凭据）、“验证连接”按钮与分支列表、分支、Dockerfile 路径、程序端口、环境变量、数据卷路径占位；保存成功后自动关闭弹窗并提示“下次构建或部署生效”，点击弹窗外空白处可关闭。
+- “发布”按钮在未保存 Git 配置时禁用；点击后提交构建并提示“发布已开始”，卡片显示排队/构建中；构建成功后自动部署，卡片展示站点链接，顶部提示发布完成与访问地址。
+- 构建状态 `queued`/`building` 显示进行中，`failed` 显示最近错误；手动部署只填写镜像 digest。
 - 日志查看器用 SSE，转义所有内容；显示最近 500 行。
-- 环境变量只显示名称；修改需在重新部署时提交。
+- 环境变量以 `KEY=VALUE` 多行文本展示在项目配置中，打开时回填已保存的值；编辑、增删行后保存即整体替换 Secret 内容。
 - 删除弹窗明确说明「应用会立即停止并删除，容器内数据不可恢复，slug 可被他人复用」。
 - 后端应用的重命名弹窗隐藏 slug 字段，仅允许改标题；更换访问地址需删除重建。
 - 后端应用需在 UI 上重复提示「无持久存储」。
@@ -543,7 +600,16 @@ server {
 
 **验收**：重新部署与回滚正确切换镜像；任意时刻只有一个写者；删除后资源清理干净、slug 可复用；浏览器完成全部主流程和错误流程。
 
-### P3：上线与加固
+### P3：代码构建（可选）
+
+- [ ] 平台 VM 安装 `git`/`docker`，服务账号可调用 docker；创建 ACR 命名空间并配置推送账号。
+- [ ] 平台增加构建配置、本机构建执行器（clone/build/push/digest）、构建队列、同 digest 幂等部署。
+- [ ] “项目配置”保存 Git/分支/Dockerfile/端口/环境变量，Git 密码加密保存；“验证连接”返回分支列表。
+- [ ] 控制台“发布”、排队/构建中状态、完成与失败提示、部署记录中的 commit 与中英文案。
+
+**验收**：项目配置保存后发布；Git 构建成功后自动部署并通过 slug 域名访问；构建失败只回写状态、不影响当前运行版本；同一 digest 不追加部署记录；构建配置未启用时手动镜像部署照常可用。
+
+### P4：上线与加固
 
 - [ ] 节点故障演练与运行手册（人工恢复，不承诺自动迁移）。
 - [ ] 容量/告警调优。
@@ -554,7 +620,7 @@ server {
 
 | 层次 | 必须覆盖 |
 |---|---|
-| 单元/API | kind 边界、试点资格、越权、配额、digest 校验、并发 409、静态 slug 改名/复用、后端改 slug 被拒 |
+| 单元/API | kind 边界、试点资格、越权、配额、digest 校验、并发 409、静态 slug 改名/复用、后端改 slug 被拒；构建配置校验、构建参数、成功/失败/幂等部署、仓库白名单 |
 | k8s | 资源模板无 privileged/hostPath/hostNetwork/持久卷；单副本；Recreate；readiness；NodePort 稳定；删除后资源消失 |
 | 机密 | API 不回显、日志脱敏、Pod 无 SA token |
 | 路由 | `nginx -t`、精确匹配优先、未知 slug 404、reload 失败回滚、WebSocket/SSE、维护页 |
@@ -569,8 +635,9 @@ server {
 1. 节点内网 IP 清单与 NodePort 保留区间。
 2. 镜像仓库前缀白名单与预置 imagePullSecret。
 3. 平台 VM → k8s API / NodePort 的 VPC 路由与安全组。
-4. namespace 级 kubeconfig（权限范围见 5.7）。
+4. namespace 级 kubeconfig（权限范围见 5.9）。
 5. 试点用户名单、每用户资源上限与预期应用数。
+6. （启用代码构建时）平台 VM 的 git/docker 与构建磁盘、ACR 命名空间、`BACKEND_REGISTRY_USERNAME/PASSWORD`。
 
 **主要风险：**
 
@@ -580,6 +647,7 @@ server {
 - NodePort 走 VPC HTTP，内网链路未加密；依赖运维网络安全边界。
 - 后端与静态、管理域同属 `cloud.bmw`，cookie 竞争面存在；试点范围外使用前必须重评（ADR-0009）。
 - 共享 namespace 的隔离弱于每应用 namespace，且网络策略由运维掌握。
+- 平台 VM 执行用户仓库中的 Dockerfile，等同于执行用户代码；平台 VM 因此必须视为构建主机，只授予 docker 调用权限，不放置其他高权限凭据；需要更强隔离时迁到独立构建主机。
 
 ## 15. 代码落点
 
@@ -587,9 +655,10 @@ server {
 
 | 文件 | 调整 |
 |---|---|
-| `src/migrate.ts` | `users.can_deploy_backend`、`apps.kind/desired_state/backend_status/active_deployment_id/generation/node_port`、`deployments` |
-| `src/config.ts` | k8s API、节点 IP、NodePort 区间、仓库白名单、资源档位、配额 |
-| `src/apps-routes.ts` | 创建时 kind/配额；改名更新路由；删除走生命周期 |
+| `src/migrate.ts` | `users.can_deploy_backend`、`apps.kind/desired_state/backend_status/active_deployment_id/generation/node_port/runtime_config/git_*`、`deployments` |
+| `src/config.ts` | k8s API、节点 IP、NodePort 区间、仓库白名单、资源档位、配额；`BACKEND_CREDENTIAL_KEY`、构建根目录/超时/并发、仓库推送账号、Git 校验超时 |
+| `src/apps-routes.ts` | 创建时 kind/配额；改名更新路由；删除走生命周期；配置接口返回 `backendBuildEnabled` |
+| `src/backend-routes.ts` | 后端状态/部署/日志/环境变量/构建触发；序列化 CI 字段 |
 | `src/versions-routes.ts` | 后端应用拒绝静态版本接口 |
 | `src/admin-routes.ts` | 试点开关、后端应用列表、用户删除联动 |
 | `src/quota-routes.ts` | 后端资源用量 |
@@ -602,9 +671,11 @@ server {
 - `src/k8s-client.ts`、`src/k8s-connection.ts`、`src/kubeconfig.ts`、`src/k8s-templates.ts`、`src/nodeport-allocator.ts`
 - `src/backend-routes.ts`、`src/backend-deploy.ts`、`src/backend-reconciler.ts`
 - `src/backend-secrets.ts`、`src/backend-quota.ts`
+- `src/build-runner.ts`、`src/ci-service.ts`
+- `src/project-config.ts`、`src/credential-crypto.ts`、`src/git-validate.ts`
 - `src/nginx-router-client.ts`
 - `deploy/nginx-router/`（root 助手、固定模板、systemd unit、Unix socket 权限）
-- 测试：`backend-*.test.ts`、`nginx-router.test.ts`、静态回归测试
+- 测试：`backend-*.test.ts`、`build-runner.test.ts`、`nginx-router.test.ts`、静态回归测试
 
 **文档：**
 
@@ -612,7 +683,7 @@ server {
 
 ## 16. 非目标
 
-- 源码 ZIP 构建、Git 集成、CI 流水线。
+- 源码 ZIP 构建；平台内自建构建集群（构建仅在平台本机串行执行，需要横向扩展时再引入独立构建服务）。
 - 持久卷、持久数据、备份与恢复、数据库代管。
 - 每应用独立域名、自定义域名、路径路由。
 - 蓝绿、自动扩缩容、多副本、自动跨节点迁移、liveness。

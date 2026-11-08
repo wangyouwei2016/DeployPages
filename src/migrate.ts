@@ -59,6 +59,15 @@ const appColumns: Array<[string, string]> = [
   ['generation', 'INTEGER NOT NULL DEFAULT 0'],
   ['node_port', 'INTEGER'],
   ['runtime_config', 'TEXT'],
+  ['git_url', 'TEXT'],
+  ['git_branch', 'TEXT'],
+  ['dockerfile_path', 'TEXT'],
+  ['git_username', 'TEXT'],
+  ['git_secret', 'TEXT'], // AES-GCM encrypted Git password; platform never stores plaintext
+  ['ci_status', `TEXT NOT NULL DEFAULT 'idle'`], // idle|queued|building|success|failed
+  ['ci_build_url', 'TEXT'],
+  ['ci_error', 'TEXT'],
+  ['ci_updated_at', 'TEXT'],
 ];
 for (const [column, definition] of appColumns) {
   try {
@@ -100,6 +109,20 @@ db.exec(`
 `);
 
 db.exec(`CREATE INDEX IF NOT EXISTS idx_deployments_app_id ON deployments(app_id)`);
+
+const deploymentColumns: Array<[string, string]> = [
+  ['git_commit', 'TEXT'],
+  ['build_url', 'TEXT'],
+];
+for (const [column, definition] of deploymentColumns) {
+  try {
+    db.exec(`ALTER TABLE deployments ADD COLUMN ${column} ${definition}`);
+  } catch (e: any) {
+    if (!e.message.includes('duplicate column name')) {
+      throw e;
+    }
+  }
+}
 
 
 // Create index for faster lookups

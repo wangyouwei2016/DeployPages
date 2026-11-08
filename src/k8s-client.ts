@@ -43,7 +43,7 @@ export interface K8sService {
 export interface K8sApi {
   applyDeployment(manifest: Record<string, unknown>): Promise<void>;
   applyService(manifest: Record<string, unknown>): Promise<void>;
-  applySecret(manifest: Record<string, unknown>): Promise<void>;
+  applySecret(manifest: Record<string, unknown>, removeKeys?: string[]): Promise<void>;
   getSecret(name: string): Promise<{ data?: Record<string, string> } | null>;
   getDeployment(name: string): Promise<K8sDeployment | null>;
   getService(name: string): Promise<K8sService | null>;
@@ -75,8 +75,26 @@ class HttpK8sApi implements K8sApi {
     await this.apply(corePath(this.namespace, 'services'), manifest);
   }
 
-  async applySecret(manifest: Record<string, unknown>): Promise<void> {
-    await this.apply(corePath(this.namespace, 'secrets'), manifest);
+  async applySecret(manifest: Record<string, unknown>, removeKeys: string[] = []): Promise<void> {
+    if (removeKeys.length === 0) {
+      await this.apply(corePath(this.namespace, 'secrets'), manifest);
+      return;
+    }
+    const name = (manifest.metadata as { name?: string } | undefined)?.name;
+    if (!name) throw new Error('manifest metadata.name is required');
+    const removed = Object.fromEntries(removeKeys.map(key => [key, null]));
+    const patch = await this.json(
+      'PATCH',
+      `${corePath(this.namespace, 'secrets')}/${name}`,
+      { ...manifest, data: removed },
+      'application/merge-patch+json',
+    );
+    if (patch.status === 404) {
+      const create = await this.json('POST', corePath(this.namespace, 'secrets'), manifest);
+      this.ensureOk(create, `create ${name}`);
+      return;
+    }
+    this.ensureOk(patch, `update ${name}`);
   }
 
   async getSecret(name: string): Promise<{ data?: Record<string, string> } | null> {

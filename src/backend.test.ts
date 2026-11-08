@@ -32,6 +32,19 @@ import {
 } from './backend-service.js';
 import { reconcileBackendApps } from './backend-reconciler.js';
 import { KubeConnectionError } from './k8s-connection.js';
+import {
+  BuildError,
+  setBuildRunnerForTests,
+  type BuildRequest,
+  type BuildResult,
+  type BuildRunner,
+} from './build-runner.js';
+import { validateBuildConfig, waitForBuildQueue } from './ci-service.js';
+import {
+  setGitValidatorForTests,
+  type GitAuth,
+  type GitValidator,
+} from './git-validate.js';
 
 const digest = 'a'.repeat(64);
 const secondDigest = 'b'.repeat(64);
@@ -80,7 +93,12 @@ class FakeK8sApi implements K8sApi {
     const metadata = manifest.metadata as { name: string };
     const stringData = (manifest.stringData as Record<string, string>) ?? {};
     this.secrets.set(metadata.name, {
-      data: Object.fromEntries(Object.keys(stringData).map(key => [key, ''])),
+      data: Object.fromEntries(
+        Object.entries(stringData).map(([key, value]) => [
+          key,
+          Buffer.from(value, 'utf8').toString('base64'),
+        ]),
+      ),
     });
   }
 
@@ -163,6 +181,9 @@ describe('backend hosting', () => {
     nodePort: { ...config.backend.nodePort },
     deployTimeoutMs: config.backend.deployTimeoutMs,
     pollIntervalMs: config.backend.pollIntervalMs,
+    credentialKey: config.backend.build.credentialKey,
+    registryUsername: config.backend.build.registryUsername,
+    registryPassword: config.backend.build.registryPassword,
   };
 
   let fakeApi: FakeK8sApi;
@@ -179,6 +200,9 @@ describe('backend hosting', () => {
     config.backend.nodePort = { min: 30000, max: 30003 };
     config.backend.deployTimeoutMs = 500;
     config.backend.pollIntervalMs = 5;
+    config.backend.build.credentialKey = 'a'.repeat(64);
+    config.backend.build.registryUsername = 'acr-push';
+    config.backend.build.registryPassword = 'acr-secret';
   });
 
   afterAll(() => {
@@ -188,6 +212,9 @@ describe('backend hosting', () => {
     config.backend.nodePort = original.nodePort;
     config.backend.deployTimeoutMs = original.deployTimeoutMs;
     config.backend.pollIntervalMs = original.pollIntervalMs;
+    config.backend.build.credentialKey = original.credentialKey;
+    config.backend.build.registryUsername = original.registryUsername;
+    config.backend.build.registryPassword = original.registryPassword;
   });
 
   beforeEach(async () => {
@@ -217,6 +244,7 @@ describe('backend hosting', () => {
   });
 
   afterEach(async () => {
+    await waitForBuildQueue();
     await waitForBackendOperations();
     resetRouterSyncStateForTests();
     setK8sApiForTests(null);
@@ -241,15 +269,24 @@ describe('backend hosting', () => {
     return response.body.app.id;
   }
 
-  async function deploy(slug: string, ref = image, env?: Record<string, string>) {
+  async function deploy(slug: string, ref = image) {
     const response = await request(app)
       .post(`/api/apps/${slug}/deployments`)
       .set('Cookie', userCookie)
-      .send(env ? { image: ref, env } : { image: ref });
+      .send({ image: ref });
     expect(response.status).toBe(202);
     await waitForBackendOperations();
     return response;
   }
+
+  async function saveProject(slug: string, body: Record<string, unknown>) {
+    return request(app)
+      .patch(`/api/apps/${slug}/project-config`)
+      .set('Cookie', userCookie)
+      .send(body);
+  }
+
+  const gitUrl = 'https://git.example.com/team/api.git';
 
   describe('image validation', () => {
     it('accepts immutable references from allowlisted registries', () => {
@@ -419,9 +456,16 @@ describe('backend hosting', () => {
   });
 
   describe('deployment lifecycle', () => {
-    it('deploys an image, exposes the app, and stores env names only', async () => {
+    it('deploys an image, exposes the app, and keeps env values only in the Secret', async () => {
       const appId = await createBackendApp();
-      const response = await deploy('api-app', image, { API_KEY: 'secret', DATABASE_URL: 'postgres://db' });
+      const saved = await saveProject('api-app', {
+        gitUrl,
+        env: { API_KEY: 'secret', DATABASE_URL: 'postgres://db' },
+      });
+      expect(saved.status).toBe(200);
+      expect(saved.body.config.env).toEqual({ API_KEY: 'secret', DATABASE_URL: 'postgres://db' });
+
+      const response = await deploy('api-app');
       expect(response.body.deployment.deploymentNumber).toBe(1);
 
       const appRow = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
@@ -436,6 +480,7 @@ describe('backend hosting', () => {
 
       const secret = fakeApi.secrets.get(`env-app-${appId}`);
       expect(Object.keys(secret?.data ?? {}).sort()).toEqual(['API_KEY', 'DATABASE_URL']);
+      expect(Buffer.from(secret!.data!.API_KEY, 'base64').toString('utf8')).toBe('secret');
       expect(fakeApi.services.get(`app-${appId}-svc`)).toBeTruthy();
       expect(fakeApi.appliedDeployments.at(-1)?.spec.template.spec.containers[0].image).toBe(image);
 
@@ -457,26 +502,22 @@ describe('backend hosting', () => {
       ]);
     });
 
-    it('redeploys on a new container port while keeping the NodePort', async () => {
+    it('applies a new container port on the next deployment while keeping the NodePort', async () => {
       const appId = await createBackendApp();
       await deploy('api-app');
 
-      const invalid = await request(app)
-        .post('/api/apps/api-app/deployments')
-        .set('Cookie', userCookie)
-        .send({ image: secondImage, port: 80 });
+      const invalid = await saveProject('api-app', { gitUrl, port: 80 });
       expect(invalid.status).toBe(400);
 
-      const response = await request(app)
-        .post('/api/apps/api-app/deployments')
-        .set('Cookie', userCookie)
-        .send({ image: secondImage, port: 9090 });
-      expect(response.status).toBe(202);
-      await waitForBackendOperations();
+      const saved = await saveProject('api-app', { gitUrl, port: 9090 });
+      expect(saved.status).toBe(200);
+      expect(saved.body.config.port).toBe(9090);
 
       const appRow = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
       expect(appRow.node_port).toBe(30000);
       expect(JSON.parse(appRow.runtime_config)).toMatchObject({ port: 9090 });
+
+      await deploy('api-app', secondImage);
 
       const service = fakeApi.services.get(`app-${appId}-svc`) as any;
       expect(service.spec.ports[0]).toMatchObject({ port: 9090, targetPort: 9090, nodePort: 30000 });
@@ -742,6 +783,391 @@ describe('backend hosting', () => {
       expect(deployment.status).toBe('ready');
       expect(appRow.backend_status).toBe('running');
       expect(appRow.active_deployment_id).toBe(deploymentId);
+    });
+  });
+
+  describe('project configuration', () => {
+    const branches = ['main', 'release'];
+    const authCalls: GitAuth[] = [];
+    const fakeValidator: GitValidator = {
+      async validate(_url, auth) {
+        authCalls.push(auth);
+        return { branches };
+      },
+    };
+
+    beforeEach(() => {
+      authCalls.length = 0;
+      setGitValidatorForTests(fakeValidator);
+    });
+
+    afterEach(() => {
+      setGitValidatorForTests(null);
+    });
+
+    it('lists branches after validating a repository with transient credentials', async () => {
+      await createBackendApp();
+
+      const response = await request(app)
+        .post('/api/apps/api-app/git/validate')
+        .set('Cookie', userCookie)
+        .send({ gitUrl, gitUsername: 'builder', gitPassword: 'git-secret' });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ ok: true, branches });
+      expect(authCalls).toEqual([{ username: 'builder', password: 'git-secret' }]);
+    });
+
+    it('validates with the stored credentials when the password is omitted', async () => {
+      await createBackendApp();
+      await saveProject('api-app', { gitUrl, gitUsername: 'builder', gitPassword: 'git-secret' });
+      authCalls.length = 0;
+
+      const response = await request(app)
+        .post('/api/apps/api-app/git/validate')
+        .set('Cookie', userCookie)
+        .send({ gitUrl });
+
+      expect(response.status).toBe(200);
+      expect(authCalls).toEqual([{ username: 'builder', password: 'git-secret' }]);
+    });
+
+    it('stores Git credentials encrypted and only reveals them to the owner', async () => {
+      const appId = await createBackendApp();
+
+      const saved = await saveProject('api-app', {
+        gitUrl,
+        gitUsername: 'builder',
+        gitPassword: 's3cr3t-token',
+        gitBranch: 'release',
+        dockerfilePath: 'docker/Dockerfile',
+      });
+
+      expect(saved.status).toBe(200);
+      expect(saved.body.config).toMatchObject({
+        gitUrl,
+        gitBranch: 'release',
+        dockerfilePath: 'docker/Dockerfile',
+        gitUsername: 'builder',
+      });
+      expect(JSON.stringify(saved.body)).not.toContain('s3cr3t-token');
+
+      const appRow = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
+      expect(appRow.git_secret).toMatch(/^v1:/);
+      expect(appRow.git_secret).not.toContain('s3cr3t-token');
+
+      const config = await request(app)
+        .get('/api/apps/api-app/project-config')
+        .set('Cookie', userCookie);
+      expect(config.status).toBe(200);
+      expect(config.body.config.gitPassword).toBe('s3cr3t-token');
+      expect(config.headers['cache-control']).toBe('no-store');
+
+      const otherUser = await request(app)
+        .get('/api/apps/api-app/project-config')
+        .set('Cookie', adminCookie);
+      expect(otherUser.status).toBe(403);
+
+      const listed = await request(app).get('/api/apps').set('Cookie', userCookie);
+      expect(listed.body.apps[0].gitConfigured).toBe(true);
+    });
+
+    it('replaces environment variables and deletes removed keys', async () => {
+      const appId = await createBackendApp();
+
+      await saveProject('api-app', {
+        gitUrl,
+        env: { API_KEY: 'one', DB_URL: 'postgres://one' },
+      });
+      const second = await saveProject('api-app', {
+        gitUrl,
+        env: { API_KEY: 'two' },
+      });
+      expect(second.status).toBe(200);
+      expect(second.body.config.env).toEqual({ API_KEY: 'two' });
+
+      const secret = fakeApi.secrets.get(`env-app-${appId}`)!;
+      expect(Object.keys(secret.data ?? {})).toEqual(['API_KEY']);
+      expect(Buffer.from(secret.data!.API_KEY, 'base64').toString('utf8')).toBe('two');
+
+      const cleared = await saveProject('api-app', { gitUrl, env: {} });
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.config.env).toEqual({});
+      expect(fakeApi.secrets.has(`env-app-${appId}`)).toBe(false);
+
+      const rejected = await saveProject('api-app', {
+        gitUrl,
+        env: { 'bad-name': 'x' },
+      });
+      expect(rejected.status).toBe(400);
+      expect(rejected.body.error).toMatch(/bad-name/);
+    });
+
+    it('returns saved environment values so the owner can edit them', async () => {
+      const appId = await createBackendApp();
+      await saveProject('api-app', {
+        gitUrl,
+        env: { API_KEY: 'secret', DB_URL: 'postgres://db' },
+      });
+
+      const config = await request(app)
+        .get('/api/apps/api-app/project-config')
+        .set('Cookie', userCookie);
+      expect(config.status).toBe(200);
+      expect(config.body.config.env).toEqual({ API_KEY: 'secret', DB_URL: 'postgres://db' });
+      expect(config.body.config.envSecretName).toBe(`env-app-${appId}`);
+    });
+
+    it('clears stored credentials when username and password are both empty', async () => {
+      const appId = await createBackendApp();
+      await saveProject('api-app', { gitUrl, gitUsername: 'builder', gitPassword: 'git-secret' });
+
+      const cleared = await saveProject('api-app', { gitUrl, gitUsername: '' });
+
+      expect(cleared.status).toBe(200);
+      expect(cleared.body.config).toMatchObject({ gitUsername: '' });
+      const appRow = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
+      expect(appRow.git_secret).toBe(null);
+      expect(appRow.git_username).toBe(null);
+    });
+
+    it('rejects credentials for non-http URLs and changing the username without a password', async () => {
+      await createBackendApp();
+
+      const ssh = await saveProject('api-app', {
+        gitUrl: 'git@git.example.com:team/api.git',
+        gitUsername: 'builder',
+        gitPassword: 'git-secret',
+      });
+      expect(ssh.status).toBe(400);
+      expect(ssh.body.error).toMatch(/http\(s\)/);
+
+      await saveProject('api-app', { gitUrl, gitUsername: 'builder', gitPassword: 'git-secret' });
+      const changed = await saveProject('api-app', { gitUrl, gitUsername: 'other' });
+      expect(changed.status).toBe(400);
+      expect(changed.body.error).toMatch(/changing the username/i);
+    });
+  });
+
+  describe('publish pipeline', () => {
+    const builtDigest = `sha256:${'c'.repeat(64)}`;
+    const builtImage = `registry.example.com/api-app@${builtDigest}`;
+    const buildCommit = 'abcdef1234567890';
+
+    class FakeBuildRunner implements BuildRunner {
+      calls: BuildRequest[] = [];
+      result: BuildResult = { imageRef: builtImage, digest: builtDigest, commit: buildCommit, log: '' };
+      error: Error | null = null;
+      gate: Promise<void> | null = null;
+      release: (() => void) | null = null;
+
+      hold(): void {
+        this.gate = new Promise(resolve => {
+          this.release = resolve;
+        });
+      }
+
+      async build(request: BuildRequest): Promise<BuildResult> {
+        this.calls.push(request);
+        if (this.gate) await this.gate;
+        if (this.error) throw this.error;
+        return this.result;
+      }
+    }
+
+    let runner: FakeBuildRunner;
+
+    function build(slug = 'api-app') {
+      return request(app).post(`/api/apps/${slug}/builds`).set('Cookie', userCookie);
+    }
+
+    async function finishBuilds(): Promise<void> {
+      await waitForBuildQueue();
+      await waitForBackendOperations();
+    }
+
+    beforeEach(() => {
+      runner = new FakeBuildRunner();
+      setBuildRunnerForTests(runner);
+    });
+
+    afterEach(() => {
+      setBuildRunnerForTests(null);
+    });
+
+    it('validates repository, branch, and Dockerfile settings', () => {
+      expect(validateBuildConfig({ gitUrl: 'https://git.example.com/team/api.git' })).toEqual({
+        gitUrl: 'https://git.example.com/team/api.git',
+        gitBranch: 'main',
+        dockerfilePath: 'Dockerfile',
+      });
+      expect(
+        validateBuildConfig({
+          gitUrl: 'git@git.example.com:team/api.git',
+          gitBranch: 'release/1.0',
+          dockerfilePath: 'docker/Dockerfile',
+        }),
+      ).toEqual({
+        gitUrl: 'git@git.example.com:team/api.git',
+        gitBranch: 'release/1.0',
+        dockerfilePath: 'docker/Dockerfile',
+      });
+      expect(() => validateBuildConfig({ gitUrl: 'ftp://git.example.com/api.git' })).toThrow(BackendError);
+      expect(() =>
+        validateBuildConfig({ gitUrl: 'https://git.example.com/api.git', gitBranch: 'bad branch' }),
+      ).toThrow(BackendError);
+      expect(() =>
+        validateBuildConfig({ gitUrl: 'https://git.example.com/api.git', dockerfilePath: '../Dockerfile' }),
+      ).toThrow(BackendError);
+      expect(() =>
+        validateBuildConfig({ gitUrl: 'https://git.example.com/api.git', dockerfilePath: '/Dockerfile' }),
+      ).toThrow(BackendError);
+      expect(() =>
+        validateBuildConfig({ gitUrl: 'https://git.example.com/api.git', dockerfilePath: 'docker\\Dockerfile' }),
+      ).toThrow(BackendError);
+    });
+
+    it('exposes the derived image repository', async () => {
+      await createBackendApp();
+
+      const response = await request(app).get('/api/apps/api-app/build').set('Cookie', userCookie);
+
+      expect(response.status).toBe(200);
+      expect(response.body.build).toMatchObject({
+        enabled: true,
+        imageRepo: 'registry.example.com/api-app',
+        gitBranch: 'main',
+        dockerfilePath: 'Dockerfile',
+      });
+
+      const configResponse = await request(app).get('/api/apps/config').set('Cookie', userCookie);
+      expect(configResponse.body.backendBuildEnabled).toBe(true);
+    });
+
+    it('builds with the saved project configuration, pushes, and deploys the digest', async () => {
+      await createBackendApp();
+      const saved = await saveProject('api-app', {
+        gitUrl,
+        gitBranch: 'release',
+        dockerfilePath: 'docker/Dockerfile',
+        gitUsername: 'builder',
+        gitPassword: 'git-secret',
+      });
+      expect(saved.status).toBe(200);
+
+      const response = await build();
+
+      expect(response.status).toBe(202);
+      expect(response.body).toMatchObject({
+        status: 'queued',
+        build: { imageRepo: 'registry.example.com/api-app' },
+      });
+
+      await finishBuilds();
+
+      expect(runner.calls).toEqual([
+        {
+          appId: expect.any(Number),
+          gitUrl,
+          gitBranch: 'release',
+          dockerfilePath: 'docker/Dockerfile',
+          imageRepo: 'registry.example.com/api-app',
+          gitCredentials: { username: 'builder', password: 'git-secret' },
+        },
+      ]);
+
+      const deployment = db.prepare('SELECT * FROM deployments').get() as any;
+      expect(deployment).toMatchObject({
+        status: 'ready',
+        image_ref: builtImage,
+        image_digest: builtDigest,
+        git_commit: buildCommit,
+      });
+      const appRow = db.prepare('SELECT * FROM apps WHERE slug = ?').get('api-app') as any;
+      expect(appRow).toMatchObject({
+        ci_status: 'success',
+        active_deployment_id: deployment.id,
+        backend_status: 'running',
+        git_branch: 'release',
+      });
+      expect(appRow.git_secret).toMatch(/^v1:/);
+      expect(appRow.git_secret).not.toContain('git-secret');
+    });
+
+    it('rejects builds before the project configuration is saved', async () => {
+      await createBackendApp();
+
+      const response = await build();
+
+      expect(response.status).toBe(409);
+      expect(response.body.error).toMatch(/project configuration/i);
+      expect(runner.calls).toEqual([]);
+    });
+
+    it('rejects a second build while one is running', async () => {
+      await createBackendApp();
+      await saveProject('api-app', { gitUrl });
+      runner.hold();
+
+      expect((await build()).status).toBe(202);
+      const second = await build();
+      expect(second.status).toBe(409);
+      expect(second.body.error).toMatch(/already in progress/i);
+
+      runner.release?.();
+      await finishBuilds();
+    });
+
+    it('records failed builds without deploying', async () => {
+      await createBackendApp();
+      await saveProject('api-app', { gitUrl });
+      runner.error = new BuildError('docker build failed: exit 1');
+
+      expect((await build()).status).toBe(202);
+      await finishBuilds();
+
+      const appRow = db.prepare('SELECT * FROM apps WHERE slug = ?').get('api-app') as any;
+      expect(appRow).toMatchObject({
+        ci_status: 'failed',
+        ci_error: 'docker build failed: exit 1',
+        backend_status: 'none',
+      });
+      const count = db.prepare('SELECT COUNT(*) AS count FROM deployments').get() as any;
+      expect(count.count).toBe(0);
+    });
+
+    it('skips deployment when the active deployment already runs the same digest', async () => {
+      await createBackendApp();
+      await saveProject('api-app', { gitUrl });
+      await deploy('api-app', builtImage);
+
+      expect((await build()).status).toBe(202);
+      await finishBuilds();
+
+      const count = db.prepare('SELECT COUNT(*) AS count FROM deployments').get() as any;
+      expect(count.count).toBe(1);
+      const deployment = db.prepare('SELECT * FROM deployments').get() as any;
+      expect(deployment).toMatchObject({ image_digest: builtDigest, git_commit: buildCommit });
+    });
+
+    it('rejects build results outside the approved registry', async () => {
+      await createBackendApp();
+      await saveProject('api-app', { gitUrl });
+      runner.result = {
+        imageRef: `other.example.com/team/api@sha256:${builtDigest}`,
+        digest: builtDigest,
+        commit: buildCommit,
+        log: '',
+      };
+
+      expect((await build()).status).toBe(202);
+      await finishBuilds();
+
+      const appRow = db.prepare('SELECT * FROM apps WHERE slug = ?').get('api-app') as any;
+      expect(appRow.ci_status).toBe('failed');
+      expect(appRow.ci_error).toMatch(/approved registry/i);
+      const count = db.prepare('SELECT COUNT(*) AS count FROM deployments').get() as any;
+      expect(count.count).toBe(0);
     });
   });
 

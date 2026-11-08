@@ -1,0 +1,271 @@
+import { spawn } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { config } from './config.js';
+import { ensureGitAskpass } from './git-validate.js';
+
+export interface BuildRequest {
+  appId: number;
+  gitUrl: string;
+  gitBranch: string;
+  dockerfilePath: string;
+  imageRepo: string;
+  gitCredentials: { username: string; password: string } | null;
+}
+
+export interface BuildResult {
+  imageRef: string;
+  digest: string;
+  commit: string;
+  log: string;
+}
+
+export interface BuildRunner {
+  build(request: BuildRequest): Promise<BuildResult>;
+}
+
+export class BuildError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BuildError';
+  }
+}
+
+const OUTPUT_LIMIT = 64 * 1024;
+const LOG_LIMIT = 400;
+
+export function registryOf(imageRepo: string): string {
+  return imageRepo.split('/')[0];
+}
+
+export function parseRepoDigest(raw: string, imageRepo: string): string {
+  let entries: unknown;
+  try {
+    entries = JSON.parse(raw);
+  } catch {
+    entries = null;
+  }
+  const match = Array.isArray(entries)
+    ? entries.find(entry => typeof entry === 'string' && entry.startsWith(`${imageRepo}@`))
+    : undefined;
+  const digest = typeof match === 'string' ? match.slice(imageRepo.length + 1) : '';
+  if (!/^sha256:[0-9a-f]{64}$/i.test(digest)) {
+    throw new BuildError('Registry did not report an image digest after push');
+  }
+  return digest;
+}
+
+interface CommandResult {
+  stdout: string;
+  stderr: string;
+}
+
+function appendCapped(current: string, chunk: string): string {
+  const next = current + chunk;
+  return next.length > OUTPUT_LIMIT ? next.slice(-OUTPUT_LIMIT) : next;
+}
+
+function lastLine(value: string): string {
+  return (
+    value
+      .split('\n')
+      .map(line => line.trim())
+      .filter(Boolean)
+      .pop() ?? ''
+  );
+}
+
+function runCommand(
+  command: string,
+  args: string[],
+  options: { label: string; env: NodeJS.ProcessEnv; cwd?: string; timeoutMs: number; stdin?: string },
+): Promise<CommandResult> {
+  return new Promise((resolve, reject) => {
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let settled = false;
+
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, Math.max(options.timeoutMs, 1000));
+
+    const fail = (message: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new BuildError(message));
+    };
+
+    child.stdout.on('data', chunk => {
+      stdout = appendCapped(stdout, chunk.toString('utf8'));
+    });
+    child.stderr.on('data', chunk => {
+      stderr = appendCapped(stderr, chunk.toString('utf8'));
+    });
+
+    child.on('error', error => {
+      fail(`${options.label} could not start: ${error.message}`);
+    });
+
+    child.on('close', code => {
+      if (settled) return;
+      if (timedOut) {
+        fail(`${options.label} timed out`);
+        return;
+      }
+      if (code === 0) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({ stdout, stderr });
+        return;
+      }
+      const detail = lastLine(stderr) || lastLine(stdout);
+      fail(`${options.label} failed${detail ? `: ${detail}` : ` (exit ${code})`}`);
+    });
+
+    if (options.stdin !== undefined) {
+      child.stdin.end(options.stdin);
+    } else {
+      child.stdin.end();
+    }
+  });
+}
+
+function logLines(...parts: CommandResult[]): string {
+  return parts
+    .flatMap(part => `${part.stdout}\n${part.stderr}`.split('\n'))
+    .map(line => line.trimEnd())
+    .filter(Boolean)
+    .slice(-LOG_LIMIT)
+    .join('\n');
+}
+
+class LocalDockerBuildRunner implements BuildRunner {
+  async build(request: BuildRequest): Promise<BuildResult> {
+    const build = config.backend.build;
+    const workspaceRoot = build.root;
+    fs.mkdirSync(workspaceRoot, { recursive: true, mode: 0o700 });
+
+    const workspace = fs.mkdtempSync(path.join(workspaceRoot, `app-${request.appId}-`));
+    const dockerConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'deploypages-docker-'));
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      DOCKER_CONFIG: dockerConfig,
+      DOCKER_CLI_HINTS: 'false',
+    };
+    if (request.gitCredentials) {
+      env.GIT_ASKPASS = ensureGitAskpass();
+      env.GIT_ASKPASS_REQUIRE = 'force';
+      env.DEPLOYPAGES_GIT_USERNAME = request.gitCredentials.username;
+      env.DEPLOYPAGES_GIT_PASSWORD = request.gitCredentials.password;
+    }
+
+    const deadline = Date.now() + build.timeoutMs;
+    const remaining = () => {
+      const left = deadline - Date.now();
+      if (left <= 0) throw new BuildError('Build timed out');
+      return left;
+    };
+
+    const image = request.imageRepo;
+    const registry = registryOf(image);
+    let tagged: string | null = null;
+
+    try {
+      const clone = await runCommand(
+        build.gitBin,
+        [
+          'clone',
+          '--depth',
+          '1',
+          '--single-branch',
+          '--branch',
+          request.gitBranch,
+          request.gitUrl,
+          workspace,
+        ],
+        { label: 'git clone', env, timeoutMs: remaining() },
+      );
+
+      const commitResult = await runCommand(build.gitBin, ['rev-parse', 'HEAD'], {
+        label: 'git rev-parse',
+        env,
+        cwd: workspace,
+        timeoutMs: remaining(),
+      });
+      const commit = commitResult.stdout.trim();
+      if (!/^[0-9a-f]{7,64}$/i.test(commit)) {
+        throw new BuildError('Could not determine the built Git commit');
+      }
+      const tag = commit.slice(0, 12);
+      tagged = `${image}:${tag}`;
+      const parts: CommandResult[] = [clone, commitResult];
+
+      const login = await runCommand(
+        build.dockerBin,
+        ['login', registry, '-u', build.registryUsername, '--password-stdin'],
+        {
+          label: 'docker login',
+          env,
+          timeoutMs: remaining(),
+          stdin: `${build.registryPassword}\n`,
+        },
+      );
+      parts.push(login);
+
+      const buildResult = await runCommand(
+        build.dockerBin,
+        ['build', '-f', request.dockerfilePath, '-t', tagged, workspace],
+        { label: 'docker build', env, cwd: workspace, timeoutMs: remaining() },
+      );
+      parts.push(buildResult);
+
+      const push = await runCommand(build.dockerBin, ['push', tagged], {
+        label: 'docker push',
+        env,
+        timeoutMs: remaining(),
+      });
+      parts.push(push);
+
+      const inspect = await runCommand(
+        build.dockerBin,
+        ['image', 'inspect', '--format', '{{json .RepoDigests}}', tagged],
+        { label: 'docker inspect', env, timeoutMs: remaining() },
+      );
+      parts.push(inspect);
+
+      const digest = parseRepoDigest(inspect.stdout, image);
+      return { imageRef: `${image}@${digest}`, digest, commit, log: logLines(...parts) };
+    } finally {
+      if (tagged) {
+        await runCommand(build.dockerBin, ['image', 'rm', '-f', tagged], {
+          label: 'docker image rm',
+          env,
+          timeoutMs: 30000,
+        }).catch(() => undefined);
+      }
+      fs.rmSync(workspace, { recursive: true, force: true });
+      fs.rmSync(dockerConfig, { recursive: true, force: true });
+    }
+  }
+}
+
+let runner: BuildRunner = new LocalDockerBuildRunner();
+
+export function getBuildRunner(): BuildRunner {
+  return runner;
+}
+
+export function setBuildRunnerForTests(next: BuildRunner | null): void {
+  runner = next ?? new LocalDockerBuildRunner();
+}
