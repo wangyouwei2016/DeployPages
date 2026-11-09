@@ -860,6 +860,19 @@
 
     .modal.active { display: flex; }
 
+    #deployModal .modal-content, #publishProgressModal .modal-content { max-width: 680px; }
+    #deployModal .modal-actions, #publishProgressModal .modal-actions { flex-wrap: wrap; }
+    #reviewPublishAgainBtn[hidden] { display: none; }
+    .publish-details { overflow-wrap: anywhere; margin: 16px 0; }
+    .publish-details dl { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr; gap: 8px 16px; font-size: 14px; }
+    .publish-details dt { color: var(--color-graphite); }
+    .publish-details dd { margin: 0; white-space: pre-wrap; }
+    .publish-steps { padding-left: 24px; font-size: 14px; line-height: 1.8; }
+    .publish-step-failed { color: #a33b16; }
+    #publishProgressBody .publish-warning { color: #805500; background: #fff7d6; padding: 10px; border-radius: 6px; }
+    .publish-step-running { font-weight: 600; }
+    .publish-step-skipped, .publish-step-pending { color: var(--color-graphite); }
+
     .modal-content {
       background: var(--color-pure-white);
       padding: var(--spacing-32);
@@ -1402,15 +1415,15 @@
     </div>
   </div>
 
-  <!-- Deploy Backend Modal -->
-  <div class="modal" id="deployModal">
+  <!-- Read-only publish confirmation (manual mode only edits the image). -->
+  <div class="modal" id="deployModal" role="dialog" aria-modal="true" aria-labelledby="deployTitle">
     <div class="modal-content">
-      <h3 data-i18n="console.deployTitle">部署镜像</h3>
-      <p><span data-i18n="console.deployDesc">为应用部署一个不可变镜像。每次部署都会替换当前容器。</span></p>
-      <p class="backend-note" data-i18n="console.deployFromConfigNote">程序端口和环境变量取自项目配置，部署后生效。</p>
+      <h3 id="deployTitle" data-i18n="console.publishConfirm">确认发布</h3>
+      <p class="backend-note" data-i18n="console.publishInterruption">旧实例会停止，发布期间会短暂中断；失败不会自动回滚。</p>
+      <div id="publishPreview" class="publish-details" aria-live="polite"></div>
       <div class="error" id="deployError"></div>
       <form id="deployForm" style="margin-top: 24px;">
-        <div class="form-group">
+        <div class="form-group" id="deployImageGroup">
           <label for="deployImage" data-i18n="console.backendImage">镜像地址</label>
           <input type="text" id="deployImage" required placeholder="registry.example.com/team/app@sha256:...">
           <small data-i18n="console.backendImageHint">必须使用 repo@sha256:&lt;64 位十六进制&gt; 形式，且仓库在批准列表内。</small>
@@ -1419,9 +1432,27 @@
         <p class="backend-note" data-i18n="console.backendNoStorage">此应用无持久存储：容器重启后写入的数据会丢失。部署失败时不会自动回滚。</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancelDeployBtn" data-i18n="common.cancel">取消</button>
-          <button type="submit" class="btn" id="deploySubmitBtn" data-i18n="console.deploy">部署</button>
+          <button type="button" class="btn btn-ghost" id="editPublishConfigBtn" data-i18n="console.projectConfig">项目配置</button>
+          <button type="button" class="btn btn-ghost" id="reloadPublishPreviewBtn" data-i18n="console.publishReloadPreview">重新预览</button>
+          <button type="submit" class="btn" id="deploySubmitBtn" disabled data-i18n="console.publishConfirm">确认发布</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal" id="publishProgressModal" role="dialog" aria-modal="true" aria-labelledby="publishProgressTitle">
+    <div class="modal-content">
+      <h3 id="publishProgressTitle" data-i18n="console.publishProgress">发布进度</h3>
+      <p id="publishProgressApp"></p>
+      <p class="backend-note" data-i18n="console.publishHideNote">关闭仅隐藏进度，不会取消发布；可从应用卡片重新打开。</p>
+      <p id="publishProgressMessage" role="status"></p>
+      <div id="publishProgressBody" class="publish-details"></div>
+      <p class="backend-note" data-i18n="console.publishReachability">IP:NodePort 不保证 HTTPS 或网络可达；域名路由成功也不保证 DNS/TLS 可达。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="closePublishProgressBtn" data-i18n="console.close">关闭</button>
+        <button type="button" class="btn btn-ghost" id="latestPublishBtn" data-i18n="console.publishView">查看最近发布</button>
+        <button type="button" class="btn" id="reviewPublishAgainBtn" hidden data-i18n="console.publishReviewAgain">检查状态并重新确认</button>
+      </div>
     </div>
   </div>
 
@@ -1473,8 +1504,12 @@
             <label for="projectEnv" data-i18n="console.projectEnv">环境变量</label>
             <span class="backend-meta" id="projectEnvSecret"></span>
           </div>
-          <textarea id="projectEnv" rows="5" placeholder="DATABASE_URL=...&#10;API_KEY=..."></textarea>
-          <small data-i18n="console.projectEnvHint">每行一个 KEY=VALUE。已有变量留空值表示保持原值；新变量必须填写值。值只写入集群 Secret，平台不回显。</small>
+          <textarea id="projectEnv" rows="5" autocomplete="off" placeholder="DATABASE_URL=...&#10;API_KEY=..."></textarea>
+          <small data-i18n="console.projectEnvHint">每行一个 KEY=VALUE，仅属于当前应用；保存会替换本应用的变量，删去的行会被移除，留空表示清空。</small>
+          <div id="projectEnvConfirmationGroup" hidden>
+            <p class="backend-note" data-i18n="console.projectEnvIsolationNotice">旧环境变量无法确认归属，不会自动导入。请重新填写本应用的变量，或确认不需要变量。</p>
+            <label><input type="checkbox" id="projectEnvConfirmation" style="width:auto;" /><span data-i18n="console.projectEnvConfirmation">我确认以上变量仅用于当前应用（留空表示不使用变量）。</span></label>
+          </div>
         </div>
         <div class="form-group">
           <label data-i18n="console.backendVolume">持久化数据卷</label>
@@ -1543,7 +1578,6 @@
     let currentRollbackSlug = null;
     let currentRollbackVersion = null;
     let currentRollbackIsBackend = false;
-    let currentDeploySlug = null;
     let currentRevokeKeyId = null;
     let currentRevokeKeyName = '';
     let siteDomain = '';
@@ -1628,34 +1662,54 @@
       }
     }
 
-    const activeBuilds = new Set();
+    let appsLoadPromise = null;
+    const publishSummaries = new Map();
+    const publishNodePorts = new Map();
+    const publishAppIdentities = new Map();
 
-    async function loadApps() {
-      try {
-        const response = await fetch('/api/apps');
-        const data = await response.json();
-        const apps = data.apps || [];
-        apps.forEach(app => {
-          if (app.kind !== 'backend') return;
-          const running = app.ciStatus === 'queued' || app.ciStatus === 'building';
-          if (activeBuilds.has(app.slug) && !running) {
-            activeBuilds.delete(app.slug);
-            const siteUrl = `https://${app.slug}.${siteDomain}`;
-            if (app.ciStatus === 'success') {
-              showAppsNotice(t('console.publishSucceeded').replace('{url}', siteUrl));
-            } else {
-              showAppsNotice(
-                `${t('console.buildFailed')}${app.ciError ? `: ${app.ciError}` : ''}`,
-                'error',
-              );
-            }
+    function loadApps() {
+      // Keep the 2s list poll, but share an in-flight request with all callers.
+      if (appsLoadPromise) return appsLoadPromise;
+      appsLoadPromise = (async () => {
+        try {
+          const response = await fetch('/api/apps');
+          if (!response.ok) throw new Error(t('console.loadFailed'));
+          const data = await response.json();
+          const apps = data.apps || [];
+          publishAppIdentities.clear();
+          apps.filter(app => app.kind === 'backend').forEach(app => publishAppIdentities.set(app.slug, app.appIdentity));
+          for (const [slug, request] of publishRequests) {
+            if (!request.appIdentity || publishAppIdentities.get(slug) !== request.appIdentity) publishRequests.delete(slug);
           }
-          if (running) activeBuilds.add(app.slug);
-        });
-        renderApps(apps);
-      } catch (error) {
-        console.error('Load apps error:', error);
-      }
+          persistUncertainPublishes();
+          publishSummaries.clear();
+          apps.forEach(app => {
+            if (app.kind !== 'backend') return;
+            const summary = app.publishSummary;
+            if (summary) publishSummaries.set(app.slug, summary);
+            const request = publishRequests.get(app.slug);
+            if (request && request.runId === summary?.runId && isPublishFinished(summary.status)) {
+              publishRequests.delete(app.slug);
+            } else if (request?.state === 'uncertain' && publishView?.slug !== app.slug) {
+              reconcileUncertainPublish(app.slug, request);
+            }
+          });
+          renderApps(apps);
+          // NodePort is guaranteed on status.result, not on the list contract.
+          apps.forEach(app => {
+            const summary = app.kind === 'backend' && app.publishSummary;
+            const cached = publishNodePorts.get(app.slug);
+            if (summary && (cached?.runId !== summary.runId || cached?.nodePort == null) && publishView?.slug !== app.slug) {
+              loadPublishNodePort(app.slug, summary.runId);
+            }
+          });
+        } catch (error) {
+          console.error('Load apps error:', error);
+        } finally {
+          appsLoadPromise = null;
+        }
+      })();
+      return appsLoadPromise;
     }
 
     function renderApps(apps) {
@@ -1706,12 +1760,16 @@
       const isRunning = app.desiredState === 'running';
       const hasDeployment = Boolean(app.activeDeploymentId);
       const siteUrl = app.siteUrl || `https://${app.slug}.${siteDomain}`;
-      const ciStatus = app.ciStatus || 'idle';
-      const gitReady = Boolean(app.gitConfigured);
+      const summary = app.publishSummary;
+      const request = publishRequests.get(app.slug);
+      const cachedPort = publishNodePorts.get(app.slug);
+      const nodePort = cachedPort?.runId === summary?.runId ? cachedPort?.nodePort : null;
+      const busy = Boolean(request) || isPublishActive(summary?.status);
+      const publishSlug = escapeAttr(app.slug);
       const buildActions = backendBuildEnabled
-        ? `<button class="btn btn-sm" onclick="buildNow('${slug}')" ${gitReady ? '' : 'disabled'}>${t('console.buildDeploy')}</button>
-           <button class="btn btn-ghost btn-sm" onclick="showDeployModal('${slug}')">${t('console.manualDeploy')}</button>`
-        : `<button class="btn btn-sm" onclick="showDeployModal('${slug}')">${t('console.deploy')}</button>`;
+        ? `<button class="btn btn-sm" data-publish-build="${publishSlug}">${t(busy ? 'console.publishView' : 'console.buildDeploy')}</button>
+           <button class="btn btn-ghost btn-sm" data-publish-manual="${publishSlug}">${t('console.manualDeploy')}</button>`
+        : `<button class="btn btn-sm" data-publish-manual="${publishSlug}">${t(busy ? 'console.publishView' : 'console.deploy')}</button>`;
 
       return `
         <div class="app-item">
@@ -1719,24 +1777,23 @@
             <div class="app-info">
               <h3>${title}<span class="status-pill status-${statusKey}">${t('console.backendStatus.' + statusKey)}</span></h3>
               <p>slug: ${slug} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
-              <p class="backend-meta">${t('console.backendPort')} :${runtime.port || '-'}</p>
-              ${ciStatus === 'queued' ? `<p class="backend-meta">${t('console.buildQueued')}</p>` : ''}
-              ${ciStatus === 'building' ? `<p class="backend-meta">${t('console.buildRunning')}</p>` : ''}
-              ${ciStatus === 'failed' ? `<p class="deployment-failure">${t('console.buildFailed')}${app.ciError ? `: ${escapeHtml(app.ciError)}` : ''}</p>` : ''}
+              <p class="backend-meta">${t('console.backendPort')} :${escapeHtml(runtime.port || '-')} · NodePort: <span data-publish-node-port="${publishSlug}" data-publish-run="${escapeAttr(summary?.runId)}">${escapeHtml(nodePort ?? '-')}</span></p>
+              ${summary ? `<p class="backend-meta">${escapeHtml(publishStatusText(summary.status))} · ${escapeHtml(publishStepText(summary.currentStep))}</p>` : ''}
             </div>
             <div class="app-actions">
-              <button class="btn btn-ghost btn-sm" onclick="showProjectModal('${slug}')">${t('console.projectConfig')}</button>
+              <button class="btn btn-ghost btn-sm" data-backend-project="${publishSlug}">${t('console.projectConfig')}</button>
               ${buildActions}
-              <button class="btn btn-ghost btn-sm" onclick="toggleBackendDeployments('${slug}')">${t('console.deployments')}</button>
+              ${summary || request ? `<button class="btn btn-ghost btn-sm" data-publish-view="${publishSlug}">${t('console.publishView')}</button>` : ''}
+              <button class="btn btn-ghost btn-sm" data-backend-history="${publishSlug}">${t('console.deployments')}</button>
               ${isRunning
-                ? `<button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'restart')">${t('console.restart')}</button>
-                   <button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'stop')">${t('console.stop')}</button>`
-                : `<button class="btn btn-ghost btn-sm" onclick="backendAction('${slug}', 'start')" ${hasDeployment ? '' : 'disabled'}>${t('console.start')}</button>`}
-              <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${slug}', '${title}', 'backend')">${t('console.rename')}</button>
-              <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${slug}', '${title}', 'backend')">${t('console.delete')}</button>
+                ? `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="restart">${t('console.restart')}</button>
+                   <button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="stop">${t('console.stop')}</button>`
+                : `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="start" ${hasDeployment ? '' : 'disabled'}>${t('console.start')}</button>`}
+              <button class="btn btn-ghost btn-sm" data-backend-rename="${publishSlug}" data-backend-title="${escapeAttr(app.title)}">${t('console.rename')}</button>
+              <button class="btn btn-danger btn-sm" data-backend-delete="${publishSlug}" data-backend-title="${escapeAttr(app.title)}">${t('console.delete')}</button>
             </div>
           </div>
-          ${hasDeployment ? `<div class="site-url"><span>${t('console.siteUrl')}</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-ghost btn-sm" onclick="copyUrl('${siteUrl}')">${t('common.copy')}</button></div>` : ''}
+          ${hasDeployment ? `<div class="site-url"><span>${t('console.siteUrl')}</span>${/^https?:\/\//i.test(siteUrl) ? `<a href="${escapeAttr(siteUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(siteUrl)}</a>` : `<span>${escapeHtml(siteUrl)}</span>`}<button class="btn btn-ghost btn-sm" data-copy-url="${escapeAttr(siteUrl)}">${t('common.copy')}</button></div>` : ''}
           <p class="backend-note">${t('console.backendNoStorageShort')}</p>
           <div class="versions-section" id="deployments-${slug}"></div>
         </div>`;
@@ -1747,8 +1804,8 @@
         app =>
           app.kind === 'backend' &&
           (['deploying', 'deleting'].includes(app.backendStatus) ||
-            app.ciStatus === 'queued' ||
-            app.ciStatus === 'building'),
+            isPublishActive(app.publishSummary?.status) ||
+            app.publishSummary?.status === 'warning' || publishRequests.has(app.slug)),
       );
       if (transient && !backendPollTimer) {
         backendPollTimer = setInterval(loadApps, 2000);
@@ -1812,49 +1869,504 @@
     }
 
     // ---- Backend app actions ----
-    window.showDeployModal = function(slug) {
-      currentDeploySlug = slug;
-      document.getElementById('deployError').style.display = 'none';
-      document.getElementById('deployForm').reset();
-      document.getElementById('deployModal').classList.add('active');
-    };
+    const publishStepIds = ['queued', 'clone', 'commit', 'registry', 'build', 'push', 'digest', 'enqueue', 'stop', 'secret', 'service', 'workload', 'ready', 'route'];
+    const publishRequests = new Map();
+    const uncertainPublishKey = 'deploypages.uncertainPublishes';
+    let publishConfirmation = null;
+    let publishView = null;
+    let projectPublishReturn = null;
 
-    document.getElementById('cancelDeployBtn').addEventListener('click', () => {
+    // Only unresolved POSTs are stored locally. Accepted runs are restored from
+    // the server's publishSummary, never from CI success or a local active Set.
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(uncertainPublishKey) || '[]');
+      if (Array.isArray(saved)) saved.forEach(([slug, request]) => {
+        if (typeof slug === 'string' && request && typeof request.appIdentity === 'string' && Number.isInteger(request.revision)) {
+          publishRequests.set(slug, { ...request, state: 'uncertain', runId: null });
+        }
+      });
+    } catch (_) { /* Storage may be unavailable. In-memory locking still applies. */ }
+
+    function persistUncertainPublishes() {
+      try {
+        sessionStorage.setItem(uncertainPublishKey, JSON.stringify(
+          [...publishRequests].filter(([, request]) => request.state !== 'accepted'),
+        ));
+      } catch (_) { /* Do not fail a publish because storage is unavailable. */ }
+    }
+
+    const loadingPublishNodePorts = new Set();
+    function rememberPublishNodePort(slug, progress) {
+      const nodePort = progress.result?.nodePort;
+      if (!Number.isInteger(nodePort)) return;
+      publishNodePorts.set(slug, { runId: progress.runId, nodePort });
+      document.querySelectorAll('[data-publish-node-port]').forEach(element => {
+        if (element.dataset.publishNodePort === slug && element.dataset.publishRun === progress.runId) {
+          element.textContent = String(nodePort);
+        }
+      });
+    }
+    async function loadPublishNodePort(slug, runId) {
+      if (loadingPublishNodePorts.has(slug)) return;
+      loadingPublishNodePorts.add(slug);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/status`, { signal: controller.signal });
+        if (!response.ok) return;
+        const data = await response.json();
+        const progress = data.status?.publishProgress;
+        if (progress?.runId === runId && publishSummaries.get(slug)?.runId === runId) rememberPublishNodePort(slug, progress);
+      } catch (_) { /* A missing metadata response must not change publish state. */ }
+      finally {
+        clearTimeout(timeout);
+        loadingPublishNodePorts.delete(slug);
+      }
+    }
+
+    const reconcilingPublishes = new Set();
+    async function reconcileUncertainPublish(slug, request) {
+      if (reconcilingPublishes.has(slug)) return;
+      reconcilingPublishes.add(slug);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/status`, { signal: controller.signal });
+        if (!response.ok) return;
+        const data = await response.json();
+        const progress = data.status?.publishProgress;
+        if (publishRequests.get(slug) !== request || request.state !== 'uncertain' || !progress?.runId ||
+            progress.runId === request.baselineRunId || progress.mode !== request.mode || progress.configRevision !== request.revision) return;
+        request.state = 'accepted';
+        request.runId = progress.runId;
+        if (isPublishFinished(progress.status)) publishRequests.delete(slug);
+        persistUncertainPublishes();
+      } catch (_) { /* Keep the lock; only GET may be retried. */ }
+      finally {
+        clearTimeout(timeout);
+        reconcilingPublishes.delete(slug);
+      }
+    }
+
+    function isPublishActive(status) { return status === 'queued' || status === 'running'; }
+    function isPublishFinished(status) { return ['succeeded', 'failed', 'warning'].includes(status); }
+    function publishStatusText(status) {
+      return ['pending', 'queued', 'running', 'succeeded', 'failed', 'warning', 'skipped'].includes(status)
+        ? t('console.publishState.' + status) : '-';
+    }
+    function publishStepText(id) {
+      return publishStepIds.includes(id) ? t('console.publishStep.' + id) : '-';
+    }
+    function escapeAttr(value) {
+      return escapeHtml(String(value ?? '')).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function publishError(message) {
+      const error = document.getElementById('deployError');
+      error.textContent = message;
+      error.style.display = message ? 'block' : 'none';
+    }
+    function appendPublishDetails(container, rows) {
+      const list = document.createElement('dl');
+      rows.forEach(([label, value, copy]) => {
+        if (value === undefined || value === null) return;
+        const term = document.createElement('dt');
+        term.textContent = label;
+        const description = document.createElement('dd');
+        description.textContent = Array.isArray(value) ? value.join('\n') || '-' : String(value);
+        if (copy) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-ghost btn-sm';
+          button.textContent = t('common.copy');
+          button.dataset.copyUrl = String(value);
+          description.appendChild(button);
+        }
+        list.append(term, description);
+      });
+      container.appendChild(list);
+    }
+
+    function closePublishConfirmation() {
+      publishConfirmation?.controller.abort();
+      publishConfirmation = null;
       document.getElementById('deployModal').classList.remove('active');
-      currentDeploySlug = null;
+      document.getElementById('deploySubmitBtn').disabled = true;
+    }
+
+    async function showPublishConfirmation(slug, mode, image = '', notice = '') {
+      if (publishRequests.has(slug) || isPublishActive(publishSummaries.get(slug)?.status)) {
+        closePublishConfirmation();
+        showPublishProgress(slug);
+        return;
+      }
+      closePublishConfirmation();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      const confirmation = { slug, mode, preview: null, baselineRunId: null, controller };
+      publishConfirmation = confirmation;
+      document.getElementById('deployForm').reset();
+      const imageInput = document.getElementById('deployImage');
+      imageInput.value = image;
+      imageInput.required = mode === 'manual';
+      document.getElementById('deployImageGroup').hidden = mode !== 'manual';
+      document.getElementById('deploySubmitBtn').disabled = true;
+      document.getElementById('publishPreview').textContent = t('console.publishLoading');
+      publishError(notice);
+      document.getElementById('deployModal').classList.add('active');
+      try {
+        const [response, statusResponse] = await Promise.all([
+          fetch(`/api/apps/${encodeURIComponent(slug)}/publish-preview?mode=${mode}`, { signal: controller.signal }),
+          fetch(`/api/apps/${encodeURIComponent(slug)}/status`, { signal: controller.signal }),
+        ]);
+        if (!response.ok || !statusResponse.ok) throw new Error(t('console.publishPreviewFailed'));
+        const [data, statusData] = await Promise.all([response.json(), statusResponse.json()]);
+        if (publishConfirmation !== confirmation) return;
+        const preview = data.preview;
+        if (!preview || preview.app?.slug !== slug || typeof preview.app.appIdentity !== 'string' || preview.mode !== mode ||
+            !Number.isInteger(preview.configRevision) || !preview.runtime || !preview.target ||
+            !Array.isArray(preview.envKeys) || !Array.isArray(preview.blockers) || !statusData.status) {
+          throw new Error(t('console.publishPreviewFailed'));
+        }
+        const progress = statusData.status.publishProgress;
+        confirmation.baselineRunId = progress?.runId || null;
+        confirmation.preview = preview;
+        const container = document.getElementById('publishPreview');
+        container.textContent = '';
+        appendPublishDetails(container, [
+          [t('console.titleLabel'), preview.app.title], ['Slug', preview.app.slug],
+          [t('console.publishMode'), t(mode === 'build' ? 'console.publishBuildMode' : 'console.manualDeploy')],
+          [t('console.publishRevision'), preview.configRevision],
+          ...(mode === 'build' ? [
+            [t('console.projectGitUrl'), preview.source?.gitUrl],
+            [t('console.projectGitBranch'), preview.source?.gitBranch],
+            [t('console.projectDockerfile'), preview.source?.dockerfilePath],
+          ] : []),
+          [t('console.backendPort'), preview.runtime.port],
+          [t('console.backendHealthPath'), preview.runtime.healthPath],
+          [t('console.backendTier'), preview.runtime.tier],
+          ['CPU', preview.runtime.cpu], [t('console.publishMemory'), preview.runtime.memory],
+          [t('console.publishEnvKeys'), preview.envKeys],
+          [t('console.projectBuildInfo'), preview.imageRepo ?? '-'],
+          ['Namespace', preview.target.namespace], ['Deployment', preview.target.deploymentName],
+          ['Service', preview.target.serviceName], ['NodePort', preview.target.currentNodePort ?? t('console.publishUnallocated')],
+        ]);
+        if (isPublishActive(progress?.status)) {
+          publishSummaries.set(slug, { runId: progress.runId, status: progress.status });
+          confirmation.preview = null;
+          publishError(t('console.publishAlreadyRunning'));
+          return;
+        }
+        publishError([notice, ...preview.blockers].filter(Boolean).join('\n'));
+        document.getElementById('deploySubmitBtn').disabled = preview.canPublish !== true || preview.blockers.length > 0;
+      } catch (_) {
+        if (publishConfirmation !== confirmation) return;
+        confirmation.preview = null;
+        document.getElementById('publishPreview').textContent = '';
+        publishError(t('console.publishPreviewFailed'));
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    window.showDeployModal = slug => showPublishConfirmation(slug, 'manual');
+    window.buildNow = slug => showPublishConfirmation(slug, 'build');
+    document.getElementById('cancelDeployBtn').addEventListener('click', closePublishConfirmation);
+    document.getElementById('reloadPublishPreviewBtn').addEventListener('click', () => {
+      const confirmation = publishConfirmation;
+      if (confirmation) showPublishConfirmation(confirmation.slug, confirmation.mode, document.getElementById('deployImage').value);
+    });
+    document.getElementById('editPublishConfigBtn').addEventListener('click', () => {
+      const confirmation = publishConfirmation;
+      if (!confirmation) return;
+      const context = { slug: confirmation.slug, mode: confirmation.mode, image: document.getElementById('deployImage').value };
+      closePublishConfirmation();
+      showProjectModal(context.slug, context);
     });
 
-    document.getElementById('deployForm').addEventListener('submit', async (event) => {
+    document.getElementById('deployForm').addEventListener('submit', async event => {
       event.preventDefault();
-      if (!currentDeploySlug) return;
-
-      const errorDiv = document.getElementById('deployError');
+      const confirmation = publishConfirmation;
+      const preview = confirmation?.preview;
+      if (!preview || preview.canPublish !== true || preview.blockers.length || publishRequests.has(confirmation.slug)) return;
+      const { slug, mode } = confirmation;
+      if (isPublishActive(publishSummaries.get(slug)?.status)) {
+        closePublishConfirmation();
+        showPublishProgress(slug);
+        return;
+      }
       const image = document.getElementById('deployImage').value.trim();
-
+      if (mode === 'manual' && !image) return;
+      const request = { state: 'submitting', appIdentity: preview.app.appIdentity, image, mode, revision: preview.configRevision, baselineRunId: confirmation.baselineRunId, runId: null };
+      publishRequests.set(slug, request); // Synchronous lock before any await.
+      persistUncertainPublishes();
+      closePublishConfirmation();
+      showPublishProgress(slug);
+      // Ensure the list keeps polling even if the panel is hidden immediately.
+      if (!backendPollTimer) backendPollTimer = setInterval(loadApps, 2000);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20000);
       try {
-        const response = await fetch(`/api/apps/${currentDeploySlug}/deployments`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image }),
+        const body = { expectedConfigRevision: preview.configRevision };
+        if (mode === 'manual') body.image = image;
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/${mode === 'build' ? 'builds' : 'deployments'}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body), signal: controller.signal,
         });
         const data = await response.json().catch(() => ({}));
-
-        if (response.status === 202) {
-          document.getElementById('deployModal').classList.remove('active');
-          currentDeploySlug = null;
-          await loadApps();
-          await loadQuota();
+        if (response.status === 202 && typeof data.runId === 'string' && data.runId) {
+          request.state = 'accepted';
+          request.runId = data.runId;
+          persistUncertainPublishes();
+          if (publishView?.slug === slug && publishView.request === request) {
+            // Restart the view to invalidate a status GET sent before acceptance.
+            showPublishProgress(slug, data.runId);
+          }
+          loadApps();
+          loadQuota();
+        } else if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+          publishRequests.delete(slug);
+          persistUncertainPublishes();
+          if (publishView?.slug === slug && publishView.request === request) {
+            closePublishProgress();
+            // A conflict always requires a fresh preview and another user click.
+            if (response.status === 409) publishSummaries.delete(slug);
+            showPublishConfirmation(slug, mode, image,
+              response.status === 409 ? t('console.publishConflict') : data.error || t('console.deployFailed'));
+          } else {
+            showAppsNotice(response.status === 409 ? t('console.publishConflict') : t('console.deployFailed'), 'error');
+          }
         } else {
-          errorDiv.textContent = data.error || t('console.deployFailed');
-          errorDiv.style.display = 'block';
+          throw new Error('Uncertain publish response');
         }
-      } catch (error) {
-        errorDiv.textContent = error.message || t('common.networkError');
-        errorDiv.style.display = 'block';
+      } catch (_) {
+        request.state = 'uncertain';
+        persistUncertainPublishes();
+        if (publishView?.slug === slug && publishView.request === request) showPublishProgress(slug);
+        else {
+          showAppsNotice(t('console.publishUncertain'), 'error');
+          reconcileUncertainPublish(slug, request);
+        }
+        // Never automatically repeat a POST, including after timeout or reload.
+      } finally {
+        clearTimeout(timeout);
       }
     });
 
+    function closePublishProgress() {
+      if (publishView) {
+        clearTimeout(publishView.timer);
+        publishView.controller?.abort();
+      }
+      publishView = null;
+      document.getElementById('publishProgressModal').classList.remove('active');
+    }
+
+    function showPublishProgress(slug, runId) {
+      closePublishProgress();
+      const request = publishRequests.get(slug);
+      const view = { slug, request, runId: runId || request?.runId || (request ? null : publishSummaries.get(slug)?.runId) || null, timer: null, controller: null };
+      publishView = view;
+      document.getElementById('publishProgressApp').textContent = slug;
+      document.getElementById('publishProgressBody').textContent = '';
+      document.getElementById('publishProgressMessage').textContent = t('console.publishLoading');
+      document.getElementById('reviewPublishAgainBtn').hidden = request?.state !== 'uncertain';
+      document.getElementById('reviewPublishAgainBtn').disabled = false;
+      document.getElementById('publishProgressModal').classList.add('active');
+      pollPublishProgress(view);
+    }
+
+    async function pollPublishProgress(view) {
+      if (publishView !== view) return;
+      let repeat = true;
+      const controller = new AbortController();
+      view.controller = controller;
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      const message = document.getElementById('publishProgressMessage');
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(view.slug)}/status`, { signal: controller.signal });
+        if (!response.ok) throw new Error('Status unavailable');
+        const data = await response.json();
+        if (publishView !== view) return;
+        const progress = data.status?.publishProgress;
+        const request = publishRequests.get(view.slug);
+        if (request && request.state !== 'accepted') {
+          // A previous run must never be mistaken for this uncertain submission.
+          if (request.state === 'submitting' || !progress || progress.runId === request.baselineRunId ||
+              progress.mode !== request.mode || progress.configRevision !== request.revision) {
+            message.textContent = t(request.state === 'submitting' ? 'console.publishSubmitting' : 'console.publishUncertain');
+            return;
+          }
+          request.state = 'accepted';
+          request.runId = progress.runId;
+          view.runId = progress.runId;
+          persistUncertainPublishes();
+        }
+        if (!view.runId && request?.state === 'accepted' && !view.latest) view.runId = request.runId;
+        if (!progress || typeof progress.runId !== 'string') {
+          message.textContent = t('console.publishNoProgress');
+          return;
+        }
+        if (view.runId && progress.runId !== view.runId) {
+          message.textContent = t('console.publishRunChanged');
+          repeat = false;
+          return;
+        }
+        view.runId = progress.runId;
+        if (view.progress && Date.parse(progress.updatedAt) < Date.parse(view.progress.updatedAt)) return;
+        view.progress = progress;
+        rememberPublishNodePort(view.slug, progress);
+        document.getElementById('reviewPublishAgainBtn').hidden = true;
+        message.textContent = '';
+        renderPublishProgress(progress);
+        if (request?.state === 'accepted' && view.latest) request.runId = progress.runId;
+        if (request?.runId === progress.runId && isPublishFinished(progress.status)) publishRequests.delete(view.slug);
+        repeat = isPublishActive(progress.status) || progress.status === 'warning';
+      } catch (_) {
+        if (publishView === view) message.textContent = t('console.publishStatusFailed');
+      } finally {
+        clearTimeout(timeout);
+        if (publishView === view && repeat) view.timer = setTimeout(() => pollPublishProgress(view), 2000);
+      }
+    }
+
+    function renderPublishProgress(progress) {
+      const container = document.getElementById('publishProgressBody');
+      container.textContent = '';
+      const state = document.createElement('p');
+      state.className = progress.status === 'warning' ? 'publish-warning' : '';
+      state.textContent = publishStatusText(progress.status);
+      container.appendChild(state);
+      const steps = (Array.isArray(progress.steps) ? progress.steps : []).filter(step => publishStepIds.includes(step.id));
+      const count = document.createElement('p');
+      count.textContent = t('console.publishCounts')
+        .replace('{done}', steps.filter(step => step.status === 'succeeded').length)
+        .replace('{total}', steps.length)
+        .replace('{skipped}', steps.filter(step => step.status === 'skipped').length);
+      container.appendChild(count);
+      appendPublishDetails(container, [
+        ['Run ID', progress.runId], [t('console.publishRevision'), progress.configRevision],
+        [t('console.publishMode'), t(progress.mode === 'manual' ? 'console.manualDeploy' : 'console.publishBuildMode')],
+        [t('console.publishReused'), progress.reusedDeployment ? t('console.publishYes') : t('console.publishNo')],
+        [t('console.publishCreated'), progress.createdAt], [t('console.publishUpdated'), progress.updatedAt],
+        [t('console.publishFinished'), progress.finishedAt],
+      ]);
+      const list = document.createElement('ol');
+      list.className = 'publish-steps';
+      steps.forEach(step => {
+        const item = document.createElement('li');
+        if (['pending', 'running', 'succeeded', 'failed', 'skipped'].includes(step.status)) item.className = 'publish-step-' + step.status;
+        item.textContent = `${publishStepText(step.id)} — ${publishStatusText(step.status)}`;
+        if (step.startedAt) {
+          const end = step.finishedAt ? Date.parse(step.finishedAt) : Date.now();
+          const seconds = Math.max(0, Math.floor((end - Date.parse(step.startedAt)) / 1000));
+          if (Number.isFinite(seconds)) item.textContent += ' · ' + t('console.publishSeconds').replace('{seconds}', seconds);
+          item.title = `${step.startedAt}${step.finishedAt ? ' → ' + step.finishedAt : ''}`;
+        }
+        list.appendChild(item);
+      });
+      container.appendChild(list);
+      if (progress.error) {
+        const error = document.createElement('p');
+        error.className = 'deployment-failure';
+        error.textContent = [publishStepText(progress.error.stage), progress.error.code, progress.error.message].filter(Boolean).join(' · ');
+        container.appendChild(error);
+      }
+      const result = progress.result || {};
+      appendPublishDetails(container, [
+        ['Namespace', result.namespace], ['Deployment', result.deploymentName], ['Service', result.serviceName],
+        [t('console.backendPort'), result.containerPort], [t('console.backendHealthPath'), result.healthPath],
+        [t('console.backendTier'), result.tier], ['NodePort', result.nodePort],
+        [t('console.siteUrl'), result.siteUrl, true], [t('console.deploymentLabel'), result.deploymentNumber],
+        [t('console.backendImage'), result.imageRef, true], ['Image digest', result.imageDigest, true], ['Git commit', result.gitCommit, true],
+      ]);
+      if (Array.isArray(result.nodeAddresses)) {
+        appendPublishDetails(container, result.nodeAddresses.map(address => ['IP:NodePort', String(address), true]));
+      }
+    }
+
+    document.getElementById('reviewPublishAgainBtn').addEventListener('click', async () => {
+      const view = publishView;
+      const request = view && publishRequests.get(view.slug);
+      if (!view || request?.state !== 'uncertain') return;
+      const button = document.getElementById('reviewPublishAgainBtn');
+      button.disabled = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(view.slug)}/publish-preview?mode=${request.mode}`, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const { preview } = await response.json();
+        const statusResponse = await fetch(`/api/apps/${encodeURIComponent(view.slug)}/status`, { signal: controller.signal });
+        if (!statusResponse.ok) throw new Error();
+        const data = await statusResponse.json();
+        if (publishView !== view || publishRequests.get(view.slug) !== request) return;
+        if (!data.status || !preview || preview.app?.slug !== view.slug || preview.app.appIdentity !== request.appIdentity) throw new Error();
+        const progress = data.status.publishProgress;
+        if (progress && (isPublishActive(progress.status) || progress.runId !== request.baselineRunId)) {
+          publishRequests.delete(view.slug);
+          persistUncertainPublishes();
+          publishSummaries.set(view.slug, { runId: progress.runId, status: progress.status });
+          showPublishProgress(view.slug, progress.runId);
+          return;
+        }
+        if (preview.canPublish !== true || !Array.isArray(preview.blockers) || preview.blockers.length) {
+          document.getElementById('publishProgressMessage').textContent = t('console.publishReviewBlocked');
+          return;
+        }
+        publishRequests.delete(view.slug);
+        persistUncertainPublishes();
+        publishSummaries.delete(view.slug);
+        closePublishProgress();
+        await showPublishConfirmation(view.slug, request.mode, request.image || '', t('console.publishReviewNotice'));
+      } catch (_) {
+        if (publishView === view) document.getElementById('publishProgressMessage').textContent = t('console.publishStatusFailed');
+      } finally {
+        clearTimeout(timeout);
+        button.disabled = false;
+      }
+    });
+    document.getElementById('closePublishProgressBtn').addEventListener('click', closePublishProgress);
+    document.getElementById('latestPublishBtn').addEventListener('click', () => {
+      if (!publishView) return;
+      const slug = publishView.slug;
+      // Explicitly choosing latest allows a different run, without dropping locks.
+      showPublishProgress(slug);
+      if (publishView.request?.state !== 'submitting' && publishView.request?.state !== 'uncertain') {
+        publishView.runId = null;
+        publishView.latest = true;
+      }
+    });
+    document.getElementById('deployModal').addEventListener('click', event => {
+      if (event.target === event.currentTarget) closePublishConfirmation();
+    });
+    document.getElementById('publishProgressModal').addEventListener('click', event => {
+      if (event.target === event.currentTarget) closePublishProgress();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        if (publishView) closePublishProgress();
+        else if (publishConfirmation) closePublishConfirmation();
+      }
+    });
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || button.disabled) return;
+      if (button.dataset.publishBuild !== undefined) buildNow(button.dataset.publishBuild);
+      if (button.dataset.publishManual !== undefined) showDeployModal(button.dataset.publishManual);
+      if (button.dataset.publishView !== undefined) showPublishProgress(button.dataset.publishView);
+      if (button.dataset.backendProject !== undefined) showProjectModal(button.dataset.backendProject);
+      if (button.dataset.backendHistory !== undefined) toggleBackendDeployments(button.dataset.backendHistory);
+      if (button.dataset.backendAction !== undefined) backendAction(button.dataset.backendSlug, button.dataset.backendAction);
+      if (button.dataset.backendRename !== undefined) showRenameModal(button.dataset.backendRename, button.dataset.backendTitle, 'backend');
+      if (button.dataset.backendDelete !== undefined) showDeleteModal(button.dataset.backendDelete, button.dataset.backendTitle, 'backend');
+      if (button.dataset.copyUrl !== undefined) copyUrl(button.dataset.copyUrl, button);
+    });
+
     let currentProjectSlug = null;
+    let projectGeneration = 0;
+    let projectReady = false;
+    let projectSaving = false;
+    let projectEnvNeedsConfirmation = false;
 
     function projectEnvToText(env) {
       return Object.entries(env || {})
@@ -1893,12 +2405,27 @@
     function closeProjectModal() {
       document.getElementById('projectModal').classList.remove('active');
       currentProjectSlug = null;
+      projectGeneration++;
+      projectReady = false;
+      const context = projectPublishReturn;
+      projectPublishReturn = null;
+      if (context) showPublishConfirmation(context.slug, context.mode, context.image);
     }
 
-    window.showProjectModal = async function(slug) {
+    window.showProjectModal = async function(slug, publishReturn = null) {
+      const generation = ++projectGeneration;
       currentProjectSlug = slug;
+      projectPublishReturn = publishReturn;
+      projectReady = false;
+      projectSaving = false;
+      document.querySelector('#projectForm button[type="submit"]').disabled = true;
       document.getElementById('projectError').style.display = 'none';
       document.getElementById('projectForm').reset();
+      document.getElementById('projectEnv').value = '';
+      projectEnvNeedsConfirmation = false;
+      document.getElementById('projectEnvConfirmationGroup').hidden = true;
+      document.getElementById('projectEnvConfirmation').checked = false;
+      document.getElementById('projectEnvConfirmation').required = false;
       document.getElementById('validateGitStatus').textContent = '';
       document.getElementById('projectEnvSecret').textContent = '';
       clearProjectBranches();
@@ -1907,11 +2434,19 @@
       try {
         const response = await fetch(`/api/apps/${slug}/project-config`);
         const data = await response.json().catch(() => ({}));
+        if (generation !== projectGeneration || currentProjectSlug !== slug) return;
         if (!response.ok) {
           showProjectError(data.error || t('console.projectLoadFailed'));
           return;
         }
         const config = data.config || {};
+        if (config.envError) {
+          showProjectError(t('console.projectEnvLoadFailed'));
+          return;
+        }
+        projectEnvNeedsConfirmation = config.envNeedsConfirmation === true;
+        document.getElementById('projectEnvConfirmationGroup').hidden = !projectEnvNeedsConfirmation;
+        document.getElementById('projectEnvConfirmation').required = projectEnvNeedsConfirmation;
         document.getElementById('projectGitUrl').value = config.gitUrl || '';
         document.getElementById('projectGitUsername').value = config.gitUsername || '';
         document.getElementById('projectGitPassword').value = config.gitPassword || '';
@@ -1931,8 +2466,10 @@
         info.textContent = build.enabled
           ? `${t('console.projectBuildInfo')}${build.imageRepo || '-'}`
           : t('console.projectBuildDisabled');
+        projectReady = true;
+        document.querySelector('#projectForm button[type="submit"]').disabled = false;
       } catch (error) {
-        showProjectError(t('common.networkError'));
+        if (generation === projectGeneration) showProjectError(t('common.networkError'));
       }
     };
 
@@ -1961,7 +2498,9 @@
     }
 
     document.getElementById('validateGitBtn').addEventListener('click', async () => {
-      if (!currentProjectSlug) return;
+      if (!currentProjectSlug || !projectReady) return;
+      const slug = currentProjectSlug;
+      const generation = projectGeneration;
 
       const statusEl = document.getElementById('validateGitStatus');
       const form = readProjectForm();
@@ -1979,12 +2518,13 @@
           body.gitUsername = form.gitUsername;
           body.gitPassword = form.gitPassword;
         }
-        const response = await fetch(`/api/apps/${currentProjectSlug}/git/validate`, {
+        const response = await fetch(`/api/apps/${slug}/git/validate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         });
         const data = await response.json().catch(() => ({}));
+        if (generation !== projectGeneration || currentProjectSlug !== slug) return;
         if (!response.ok) {
           statusEl.textContent = data.error || t('console.projectValidateFailed');
           return;
@@ -1995,17 +2535,23 @@
           : t('console.projectNoBranches');
         renderProjectBranches(branches, form.gitBranch);
       } catch (error) {
-        statusEl.textContent = t('common.networkError');
+        if (generation === projectGeneration) statusEl.textContent = t('common.networkError');
       }
     });
 
     document.getElementById('projectForm').addEventListener('submit', async (event) => {
       event.preventDefault();
-      if (!currentProjectSlug) return;
+      if (!currentProjectSlug || !projectReady || projectSaving) return;
+      const slug = currentProjectSlug;
+      const generation = projectGeneration;
 
       document.getElementById('projectError').style.display = 'none';
 
       const form = readProjectForm();
+      if (projectEnvNeedsConfirmation && !document.getElementById('projectEnvConfirmation').checked) {
+        showProjectError(t('console.projectEnvConfirmationRequired'));
+        return;
+      }
       const env = {};
       for (const rawLine of form.envText.split('\n')) {
         const line = rawLine.trim();
@@ -2026,16 +2572,20 @@
         port: form.port,
         env,
       };
+      if (projectEnvNeedsConfirmation) body.envConfirmation = true;
       if (form.gitPassword) body.gitPassword = form.gitPassword;
 
+      projectSaving = true;
+      document.querySelector('#projectForm button[type="submit"]').disabled = true;
       try {
-        const response = await fetch(`/api/apps/${currentProjectSlug}/project-config`, {
+        const response = await fetch(`/api/apps/${slug}/project-config`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         });
         const data = await response.json().catch(() => ({}));
 
+        if (generation !== projectGeneration || currentProjectSlug !== slug) return;
         if (!response.ok) {
           showProjectError(data.error || t('console.projectSaveFailed'));
           return;
@@ -2044,7 +2594,12 @@
         showAppsNotice(t('console.projectSaved'));
         await loadApps();
       } catch (error) {
-        showProjectError(t('common.networkError'));
+        if (generation === projectGeneration) showProjectError(t('common.networkError'));
+      } finally {
+        if (generation === projectGeneration) {
+          projectSaving = false;
+          document.querySelector('#projectForm button[type="submit"]').disabled = !projectReady;
+        }
       }
     });
 
@@ -2061,23 +2616,6 @@
         appsNoticeTimer = null;
       }, 8000);
     }
-
-    window.buildNow = async function(slug) {
-      try {
-        const response = await fetch(`/api/apps/${slug}/builds`, { method: 'POST' });
-        const data = await response.json().catch(() => ({}));
-        if (response.status !== 202) {
-          showAppsNotice(data.error || t('console.buildTriggerFailed'), 'error');
-          await loadApps();
-          return;
-        }
-        showAppsNotice(t('console.publishStarted'));
-        activeBuilds.add(slug);
-        await loadApps();
-      } catch (error) {
-        showAppsNotice(t('common.networkError'), 'error');
-      }
-    };
 
     window.backendAction = async function(slug, action) {
       try {
@@ -2838,13 +3376,14 @@
       }
     });
 
-    window.copyUrl = function(url) {
+    window.copyUrl = function(url, button) {
+      const btn = button || window.event?.target;
       navigator.clipboard.writeText(url).then(() => {
-        const btn = event.target;
+        if (!btn) return;
         const original = btn.textContent;
         btn.textContent = t('common.copied');
         setTimeout(() => btn.textContent = original, 1500);
-      });
+      }).catch(() => showAppsNotice(t('console.publishCopyFailed'), 'error'));
     };
 
     async function loadApiKeys() {

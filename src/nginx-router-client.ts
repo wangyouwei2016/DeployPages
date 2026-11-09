@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import http from 'http';
 import { config } from './config.js';
 import { db } from './db.js';
+import { confirmPublishRoutes, getPublishProgress } from './publish-progress.js';
 
 export interface NginxRoute {
   slug: string;
@@ -121,11 +122,16 @@ let failedAttempts = 0;
 async function runSync(): Promise<void> {
   if (!config.backend.enabled) return;
   const snapshot = buildRouteSnapshot();
-  if (snapshot.revision === lastRevision) return;
+  const publishRoutes = snapshot.routes.map(route => ({ ...route, runId: getPublishProgress(route.appId)?.runId }));
+  if (snapshot.revision === lastRevision) {
+    confirmPublishRoutes(publishRoutes);
+    return;
+  }
 
   try {
     await router.sync(snapshot);
     lastRevision = snapshot.revision;
+    confirmPublishRoutes(publishRoutes);
     failedAttempts = 0;
   } catch (error) {
     failedAttempts++;
@@ -137,7 +143,7 @@ async function runSync(): Promise<void> {
     if (!pendingTimer) {
       pendingTimer = setTimeout(() => {
         pendingTimer = null;
-        void runSync().catch(() => {
+        void syncRoutesNow().catch(() => {
           // retry already scheduled inside runSync
         });
       }, delay);
@@ -152,10 +158,7 @@ export function scheduleRouteSync(): void {
   if (pendingTimer) return;
   pendingTimer = setTimeout(() => {
     pendingTimer = null;
-    inFlight = runSync().finally(() => {
-      inFlight = null;
-    });
-    inFlight.catch(() => {
+    void syncRoutesNow().catch(() => {
       // retry already scheduled inside runSync
     });
   }, 2000);
@@ -164,8 +167,14 @@ export function scheduleRouteSync(): void {
 
 export async function syncRoutesNow(): Promise<void> {
   if (!config.backend.enabled) return;
-  if (inFlight) await inFlight.catch(() => undefined);
-  await runSync();
+  while (inFlight) await inFlight.catch(() => undefined);
+  const operation = runSync();
+  inFlight = operation;
+  try {
+    await operation;
+  } finally {
+    if (inFlight === operation) inFlight = null;
+  }
 }
 
 export function resetRouterSyncStateForTests(): void {

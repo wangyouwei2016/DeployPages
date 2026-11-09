@@ -3,14 +3,26 @@ import { config } from './config.js';
 import { parseImageRef } from './backend-image.js';
 import {
   BackendError,
+  backendEnvSecretName,
+  requireBackendApp,
+  requireEnvConfirmed,
   ensureBackendEnabled,
   isAppBusy,
   requestDeploy,
+  checkConfigRevision,
+  inspectApp,
+  finishPublishRouting,
   type AppRow,
   type DeploymentRow,
 } from './backend-service.js';
 import { getBuildRunner, type BuildRequest } from './build-runner.js';
 import { decryptPassword } from './credential-crypto.js';
+import { getK8sApi } from './k8s-client.js';
+import { parseRuntimeConfig, resourceNames } from './k8s-templates.js';
+import {
+  attachPublishDeployment, beginPublish, failPublish, getPublishProgress, interruptUnsubmittedPublishes,
+  isPublishing, publishStep, updatePublish,
+} from './publish-progress.js';
 
 export interface BuildConfig {
   gitUrl: string;
@@ -121,6 +133,7 @@ function setBuildStatus(appId: number, status: CiStatus, error: string | null): 
 
 interface BuildJob {
   appId: number;
+  runId: string;
 }
 
 const pending: BuildJob[] = [];
@@ -183,8 +196,11 @@ async function runBuild(job: BuildJob): Promise<void> {
   if (!app || app.kind !== 'backend') return;
 
   setBuildStatus(app.id, 'building', null);
+  publishStep(app.id, job.runId, 'queued', 'succeeded');
+  let built = false;
 
   try {
+    requireEnvConfirmed(app);
     const imageRepo = buildImageRepo(app.slug);
     if (!imageRepo) {
       throw new BackendError(503, 'No image registry prefix is configured');
@@ -194,6 +210,7 @@ async function runBuild(job: BuildJob): Promise<void> {
       throw new BackendError(409, 'Complete the project configuration before building');
     }
 
+    publishStep(app.id, job.runId, 'clone', 'running');
     const request: BuildRequest = {
       appId: app.id,
       gitUrl: build.gitUrl,
@@ -202,45 +219,72 @@ async function runBuild(job: BuildJob): Promise<void> {
       imageRepo,
       gitCredentials: gitCredentialsOf(app),
     };
-    const result = await getBuildRunner().build(request);
+    const result = await getBuildRunner().build(request, (step, status) => {
+      publishStep(app.id, job.runId, step, status);
+    });
 
+    publishStep(app.id, job.runId, 'digest', 'running');
     const parsed = parseImageRef(result.imageRef, config.backend.registryPrefixes);
     if (!parsed.ok || parsed.digest !== result.digest) {
       throw new BackendError(502, 'Build produced an image outside the approved registry');
     }
 
+    publishStep(app.id, job.runId, 'digest', 'succeeded');
+    built = true;
     setBuildStatus(app.id, 'success', null);
+    updatePublish(app.id, job.runId, progress => {
+      Object.assign(progress.result, { gitCommit: result.commit, imageRef: result.imageRef, imageDigest: result.digest });
+    });
+    publishStep(app.id, job.runId, 'enqueue', 'running');
 
     const existing = findReadyDeploymentByDigest(app.id, result.digest);
-    if (existing) {
-      db.prepare('UPDATE deployments SET git_commit = COALESCE(git_commit, ?) WHERE id = ?').run(
-        result.commit,
-        existing.id,
-      );
-      return;
+    const snapshot = existing ? JSON.parse(existing.config_snapshot) : null;
+    if (existing && existing.image_ref === result.imageRef && app.desired_state === 'running' &&
+        snapshot.envSecretName === backendEnvSecretName(app) &&
+        snapshot.projectConfigRevision === (app.project_config_revision ?? 0) &&
+        JSON.stringify(parseRuntimeConfig(snapshot)) === JSON.stringify(parseRuntimeConfig(app.runtime_config))) {
+      const [state, service] = await Promise.all([
+        inspectApp(app.id, existing.id), getK8sApi().getService(resourceNames(app.id).service),
+      ]);
+      if (state.ready && service?.spec?.ports?.some(port =>
+        port.nodePort === existing.node_port && port.port === snapshot.port)) {
+        attachPublishDeployment(app.id, job.runId, existing.id, true);
+        for (const step of ['enqueue', 'stop', 'secret', 'service', 'workload']) {
+          publishStep(app.id, job.runId, step, 'skipped');
+        }
+        publishStep(app.id, job.runId, 'ready', 'succeeded');
+        await finishPublishRouting(app.id, job.runId);
+        return;
+      }
     }
 
     requestDeploy(app.id, {
       image: result.imageRef,
       createdBy: app.user_id,
       gitCommit: result.commit,
+      runId: job.runId,
+      expectedConfigRevision: getPublishProgress(app.id)?.configRevision,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`Build failed for ${app.slug}:`, message);
-    setBuildStatus(app.id, 'failed', message.slice(0, 500));
+    if (!built) setBuildStatus(app.id, 'failed', 'Image build failed. Check the publish progress for the failing stage.');
+    failPublish(app.id, job.runId);
   }
 }
 
-export function triggerBuild(app: AppRow): { status: 'queued'; imageRepo: string } {
+export function triggerBuild(app: AppRow, expectedConfigRevision?: unknown): { status: 'queued'; imageRepo: string; runId: string } {
   ensureBackendEnabled();
+  app = requireBackendApp(app.id);
+  requireEnvConfirmed(app);
+  checkConfigRevision(app, expectedConfigRevision);
   if (!isCiEnabled()) {
     throw new BackendError(503, 'Image registry build credentials are not configured');
   }
   if (app.ci_status === 'queued' || app.ci_status === 'building' || activeApps.has(app.id)) {
     throw new BackendError(409, 'A build is already in progress for this app');
   }
-  if (isAppBusy(app.id)) {
+  if (isAppBusy(app.id) || isPublishing(app.id)) {
     throw new BackendError(409, 'Another operation is in progress for this app');
   }
   if (!app.git_url) {
@@ -252,14 +296,16 @@ export function triggerBuild(app: AppRow): { status: 'queued'; imageRepo: string
     throw new BackendError(503, 'No image registry prefix is configured');
   }
 
+  const progress = beginPublish(app.id, 'build');
   setBuildStatus(app.id, 'queued', null);
   activeApps.add(app.id);
-  pending.push({ appId: app.id });
+  pending.push({ appId: app.id, runId: progress.runId });
   drain();
-  return { status: 'queued', imageRepo };
+  return { status: 'queued', imageRepo, runId: progress.runId };
 }
 
 export function resetStaleBuilds(): void {
+  interruptUnsubmittedPublishes();
   db.prepare(
     `UPDATE apps
      SET ci_status = 'failed', ci_error = 'Platform restarted during build', ci_updated_at = datetime('now')

@@ -1,5 +1,7 @@
 import { db } from './db.js';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
+import type { Database } from 'better-sqlite3';
 
 // Create users table
 db.exec(`
@@ -68,6 +70,10 @@ const appColumns: Array<[string, string]> = [
   ['ci_build_url', 'TEXT'],
   ['ci_error', 'TEXT'],
   ['ci_updated_at', 'TEXT'],
+  ['publish_progress', 'TEXT'],
+  ['project_config_revision', 'INTEGER NOT NULL DEFAULT 0'],
+  ['app_identity', 'TEXT'],
+  ['env_confirmed', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 for (const [column, definition] of appColumns) {
   try {
@@ -78,6 +84,18 @@ for (const [column, definition] of appColumns) {
     }
   }
 }
+
+// Never infer ownership of legacy numeric-ID Secrets. Existing apps must confirm env anew.
+export function migrateBackendAppIdentities(database: Database = db): void {
+  database.transaction(() => {
+    const rows = database.prepare("SELECT id FROM apps WHERE kind = 'backend' AND app_identity IS NULL")
+      .all() as Array<{ id: number }>;
+    const update = database.prepare('UPDATE apps SET app_identity = ?, env_confirmed = 0 WHERE id = ?');
+    for (const { id } of rows) update.run(randomUUID(), id);
+  })();
+}
+migrateBackendAppIdentities();
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_apps_identity ON apps(app_identity)');
 
 try {
   db.exec(`ALTER TABLE users ADD COLUMN can_deploy_backend INTEGER NOT NULL DEFAULT 0`);

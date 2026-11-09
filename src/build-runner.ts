@@ -21,8 +21,12 @@ export interface BuildResult {
   log: string;
 }
 
+export type BuildStep = 'clone' | 'commit' | 'registry' | 'build' | 'push' | 'digest';
+
+export type BuildStepCallback = (step: BuildStep, status: 'running' | 'succeeded' | 'failed') => void;
+
 export interface BuildRunner {
-  build(request: BuildRequest): Promise<BuildResult>;
+  build(request: BuildRequest, onStep?: BuildStepCallback): Promise<BuildResult>;
 }
 
 export class BuildError extends Error {
@@ -150,7 +154,7 @@ function logLines(...parts: CommandResult[]): string {
 }
 
 class LocalDockerBuildRunner implements BuildRunner {
-  async build(request: BuildRequest): Promise<BuildResult> {
+  async build(request: BuildRequest, onStep?: BuildStepCallback): Promise<BuildResult> {
     const build = config.backend.build;
     const workspaceRoot = build.root;
     fs.mkdirSync(workspaceRoot, { recursive: true, mode: 0o700 });
@@ -180,8 +184,10 @@ class LocalDockerBuildRunner implements BuildRunner {
     const image = request.imageRepo;
     const registry = registryOf(image);
     let tagged: string | null = null;
+    let step: BuildStep = 'clone';
 
     try {
+      onStep?.(step, 'running');
       const clone = await runCommand(
         build.gitBin,
         [
@@ -197,6 +203,10 @@ class LocalDockerBuildRunner implements BuildRunner {
         { label: 'git clone', env, timeoutMs: remaining() },
       );
 
+      onStep?.(step, 'succeeded');
+
+      step = 'commit';
+      onStep?.(step, 'running');
       const commitResult = await runCommand(build.gitBin, ['rev-parse', 'HEAD'], {
         label: 'git rev-parse',
         env,
@@ -207,10 +217,13 @@ class LocalDockerBuildRunner implements BuildRunner {
       if (!/^[0-9a-f]{7,64}$/i.test(commit)) {
         throw new BuildError('Could not determine the built Git commit');
       }
+      onStep?.(step, 'succeeded');
       const tag = commit.slice(0, 12);
       tagged = `${image}:${tag}`;
       const parts: CommandResult[] = [clone, commitResult];
 
+      step = 'registry';
+      onStep?.(step, 'running');
       const login = await runCommand(
         build.dockerBin,
         ['login', registry, '-u', build.registryUsername, '--password-stdin'],
@@ -221,22 +234,31 @@ class LocalDockerBuildRunner implements BuildRunner {
           stdin: `${build.registryPassword}\n`,
         },
       );
+      onStep?.(step, 'succeeded');
       parts.push(login);
 
+      step = 'build';
+      onStep?.(step, 'running');
       const buildResult = await runCommand(
         build.dockerBin,
         ['build', '-f', request.dockerfilePath, '-t', tagged, workspace],
         { label: 'docker build', env, cwd: workspace, timeoutMs: remaining() },
       );
+      onStep?.(step, 'succeeded');
       parts.push(buildResult);
 
+      step = 'push';
+      onStep?.(step, 'running');
       const push = await runCommand(build.dockerBin, ['push', tagged], {
         label: 'docker push',
         env,
         timeoutMs: remaining(),
       });
+      onStep?.(step, 'succeeded');
       parts.push(push);
 
+      step = 'digest';
+      onStep?.(step, 'running');
       const inspect = await runCommand(
         build.dockerBin,
         ['image', 'inspect', '--format', '{{json .RepoDigests}}', tagged],
@@ -245,7 +267,11 @@ class LocalDockerBuildRunner implements BuildRunner {
       parts.push(inspect);
 
       const digest = parseRepoDigest(inspect.stdout, image);
+      onStep?.(step, 'succeeded');
       return { imageRef: `${image}@${digest}`, digest, commit, log: logLines(...parts) };
+    } catch (error) {
+      onStep?.(step, 'failed');
+      throw error;
     } finally {
       if (tagged) {
         await runCommand(build.dockerBin, ['image', 'rm', '-f', tagged], {

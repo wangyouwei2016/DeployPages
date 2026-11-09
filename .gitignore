@@ -17,3 +17,4 @@ coverage/
 *.sqlite3
 *.pem
 *.key
+kubeconfig

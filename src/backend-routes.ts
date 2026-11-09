@@ -8,16 +8,19 @@ import { KubeConnectionError } from './k8s-connection.js';
 import { KubeconfigError } from './kubeconfig.js';
 import { buildState, triggerBuild } from './ci-service.js';
 import { readProjectConfig, saveProjectConfig, validateGitConnection } from './project-config.js';
-import { appSelector, parseRuntimeConfig } from './k8s-templates.js';
+import { appSelector, parseRuntimeConfig, resourceNames } from './k8s-templates.js';
+import { getPublishProgress, isPublishing, parsePublishProgress } from './publish-progress.js';
 import { toIsoUtc } from './time.js';
 import {
   BackendError,
+  backendEnvSecretName,
   type AppRow,
   type DeploymentRow,
   describeError,
   ensureBackendEnabled,
   getAppBySlug,
   getBackendEnvKeys,
+  isAppBusy,
   requestDeploy,
   requestRestart,
   requestStart,
@@ -53,6 +56,7 @@ export function serializeDeployment(row: DeploymentRow) {
 export function serializeBackendApp(app: AppRow) {
   return {
     id: app.id,
+    appIdentity: app.app_identity,
     userId: app.user_id,
     slug: app.slug,
     title: app.title,
@@ -135,6 +139,7 @@ router.get(
     if (!app) return;
 
     const deployment = latestDeployment(app.id);
+    res.set('Cache-Control', 'no-store');
     res.status(200).json({
       status: {
         slug: app.slug,
@@ -147,9 +152,71 @@ router.get(
         ciStatus: app.ci_status ?? 'idle',
         ciBuildUrl: app.ci_build_url ?? null,
         ciError: app.ci_error ?? null,
+        publishProgress: parsePublishProgress(app.publish_progress),
         deployment: deployment ? serializeDeployment(deployment) : null,
       },
     });
+  }),
+);
+
+router.get(
+  '/:slug/publish-preview',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+    const mode = req.query.mode ?? 'build';
+    if (mode !== 'build' && mode !== 'manual') throw new BackendError(400, 'Invalid publish mode');
+    const runtime = parseRuntimeConfig(app.runtime_config);
+    if (!runtime) throw new BackendError(409, 'App runtime configuration is invalid');
+    const build = buildState(app);
+    const blockers: string[] = [];
+    if (isAppBusy(app.id) || isPublishing(app.id)) blockers.push('Another operation is in progress for this app.');
+    if (mode === 'build' && !build.enabled) blockers.push('Image registry build credentials are not configured.');
+    if (mode === 'build' && !app.git_url) blockers.push('Complete the project configuration before publishing.');
+    if (config.backend.nodeIps.length === 0) blockers.push('No Kubernetes node IPs are configured.');
+    const envNeedsConfirmation = app.env_confirmed !== 1;
+    let envKeys: string[] = [];
+    if (envNeedsConfirmation) {
+      blockers.push('Confirm environment configuration before publishing.');
+    } else {
+      try {
+        envKeys = await getBackendEnvKeys(app.id);
+      } catch {
+        blockers.push('Could not read environment variable names. Check Kubernetes connectivity and permissions.');
+      }
+    }
+    const latest = getAppBySlug(app.slug);
+    if (!latest || latest.project_config_revision !== app.project_config_revision) {
+      throw new BackendError(409, 'Project configuration changed. Review the publish confirmation again.');
+    }
+    let gitUrl = mode === 'build' ? build.gitUrl : '';
+    if (/^[a-z]+:\/\//i.test(gitUrl)) {
+      try {
+        const url = new URL(gitUrl);
+        url.username = ''; url.password = ''; url.search = ''; url.hash = '';
+        gitUrl = url.toString();
+      } catch {
+        gitUrl = '[invalid repository URL]';
+      }
+    } else {
+      gitUrl = gitUrl.replace(/^[^@]+@/, '').split(/[?#]/)[0];
+    }
+    const names = resourceNames(app.id);
+    const tier = config.backend.tiers[runtime.tier];
+    res.set('Cache-Control', 'no-store');
+    res.json({ preview: {
+      app: { id: app.id, appIdentity: app.app_identity, slug: app.slug, title: app.title }, mode,
+      configRevision: app.project_config_revision ?? 0,
+      source: { gitUrl, gitBranch: mode === 'build' ? build.gitBranch : '', dockerfilePath: mode === 'build' ? build.dockerfilePath : '' },
+      runtime: { ...runtime, cpu: tier.cpu, memory: tier.memory },
+      envKeys, envNeedsConfirmation, envSecretName: backendEnvSecretName(app), imageRepo: build.imageRepo,
+      target: { namespace: config.backend.kubernetes.namespace, deploymentName: names.deployment,
+        serviceName: names.service, currentNodePort: app.node_port },
+      canPublish: blockers.length === 0, blockers,
+    } });
   }),
 );
 
@@ -215,9 +282,10 @@ router.post(
   guard(async (req, res) => {
     const app = loadOwnedApp(req, res);
     if (!app) return;
-    const result = triggerBuild(app);
+    const result = triggerBuild(app, req.body?.expectedConfigRevision);
     res.status(202).json({
       status: result.status,
+      runId: result.runId,
       build: { imageRepo: result.imageRepo },
     });
   }),
@@ -258,9 +326,11 @@ router.post(
     const result = requestDeploy(app.id, {
       image,
       createdBy: req.user!.userId,
+      expectedConfigRevision: req.body?.expectedConfigRevision,
     });
 
     res.status(202).json({
+      runId: getPublishProgress(app.id)?.runId,
       deployment: serializeDeployment(
         db.prepare('SELECT * FROM deployments WHERE id = ?').get(result.deploymentId) as DeploymentRow,
       ),

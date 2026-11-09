@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
+import { randomUUID } from 'crypto';
 import { db } from './db.js';
 import { requireAuth, canDeployBackend } from './auth.js';
 import { config } from './config.js';
@@ -10,15 +11,19 @@ import {
   assertBackendCreationAllowed,
   deleteBackendApp,
   validateRuntimeInput,
+  writeBackendEnv,
+  withAppConfigurationLock,
 } from './backend-service.js';
 import { parseRuntimeConfig } from './k8s-templates.js';
 import { isCiEnabled } from './ci-service.js';
+import { publishSummary } from './publish-progress.js';
 
 const router = Router();
 
 function serializeApp(app: any) {
   return {
     id: app.id,
+    appIdentity: app.app_identity ?? null,
     userId: app.user_id,
     slug: app.slug,
     title: app.title,
@@ -34,6 +39,7 @@ function serializeApp(app: any) {
     ciBuildUrl: app.ci_build_url ?? null,
     ciError: app.ci_error ?? null,
     gitConfigured: Boolean(app.git_url),
+    ...(app.kind === 'backend' ? { publishSummary: publishSummary(app.publish_progress) } : {}),
     createdAt: toIsoUtc(app.created_at),
   };
 }
@@ -55,7 +61,7 @@ function isValidSlug(slug: string): boolean {
 }
 
 // POST /api/apps - Create new app
-router.post('/', requireAuth, (req: Request, res: Response) => {
+router.post('/', requireAuth, async (req: Request, res: Response) => {
   try {
     const { slug, title } = req.body;
     const kind = req.body.kind === undefined ? 'static' : req.body.kind;
@@ -115,17 +121,29 @@ router.post('/', requireAuth, (req: Request, res: Response) => {
 
     // Create app
     const result = db
-      .prepare('INSERT INTO apps (user_id, slug, title, kind, runtime_config) VALUES (?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO apps (user_id, slug, title, kind, runtime_config, app_identity, env_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(
         req.user!.userId,
         slug,
         title,
         kind,
         runtimeConfig ? JSON.stringify(runtimeConfig) : null,
+        kind === 'backend' ? randomUUID() : null,
+        kind === 'backend' ? 1 : 0,
       );
 
     const appId = result.lastInsertRowid as number;
     const app = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
+    if (kind === 'backend') {
+      await withAppConfigurationLock(appId, async () => {
+        try {
+          await writeBackendEnv(app, {});
+        } catch (error) {
+          db.prepare('DELETE FROM apps WHERE id = ?').run(appId);
+          throw error;
+        }
+      });
+    }
 
     res.status(201).json({ app: serializeApp(app) });
   } catch (error) {

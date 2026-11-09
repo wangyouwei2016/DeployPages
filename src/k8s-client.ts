@@ -11,7 +11,7 @@ export class K8sApiError extends Error {
 }
 
 export interface K8sDeployment {
-  metadata: { name: string; generation?: number };
+  metadata: { name: string; generation?: number; labels?: Record<string, string> };
   spec?: { replicas?: number };
   status?: {
     observedGeneration?: number;
@@ -22,7 +22,7 @@ export interface K8sDeployment {
 }
 
 export interface K8sPod {
-  metadata: { name: string; deletionTimestamp?: string };
+  metadata: { name: string; deletionTimestamp?: string; labels?: Record<string, string> };
   status?: {
     phase?: string;
     containerStatuses?: Array<{

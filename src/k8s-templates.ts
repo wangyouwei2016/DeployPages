@@ -10,8 +10,14 @@ export function resourceNames(appId: number) {
   return {
     deployment: `app-${appId}`,
     service: `app-${appId}-svc`,
-    secret: `env-app-${appId}`,
   };
+}
+
+export function envSecretName(appIdentity: string): string {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(appIdentity)) {
+    throw new Error('Invalid backend app identity');
+  }
+  return `env-app-${appIdentity}`;
 }
 
 export function appSelector(appId: number): string {
@@ -37,6 +43,7 @@ export function parseRuntimeConfig(raw: unknown): BackendRuntimeConfig | null {
 export function deploymentManifest(params: {
   appId: number;
   deploymentId: number;
+  envSecretName: string;
   imageRef: string;
   runtime: BackendRuntimeConfig;
   replicas: number;
@@ -84,7 +91,7 @@ export function deploymentManifest(params: {
               image: imageRef,
               imagePullPolicy: 'IfNotPresent',
               ports: [{ containerPort: runtime.port }],
-              envFrom: [{ secretRef: { name: names.secret } }],
+              envFrom: [{ secretRef: { name: params.envSecretName } }],
               env: [
                 { name: 'PORT', value: String(runtime.port) },
                 { name: 'HOME', value: '/tmp' },
@@ -144,6 +151,7 @@ export function serviceManifest(params: {
 
 export function secretManifest(params: {
   appId: number;
+  envSecretName: string;
   env: Record<string, string>;
 }): Record<string, unknown> {
   const { appId, env } = params;
@@ -151,7 +159,7 @@ export function secretManifest(params: {
     apiVersion: 'v1',
     kind: 'Secret',
     metadata: {
-      name: resourceNames(appId).secret,
+      name: params.envSecretName,
       namespace: config.backend.kubernetes.namespace,
       labels: {
         'deploypages.io/managed': 'true',

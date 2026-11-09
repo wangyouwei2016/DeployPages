@@ -3,7 +3,10 @@ import { db } from './db.js';
 import {
   BackendError,
   getBackendEnv,
-  isAppBusy,
+  backendEnvSecretName,
+  readBackendSecret,
+  writeBackendEnv,
+  withAppConfigurationLock,
   validateEnvInput,
   validatePort,
   type AppRow,
@@ -11,11 +14,8 @@ import {
 import { buildImageRepo, isCiEnabled, validateBuildConfig } from './ci-service.js';
 import { decryptPassword, encryptPassword } from './credential-crypto.js';
 import { getGitValidator } from './git-validate.js';
-import { getK8sApi } from './k8s-client.js';
 import {
   parseRuntimeConfig,
-  resourceNames,
-  secretManifest,
   type BackendRuntimeConfig,
 } from './k8s-templates.js';
 
@@ -30,7 +30,7 @@ export interface ProjectConfig {
   tier: BackendTier;
   env: Record<string, string>;
   envSecretName: string;
-  envError?: string;
+  envNeedsConfirmation: boolean;
   volumePath: null;
 }
 
@@ -95,13 +95,8 @@ export async function readProjectConfig(
   options: { includeGitPassword?: boolean } = {},
 ): Promise<ProjectConfigView> {
   const runtime = runtimeOf(app);
-  let env: Record<string, string> = {};
-  let envError: string | undefined;
-  try {
-    env = await getBackendEnv(app.id);
-  } catch (error) {
-    envError = error instanceof Error ? error.message : String(error);
-  }
+  const envNeedsConfirmation = app.env_confirmed !== 1;
+  const env = envNeedsConfirmation ? {} : await getBackendEnv(app.id);
 
   return {
     config: {
@@ -115,8 +110,8 @@ export async function readProjectConfig(
       healthPath: runtime.healthPath,
       tier: runtime.tier,
       env,
-      envSecretName: resourceNames(app.id).secret,
-      ...(envError ? { envError } : {}),
+      envSecretName: backendEnvSecretName(app),
+      envNeedsConfirmation,
       volumePath: null,
     },
     build: {
@@ -126,20 +121,21 @@ export async function readProjectConfig(
   };
 }
 
-async function replaceEnv(appId: number, env: Record<string, string>): Promise<void> {
-  const api = getK8sApi();
-  const existing = await getBackendEnv(appId);
-  if (Object.keys(env).length === 0) {
-    if (Object.keys(existing).length > 0) {
-      await api.deleteSecret(resourceNames(appId).secret);
-    }
-    return;
-  }
-  const removed = Object.keys(existing).filter(key => !(key in env));
-  await api.applySecret(secretManifest({ appId, env }), removed);
+async function replaceEnv(app: AppRow, env: Record<string, string>): Promise<void> {
+  const existing = await readBackendSecret(app);
+  const removed = Object.keys(existing?.data ?? {}).filter(key => !(key in env));
+  // Keep an independent Secret even for an explicitly empty configuration.
+  await writeBackendEnv(app, env, removed);
 }
 
-export async function saveProjectConfig(
+export async function saveProjectConfig(app: AppRow, input: unknown): Promise<ProjectConfigView> {
+  return withAppConfigurationLock(app.id, () => {
+    const latest = db.prepare('SELECT * FROM apps WHERE id = ?').get(app.id) as AppRow;
+    return saveProjectConfigLocked(latest, input);
+  });
+}
+
+async function saveProjectConfigLocked(
   app: AppRow,
   input: unknown,
 ): Promise<ProjectConfigView> {
@@ -147,6 +143,10 @@ export async function saveProjectConfig(
     throw new BackendError(400, 'Project configuration is required');
   }
   const raw = input as Record<string, unknown>;
+  if (app.env_confirmed !== 1 &&
+      (raw.envConfirmation !== true || !raw.env || typeof raw.env !== 'object' || Array.isArray(raw.env))) {
+    throw new BackendError(409, 'Explicit environment configuration and envConfirmation: true are required.');
+  }
 
   const build = validateBuildConfig({
     gitUrl: raw.gitUrl,
@@ -155,10 +155,6 @@ export async function saveProjectConfig(
   });
   const runtime = runtimeOf(app);
   const port = validatePort(raw.port ?? runtime.port);
-
-  if (isAppBusy(app.id)) {
-    throw new BackendError(409, 'Another operation is in progress for this app');
-  }
 
   const usernameInput = optionalString(raw.gitUsername, 'Git username', 256);
   const passwordInput = optionalString(raw.gitPassword, 'Git password', 512);
@@ -189,14 +185,14 @@ export async function saveProjectConfig(
   }
 
   if (env) {
-    await replaceEnv(app.id, env);
+    await replaceEnv(app, env);
   }
 
   const nextRuntime: BackendRuntimeConfig = { ...runtime, port };
   db.prepare(
     `UPDATE apps
      SET git_url = ?, git_branch = ?, dockerfile_path = ?, git_username = ?, git_secret = ?,
-         runtime_config = ?
+         runtime_config = ?, env_confirmed = 1, project_config_revision = project_config_revision + 1
      WHERE id = ?`,
   ).run(
     build.gitUrl,

@@ -5,6 +5,7 @@ import { K8sApiError, getK8sApi, type K8sPod } from './k8s-client.js';
 import {
   appSelector,
   deploymentManifest,
+  envSecretName,
   parseRuntimeConfig,
   resourceNames,
   secretManifest,
@@ -13,6 +14,10 @@ import {
 } from './k8s-templates.js';
 import { allocateNodePort } from './nodeport-allocator.js';
 import { scheduleRouteSync, syncRoutesNow } from './nginx-router-client.js';
+import {
+  attachPublishDeployment, beginPublish, failPublish, getPublishProgress, isPublishing,
+  publishStep, refreshPublishResult,
+} from './publish-progress.js';
 
 export class BackendError extends Error {
   constructor(
@@ -26,6 +31,8 @@ export class BackendError extends Error {
 
 export interface AppRow {
   id: number;
+  app_identity: string | null;
+  env_confirmed: number;
   user_id: number;
   slug: string;
   title: string;
@@ -45,6 +52,8 @@ export interface AppRow {
   ci_build_url?: string | null;
   ci_error?: string | null;
   ci_updated_at?: string | null;
+  publish_progress?: string | null;
+  project_config_revision?: number;
   created_at?: string;
 }
 
@@ -113,11 +122,27 @@ export async function waitForBackendOperations(): Promise<void> {
   }
 }
 
-function acquire(appId: number): void {
-  if (busy.has(appId)) {
+function acquire(appId: number, runId?: string): void {
+  if (busy.has(appId) || (isPublishing(appId) && getPublishProgress(appId)?.runId !== runId)) {
     throw new BackendError(409, 'Another operation is in progress for this app');
   }
   busy.add(appId);
+}
+
+export async function withAppConfigurationLock<T>(appId: number, action: () => Promise<T>): Promise<T> {
+  acquire(appId);
+  try {
+    return await action();
+  } finally {
+    release(appId);
+  }
+}
+
+export function checkConfigRevision(app: AppRow, expected: unknown): void {
+  if (expected === undefined) return;
+  if (!Number.isInteger(expected) || expected !== (app.project_config_revision ?? 0)) {
+    throw new BackendError(409, 'Project configuration changed. Review the publish confirmation again.');
+  }
 }
 
 function release(appId: number): void {
@@ -247,18 +272,72 @@ export function getBackendDeployments(appId: number): DeploymentRow[] {
     .all(appId) as DeploymentRow[];
 }
 
-export async function getBackendEnv(appId: number): Promise<Record<string, string>> {
+export function backendEnvSecretName(app: AppRow): string {
+  if (!app.app_identity) throw new BackendError(409, 'Backend app identity is missing; migration is required');
+  return envSecretName(app.app_identity);
+}
+
+export function requireEnvConfirmed(app: AppRow): void {
+  if (app.env_confirmed !== 1) {
+    throw new BackendError(409, 'Confirm environment configuration before publishing (envConfirmation must be true).');
+  }
+  backendEnvSecretName(app);
+}
+
+export function deploymentEnvSecretName(app: AppRow, deployment: DeploymentRow): string {
+  requireEnvConfirmed(app);
+  let name: unknown;
+  try { name = JSON.parse(deployment.config_snapshot)?.envSecretName; } catch { /* reject invalid snapshots */ }
+  if (deployment.app_id !== app.id || name !== backendEnvSecretName(app)) {
+    throw new BackendError(409, 'Deployment environment identity is missing or mismatched. A new explicit publish is required.');
+  }
+  return name as string;
+}
+
+export async function readBackendSecret(app: AppRow) {
   ensureBackendEnabled();
-  const secret = await getK8sApi().getSecret(resourceNames(appId).secret);
+  const name = backendEnvSecretName(app);
+  try {
+    return await getK8sApi().getSecret(name);
+  } catch {
+    throw new BackendError(503, 'Could not read environment configuration. Check Kubernetes connectivity and permissions; saved values were not changed.');
+  }
+}
+
+export async function writeBackendEnv(app: AppRow, env: Record<string, string>, removed: string[] = []): Promise<void> {
+  ensureBackendEnabled();
+  const name = backendEnvSecretName(app);
+  try {
+    await getK8sApi().applySecret(secretManifest({ appId: app.id, envSecretName: name, env }), removed);
+  } catch {
+    throw new BackendError(503, 'Could not save environment configuration. Retry before publishing.');
+  }
+}
+
+async function requireBackendSecret(app: AppRow) {
+  const secret = await readBackendSecret(app);
+  if (!secret) {
+    throw new BackendError(503, 'Environment configuration is unavailable. Explicitly save it before publishing.');
+  }
+  return secret;
+}
+
+export async function getBackendEnv(appId: number): Promise<Record<string, string>> {
+  const app = requireBackendApp(appId);
+  if (app.env_confirmed !== 1) return {};
+  const secret = await requireBackendSecret(app);
   const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(secret?.data ?? {})) {
+  for (const [key, value] of Object.entries(secret.data ?? {})) {
     env[key] = Buffer.from(value, 'base64').toString('utf8');
   }
   return env;
 }
 
 export async function getBackendEnvKeys(appId: number): Promise<string[]> {
-  return Object.keys(await getBackendEnv(appId)).sort();
+  const app = requireBackendApp(appId);
+  if (app.env_confirmed !== 1) return [];
+  const secret = await requireBackendSecret(app);
+  return Object.keys(secret.data ?? {}).sort();
 }
 
 interface EnqueueParams {
@@ -268,6 +347,7 @@ interface EnqueueParams {
   createdBy: number | null;
   gitCommit?: string | null;
   buildUrl?: string | null;
+  runId?: string;
 }
 
 function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: number; nodePort: number } {
@@ -275,7 +355,12 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
     throw new BackendError(503, 'No Kubernetes node IPs are configured');
   }
 
-  acquire(app.id);
+  requireEnvConfirmed(app);
+  acquire(app.id, params.runId);
+  const progress = params.runId ? getPublishProgress(app.id)! : beginPublish(app.id, 'manual');
+  params.runId = progress.runId;
+  publishStep(app.id, progress.runId, 'queued', 'succeeded');
+  publishStep(app.id, progress.runId, 'enqueue', 'running');
   let deploymentId: number;
   let nodePort: number;
   try {
@@ -306,7 +391,7 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
         deploymentNumber,
         params.imageRef,
         params.imageDigest,
-        JSON.stringify(params.runtime),
+        JSON.stringify({ ...params.runtime, envSecretName: backendEnvSecretName(app), projectConfigRevision: app.project_config_revision ?? 0 }),
         nodePort,
         params.createdBy,
         params.gitCommit ?? null,
@@ -317,7 +402,10 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
     db.prepare(
       `UPDATE apps SET generation = generation + 1, backend_status = 'deploying' WHERE id = ?`,
     ).run(app.id);
+    attachPublishDeployment(app.id, progress.runId, deploymentId);
+    publishStep(app.id, progress.runId, 'enqueue', 'succeeded');
   } catch (error) {
+    failPublish(app.id, progress.runId);
     release(app.id);
     throw error;
   }
@@ -339,10 +427,14 @@ export function requestDeploy(
     createdBy: number | null;
     gitCommit?: string | null;
     buildUrl?: string | null;
+    runId?: string;
+    expectedConfigRevision?: unknown;
   },
 ): { deploymentId: number } {
   ensureBackendEnabled();
   const app = requireBackendApp(appId);
+  requireEnvConfirmed(app);
+  checkConfigRevision(app, params.expectedConfigRevision);
   const runtime = parseRuntimeConfig(app.runtime_config);
   if (!runtime) {
     throw new BackendError(409, 'App runtime configuration is invalid');
@@ -360,6 +452,7 @@ export function requestDeploy(
     createdBy: params.createdBy,
     gitCommit: params.gitCommit,
     buildUrl: params.buildUrl,
+    runId: params.runId,
   });
   return { deploymentId: result.deploymentId };
 }
@@ -371,12 +464,14 @@ export function requestRollback(
 ): { deploymentId: number } {
   ensureBackendEnabled();
   const app = requireBackendApp(appId);
+  requireEnvConfirmed(app);
   const target = db
     .prepare('SELECT * FROM deployments WHERE app_id = ? AND deployment_number = ?')
     .get(appId, deploymentNumber) as DeploymentRow | undefined;
   if (!target) {
     throw new BackendError(404, 'Deployment not found');
   }
+  deploymentEnvSecretName(app, target);
   const runtime = parseRuntimeConfig(app.runtime_config);
   if (!runtime) {
     throw new BackendError(409, 'App runtime configuration is invalid');
@@ -394,51 +489,58 @@ export function requestRollback(
 async function executeDeploy(appId: number, deploymentId: number, params: EnqueueParams): Promise<void> {
   const api = getK8sApi();
   const names = resourceNames(appId);
+  const runId = params.runId!;
   db.prepare(
     `UPDATE deployments SET status = 'deploying', started_at = datetime('now') WHERE id = ?`,
   ).run(deploymentId);
 
   try {
+    const app = requireBackendApp(appId);
+    const deployment = db.prepare('SELECT * FROM deployments WHERE id = ?').get(deploymentId) as DeploymentRow;
+    const envSecretName = deploymentEnvSecretName(app, deployment);
+    // Validate env before stopping a running workload; never manufacture an empty replacement.
+    publishStep(appId, runId, 'secret', 'running');
+    await requireBackendSecret(app);
+    publishStep(appId, runId, 'secret', 'succeeded');
+    publishStep(appId, runId, 'stop', 'running');
     const existing = await api.getDeployment(names.deployment);
     if (existing) {
       await api.applyDeployment(scaleManifest(appId, 0));
       await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
     }
+    publishStep(appId, runId, 'stop', existing ? 'succeeded' : 'skipped');
 
-    if (!(await api.getSecret(names.secret))) {
-      await api.applySecret(secretManifest({ appId, env: {} }));
-    }
-
+    publishStep(appId, runId, 'service', 'running');
     await ensureService(appId, deploymentId, params.runtime.port);
+    refreshPublishResult(appId, runId);
+    publishStep(appId, runId, 'service', 'succeeded');
 
+    publishStep(appId, runId, 'workload', 'running');
     await api.applyDeployment(
-      deploymentManifest({
-        appId,
-        deploymentId,
-        imageRef: params.imageRef,
-        runtime: params.runtime,
-        replicas: 1,
-      }),
+      deploymentManifest({ appId, deploymentId, envSecretName, imageRef: params.imageRef, runtime: params.runtime, replicas: 1 }),
     );
-
-    const ready = await waitForReady(appId);
-    if (!ready.ok) {
-      throw new Error(ready.reason);
-    }
-
+    publishStep(appId, runId, 'workload', 'succeeded');
+    publishStep(appId, runId, 'ready', 'running');
+    const ready = await waitForReady(appId, deploymentId);
+    if (!ready.ok) throw new Error(ready.reason);
+    publishStep(appId, runId, 'ready', 'succeeded');
     markDeploymentReady(appId, deploymentId);
-    try {
-      await syncRoutesNow();
-    } catch (error) {
-      console.error(
-        '[backend] route sync failed after successful deploy:',
-        error instanceof Error ? error.message : error,
-      );
-    }
+    refreshPublishResult(appId, runId);
   } catch (error) {
-    const reason = describeError(error);
-    markDeploymentFailed(appId, deploymentId, reason);
+    markDeploymentFailed(appId, deploymentId, describeError(error));
+    failPublish(appId, runId);
     throw error;
+  }
+  await finishPublishRouting(appId, runId);
+}
+
+export async function finishPublishRouting(appId: number, runId: string): Promise<void> {
+  publishStep(appId, runId, 'route', 'running');
+  try {
+    await syncRoutesNow();
+  } catch (error) {
+    failPublish(appId, runId);
+    console.error('[backend] route sync failed after successful deploy:', describeError(error));
   }
 }
 
@@ -533,7 +635,7 @@ interface ReadyResult {
   reason: string;
 }
 
-async function waitForReady(appId: number): Promise<ReadyResult> {
+async function waitForReady(appId: number, deploymentId?: number): Promise<ReadyResult> {
   const api = getK8sApi();
   const names = resourceNames(appId);
   const selector = appSelector(appId);
@@ -547,14 +649,19 @@ async function waitForReady(appId: number): Promise<ReadyResult> {
         api.listPods(selector),
       ]);
 
-      const fatal = fatalPodReason(pods);
+      const targetPods = deploymentId === undefined ? pods : pods.filter(pod =>
+        pod.metadata.labels?.['deploypages.io/deployment-id'] === String(deploymentId));
+      const fatal = fatalPodReason(targetPods);
       if (fatal) {
         const events = await collectFailureMessages(pods);
         return { ok: false, reason: [`Pod failed: ${fatal}`, ...events].join('; ') };
       }
 
-      const hasReadyPod = pods.some(pod => !pod.metadata.deletionTimestamp && isPodReady(pod));
-      if (hasReadyPod && (deployment?.status?.availableReplicas ?? 0) >= 1) {
+      const hasReadyPod = targetPods.some(pod => !pod.metadata.deletionTimestamp && isPodReady(pod));
+      const targetMatches = deploymentId === undefined ||
+        deployment?.metadata.labels?.['deploypages.io/deployment-id'] === String(deploymentId);
+      const observed = (deployment?.status?.observedGeneration ?? 0) >= (deployment?.metadata.generation ?? 0);
+      if (targetMatches && observed && hasReadyPod && (deployment?.status?.availableReplicas ?? 0) >= 1) {
         return { ok: true, reason: '' };
       }
     } catch (error) {
@@ -660,6 +767,7 @@ export function requestStart(appId: number): void {
   if (!active) {
     throw new BackendError(409, 'App has no successful deployment to start');
   }
+  deploymentEnvSecretName(app, active);
   acquire(appId);
 
   const operation = (async () => {
@@ -692,8 +800,10 @@ export function requestRestart(appId: number): void {
     return;
   }
 
+  deploymentEnvSecretName(app, active);
   acquire(appId);
   const operation = (async () => {
+    await requireBackendSecret(app);
     db.prepare(`UPDATE apps SET backend_status = 'deploying' WHERE id = ?`).run(appId);
     const api = getK8sApi();
     const pods = await api.listPods(appSelector(appId));
@@ -732,16 +842,14 @@ export function getActiveDeployment(app: AppRow): DeploymentRow | null {
 }
 
 async function applyActiveDeployment(app: AppRow, deployment: DeploymentRow): Promise<void> {
+  const envSecretName = deploymentEnvSecretName(app, deployment);
   const runtime =
     parseRuntimeConfig(deployment.config_snapshot) ?? parseRuntimeConfig(app.runtime_config);
   if (!runtime) {
     throw new BackendError(409, 'Deployment configuration is invalid');
   }
   const api = getK8sApi();
-  const names = resourceNames(app.id);
-  if (!(await api.getSecret(names.secret))) {
-    await api.applySecret(secretManifest({ appId: app.id, env: {} }));
-  }
+  await requireBackendSecret(app);
   if (app.node_port === null) {
     throw new BackendError(503, 'App has no NodePort assigned');
   }
@@ -752,6 +860,7 @@ async function applyActiveDeployment(app: AppRow, deployment: DeploymentRow): Pr
     deploymentManifest({
       appId: app.id,
       deploymentId: deployment.id,
+      envSecretName,
       imageRef: deployment.image_ref,
       runtime,
       replicas: 1,
@@ -774,17 +883,22 @@ export interface AppRuntimeState {
   podCount: number;
 }
 
-export async function inspectApp(appId: number): Promise<AppRuntimeState> {
+export async function inspectApp(appId: number, deploymentId?: number): Promise<AppRuntimeState> {
   const api = getK8sApi();
   const [deployment, pods] = await Promise.all([
     api.getDeployment(resourceNames(appId).deployment),
     api.listPods(appSelector(appId)),
   ]);
-  const hasReadyPod = pods.some(pod => !pod.metadata.deletionTimestamp && isPodReady(pod));
+  const targetPods = deploymentId === undefined ? pods : pods.filter(pod =>
+    pod.metadata.labels?.['deploypages.io/deployment-id'] === String(deploymentId));
+  const targetMatches = deploymentId === undefined ||
+    deployment?.metadata.labels?.['deploypages.io/deployment-id'] === String(deploymentId);
+  const observed = (deployment?.status?.observedGeneration ?? 0) >= (deployment?.metadata.generation ?? 0);
+  const hasReadyPod = targetPods.some(pod => !pod.metadata.deletionTimestamp && isPodReady(pod));
   return {
-    ready: hasReadyPod && (deployment?.status?.availableReplicas ?? 0) >= 1,
-    fatalReason: fatalPodReason(pods),
-    podCount: pods.length,
+    ready: targetMatches && observed && hasReadyPod && (deployment?.status?.availableReplicas ?? 0) >= 1,
+    fatalReason: fatalPodReason(targetPods),
+    podCount: targetPods.length,
   };
 }
 
@@ -807,6 +921,8 @@ export function markDeploymentFailedForReconcile(
   reason: string,
 ): void {
   markDeploymentFailed(appId, deploymentId, reason);
+  const progress = getPublishProgress(appId);
+  if (progress?.deploymentId === deploymentId) failPublish(appId, progress.runId, 'platform_restarted');
 }
 
 export async function deleteBackendApp(appId: number): Promise<void> {
@@ -836,7 +952,7 @@ async function performDelete(app: AppRow): Promise<void> {
 
   await api.deleteDeployment(names.deployment);
   await api.deleteService(names.service);
-  await api.deleteSecret(names.secret);
+  await api.deleteSecret(backendEnvSecretName(app));
 
   const transaction = db.transaction(() => {
     db.prepare('DELETE FROM deployments WHERE app_id = ?').run(app.id);

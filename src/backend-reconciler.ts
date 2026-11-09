@@ -1,12 +1,16 @@
 import { config } from './config.js';
+import { toIsoUtc } from './time.js';
 import { db } from './db.js';
 import { getK8sApi } from './k8s-client.js';
 import { parseRuntimeConfig, resourceNames, serviceManifest } from './k8s-templates.js';
 import { scheduleRouteSync } from './nginx-router-client.js';
+import { getPublishProgress, publishStep, refreshPublishResult } from './publish-progress.js';
 import {
   type AppRow,
   type DeploymentRow,
   convergeDeploymentReady,
+  deploymentEnvSecretName,
+  finishPublishRouting,
   deleteBackendApp,
   getActiveDeployment,
   inspectApp,
@@ -47,6 +51,8 @@ async function reconcileApp(app: AppRow): Promise<void> {
     return;
   }
 
+  if (await reconcilePendingPublish(app)) return;
+
   if (app.desired_state === 'stopped') {
     await reconcileStopped(app);
     return;
@@ -67,30 +73,57 @@ async function reconcileStopped(app: AppRow): Promise<void> {
   }
 }
 
-async function reconcileRunning(app: AppRow): Promise<void> {
-  const pending = db
-    .prepare(
-      `SELECT * FROM deployments
-       WHERE app_id = ? AND status IN ('queued', 'deploying')
-       ORDER BY deployment_number DESC LIMIT 1`,
-    )
-    .get(app.id) as DeploymentRow | undefined;
-
-  // A deploy that was interrupted by a platform restart must converge, never spawn a second writer.
+async function reconcilePendingPublish(app: AppRow): Promise<boolean> {
+  const pending = db.prepare(
+    `SELECT * FROM deployments WHERE app_id = ? AND status IN ('queued', 'deploying')
+     ORDER BY deployment_number DESC LIMIT 1`,
+  ).get(app.id) as DeploymentRow | undefined;
+  const progress = getPublishProgress(app.id);
   if (pending) {
-    const state = await inspectApp(app.id);
-    if (state.ready) {
-      convergeDeploymentReady(app.id, pending.id);
-    } else {
-      markDeploymentFailedForReconcile(
-        app.id,
-        pending.id,
-        'Platform restarted before the deployment completed',
-      );
+    try {
+      deploymentEnvSecretName(app, pending);
+    } catch {
+      markDeploymentFailedForReconcile(app.id, pending.id, 'Deployment environment identity requires a new explicit publish');
+      return true;
     }
-    return;
+    const startedAt = pending.started_at || pending.created_at;
+    const expired = Date.now() - Date.parse(toIsoUtc(startedAt)!) >= config.backend.deployTimeoutMs;
+    try {
+      const state = await inspectApp(app.id, pending.id);
+      if (!state.ready) {
+        if (expired || state.fatalReason) {
+          markDeploymentFailedForReconcile(app.id, pending.id, 'Interrupted deployment did not become ready');
+        }
+        return true;
+      }
+      convergeDeploymentReady(app.id, pending.id);
+      if (progress?.deploymentId === pending.id) {
+        for (const step of progress.steps) {
+          if (step.id !== 'route' && step.id !== 'ready' && ['pending', 'running'].includes(step.status)) {
+            publishStep(app.id, progress.runId, step.id, 'skipped');
+          }
+        }
+        publishStep(app.id, progress.runId, 'ready', 'succeeded');
+        refreshPublishResult(app.id, progress.runId);
+        await finishPublishRouting(app.id, progress.runId);
+      }
+    } catch {
+      if (expired) {
+        markDeploymentFailedForReconcile(app.id, pending.id, 'Platform restarted before the target deployment could be confirmed ready');
+      }
+    }
+    return true;
   }
+  if (progress?.status === 'running' && progress.deploymentId !== null &&
+      progress.deploymentId === app.active_deployment_id && app.backend_status === 'running') {
+    refreshPublishResult(app.id, progress.runId);
+    await finishPublishRouting(app.id, progress.runId);
+    return true;
+  }
+  return false;
+}
 
+async function reconcileRunning(app: AppRow): Promise<void> {
   const active = getActiveDeployment(app);
   if (!active) {
     if (app.backend_status === 'failed' || app.backend_status === 'none') return;
@@ -100,6 +133,13 @@ async function reconcileRunning(app: AppRow): Promise<void> {
 
   if (app.backend_status === 'failed') {
     // Failures stay failed until the user redeploys or rolls back.
+    return;
+  }
+
+  try {
+    deploymentEnvSecretName(app, active);
+  } catch {
+    // Legacy workloads may keep running, but must never be recreated with a new empty env.
     return;
   }
 
