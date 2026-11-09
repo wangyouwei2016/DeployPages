@@ -417,6 +417,39 @@ router.get(
   }),
 );
 
+// GET /api/apps/:slug/deployments/:number/publish-progress - deployment process log
+router.get(
+  '/:slug/deployments/:number/publish-progress',
+  requireAuth,
+  requireBackendPilot,
+  guard(async (req, res) => {
+    ensureBackendEnabled();
+    const app = loadOwnedApp(req, res);
+    if (!app) return;
+
+    const deploymentNumber = Number(req.params.number);
+    if (!Number.isInteger(deploymentNumber) || deploymentNumber <= 0) {
+      res.status(404).json({ error: 'Deployment not found' });
+      return;
+    }
+    const deployment = db
+      .prepare('SELECT id FROM deployments WHERE app_id = ? AND deployment_number = ?')
+      .get(app.id, deploymentNumber) as { id: number } | undefined;
+    if (!deployment) {
+      res.status(404).json({ error: 'Deployment not found' });
+      return;
+    }
+
+    const progress = parsePublishProgress(app.publish_progress);
+    res.set('Cache-Control', 'no-store');
+    if (!progress || progress.deploymentId !== deployment.id) {
+      res.status(200).json({ progress: null });
+      return;
+    }
+    res.status(200).json({ progress });
+  }),
+);
+
 // GET /api/apps/:slug/env - environment variable names only
 router.get(
   '/:slug/env',

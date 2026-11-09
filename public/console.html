@@ -1661,6 +1661,19 @@
     </div>
   </div>
 
+  <!-- Deployment Process Log Modal -->
+  <div class="modal" id="deployLogModal">
+    <div class="modal-content">
+      <div class="logs-header">
+        <h3 id="deployLogTitle">部署日志</h3>
+      </div>
+      <div id="deployProgressBody"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="closeDeployLogBtn" data-i18n="console.close">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Revoke API Key Confirmation Modal -->
   <div class="modal" id="revokeKeyModal">
     <div class="modal-content">
@@ -2530,7 +2543,39 @@
         container.appendChild(error);
       }
 
-      // 4) Deployment info table (merged: run meta + result details).
+      // 4) Result banner (right after steps, before deployment info).
+      if (progress.status === 'succeeded' || progress.status === 'failed' || progress.status === 'warning') {
+        const banner = document.createElement('div');
+        if (progress.status === 'succeeded') {
+          banner.className = 'publish-banner publish-banner-success';
+          banner.innerHTML = `<strong>${t('console.publishSuccess')}</strong>`;
+          if (result.siteUrl) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishVisitUrl')}: <a href="${escapeHtml(result.siteUrl)}" target="_blank" rel="noopener">${escapeHtml(result.siteUrl)}</a></p>`;
+          }
+          if (result.nodePort) {
+            const ips = (Array.isArray(result.nodeAddresses) ? result.nodeAddresses : []).join(', ');
+            banner.innerHTML += `<p class="banner-detail">NodePort: ${escapeHtml(String(result.nodePort))}${ips ? ' (' + escapeHtml(ips) + ')' : ''}</p>`;
+          }
+        } else if (progress.status === 'failed') {
+          banner.className = 'publish-banner publish-banner-failed';
+          banner.innerHTML = `<strong>${t('console.publishFailedTitle')}</strong>`;
+          if (failedStep) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishFailStep')}: ${escapeHtml(publishStepText(failedStep.id))}</p>`;
+          }
+          if (progress.error?.message) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishFailReason')}: ${escapeHtml(progress.error.message)}</p>`;
+          }
+        } else {
+          banner.className = 'publish-banner publish-banner-warning';
+          banner.innerHTML = `<strong>${t('console.publishWarningTitle')}</strong>`;
+          if (result.siteUrl) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishVisitUrl')}: ${escapeHtml(result.siteUrl)}</p>`;
+          }
+        }
+        container.appendChild(banner);
+      }
+
+      // 5) Deployment info table (merged: run meta + result details).
       const infoTitle = document.createElement('p');
       infoTitle.className = 'publish-info-section-title';
       infoTitle.textContent = t('console.publishDeployInfo');
@@ -2567,38 +2612,6 @@
       }
       infoTable.appendChild(infoTbody);
       container.appendChild(infoTable);
-
-      // 5) Result banner (bottom).
-      if (progress.status === 'succeeded' || progress.status === 'failed' || progress.status === 'warning') {
-        const banner = document.createElement('div');
-        if (progress.status === 'succeeded') {
-          banner.className = 'publish-banner publish-banner-success';
-          banner.innerHTML = `<strong>${t('console.publishSuccess')}</strong>`;
-          if (result.siteUrl) {
-            banner.innerHTML += `<p class="banner-detail">${t('console.publishVisitUrl')}: <a href="${escapeHtml(result.siteUrl)}" target="_blank" rel="noopener">${escapeHtml(result.siteUrl)}</a></p>`;
-          }
-          if (result.nodePort) {
-            const ips = (Array.isArray(result.nodeAddresses) ? result.nodeAddresses : []).join(', ');
-            banner.innerHTML += `<p class="banner-detail">NodePort: ${escapeHtml(String(result.nodePort))}${ips ? ' (' + escapeHtml(ips) + ')' : ''}</p>`;
-          }
-        } else if (progress.status === 'failed') {
-          banner.className = 'publish-banner publish-banner-failed';
-          banner.innerHTML = `<strong>${t('console.publishFailedTitle')}</strong>`;
-          if (failedStep) {
-            banner.innerHTML += `<p class="banner-detail">${t('console.publishFailStep')}: ${escapeHtml(publishStepText(failedStep.id))}</p>`;
-          }
-          if (progress.error?.message) {
-            banner.innerHTML += `<p class="banner-detail">${t('console.publishFailReason')}: ${escapeHtml(progress.error.message)}</p>`;
-          }
-        } else {
-          banner.className = 'publish-banner publish-banner-warning';
-          banner.innerHTML = `<strong>${t('console.publishWarningTitle')}</strong>`;
-          if (result.siteUrl) {
-            banner.innerHTML += `<p class="banner-detail">${t('console.publishVisitUrl')}: ${escapeHtml(result.siteUrl)}</p>`;
-          }
-        }
-        container.appendChild(banner);
-      }
     }
 
     document.getElementById('reviewPublishAgainBtn').addEventListener('click', async () => {
@@ -3013,7 +3026,7 @@
               ${deployment.failureReason ? `<p class="deployment-failure">${escapeHtml(deployment.failureReason)}</p>` : ''}
             </div>
             <div class="app-actions">
-              <button class="btn btn-ghost btn-sm" onclick="showLogsModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.deploymentLogs')}</button>
+              <button class="btn btn-ghost btn-sm" onclick="showDeployLogModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.deploymentLogs')}</button>
               ${(deployment.status === 'ready' || deployment.status === 'superseded') && deployment.id !== activeId
                 ? `<button class="btn btn-warning btn-sm" onclick="showBackendRollbackModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.rollback')}</button>`
                 : ''}
@@ -3121,6 +3134,136 @@
     document.getElementById('closeLogsBtn').addEventListener('click', closeLogsModal);
     document.getElementById('logsModal').addEventListener('click', (event) => {
       if (event.target.id === 'logsModal') closeLogsModal();
+    });
+
+    // Deployment process log modal — shows the publish progress steps and build log
+    // for a specific deployment, not the live container logs.
+    window.showDeployLogModal = async function(slug, deploymentNumber) {
+      const modal = document.getElementById('deployLogModal');
+      const title = document.getElementById('deployLogTitle');
+      const body = document.getElementById('deployProgressBody');
+      title.textContent = `${t('console.deploymentLogs')} · ${t('console.deploymentLabel')} #${deploymentNumber}`;
+      body.textContent = '';
+      modal.classList.add('active');
+
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/deployments/${deploymentNumber}/publish-progress`);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.progress) {
+          body.innerHTML = `<div class="empty-state">${t('console.deploymentProcessLogUnavailable')}</div>`;
+          return;
+        }
+        renderDeployProcessLog(data.progress, body);
+      } catch (error) {
+        body.innerHTML = `<div class="empty-state">${t('common.networkError')}</div>`;
+      }
+    };
+
+    function renderDeployProcessLog(progress, container) {
+      container.textContent = '';
+      const steps = (Array.isArray(progress.steps) ? progress.steps : []).filter(step => publishStepIds.includes(step.id));
+      const result = progress.result || {};
+
+      // Step table.
+      const table = document.createElement('table');
+      table.className = 'publish-step-table';
+      const thead = document.createElement('thead');
+      thead.innerHTML = `<tr><th></th><th>${t('console.publishColStep')}</th><th>${t('console.publishColStatus')}</th><th style="text-align:right">${t('console.publishColDuration')}</th></tr>`;
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      const stepIcons = { succeeded: '✓', failed: '✕', running: '●', skipped: '–', pending: '○' };
+      steps.forEach(step => {
+        const tr = document.createElement('tr');
+        if (step.status === 'running') tr.className = 'is-running';
+        const iconTd = document.createElement('td');
+        const icon = document.createElement('span');
+        icon.className = 'step-icon step-icon-' + step.status;
+        icon.textContent = stepIcons[step.status] || '○';
+        iconTd.appendChild(icon);
+        tr.appendChild(iconTd);
+        const nameTd = document.createElement('td');
+        nameTd.textContent = publishStepText(step.id);
+        tr.appendChild(nameTd);
+        const statusTd = document.createElement('td');
+        statusTd.textContent = publishStatusText(step.status);
+        tr.appendChild(statusTd);
+        const timeTd = document.createElement('td');
+        timeTd.style.whiteSpace = 'nowrap';
+        timeTd.style.textAlign = 'right';
+        if (step.startedAt) {
+          const end = step.finishedAt ? Date.parse(step.finishedAt) : Date.now();
+          const seconds = Math.max(0, Math.floor((end - Date.parse(step.startedAt)) / 1000));
+          if (Number.isFinite(seconds)) timeTd.textContent = t('console.publishSeconds').replace('{seconds}', seconds);
+        }
+        tr.appendChild(timeTd);
+        tbody.appendChild(tr);
+        // Step log (inline below the row).
+        const logText = typeof step.log === 'string' && step.log
+          ? step.log
+          : (step.id === 'build' && typeof progress.buildLog === 'string' && progress.buildLog ? progress.buildLog : '');
+        if (logText) {
+          const logTr = document.createElement('tr');
+          logTr.className = 'is-running';
+          const logTd = document.createElement('td');
+          logTd.colSpan = 4;
+          logTd.style.padding = '0 12px 10px';
+          const pre = document.createElement('pre');
+          pre.className = 'step-log';
+          pre.textContent = logText;
+          logTd.appendChild(pre);
+          logTr.appendChild(logTd);
+          tbody.appendChild(logTr);
+        }
+      });
+      table.appendChild(tbody);
+      container.appendChild(table);
+
+      // Error detail (if failed).
+      if (progress.error) {
+        const error = document.createElement('p');
+        error.className = 'deployment-failure';
+        error.textContent = [publishStepText(progress.error.stage), progress.error.code, progress.error.message].filter(Boolean).join(' · ');
+        container.appendChild(error);
+      }
+
+      // Deployment info.
+      if (result.deploymentNumber || result.imageRef || result.gitCommit || result.siteUrl || result.nodePort) {
+        const infoTitle = document.createElement('p');
+        infoTitle.className = 'publish-info-section-title';
+        infoTitle.textContent = t('console.publishDeployInfo');
+        container.appendChild(infoTitle);
+        const infoRows = [
+          [t('console.deploymentLabel'), result.deploymentNumber],
+          [t('console.backendImage'), result.imageRef],
+          ['Git commit', result.gitCommit],
+          [t('console.siteUrl'), result.siteUrl],
+          ['NodePort', result.nodePort],
+        ];
+        const infoTable = document.createElement('table');
+        infoTable.className = 'publish-info-table';
+        const infoTbody = document.createElement('tbody');
+        for (const [label, value] of infoRows) {
+          if (value === undefined || value === null || value === '') continue;
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td');
+          td1.textContent = label;
+          const td2 = document.createElement('td');
+          td2.textContent = String(value);
+          tr.append(td1, td2);
+          infoTbody.appendChild(tr);
+        }
+        infoTable.appendChild(infoTbody);
+        container.appendChild(infoTable);
+      }
+    }
+
+    function closeDeployLogModal() {
+      document.getElementById('deployLogModal').classList.remove('active');
+    }
+
+    document.getElementById('closeDeployLogBtn').addEventListener('click', closeDeployLogModal);
+    document.getElementById('deployLogModal').addEventListener('click', (event) => {
+      if (event.target.id === 'deployLogModal') closeDeployLogModal();
     });
 
     document.getElementById('createAppBtn').addEventListener('click', () => {
