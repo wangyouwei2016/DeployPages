@@ -15,13 +15,13 @@ import {
   type AppRow,
   type DeploymentRow,
 } from './backend-service.js';
-import { getBuildRunner, type BuildRequest } from './build-runner.js';
+import { getBuildRunner, BuildError, type BuildRequest, type BuildOutputCallback } from './build-runner.js';
 import { decryptPassword } from './credential-crypto.js';
 import { getK8sApi } from './k8s-client.js';
 import { parseRuntimeConfig, resourceNames } from './k8s-templates.js';
 import {
   attachPublishDeployment, beginPublish, failPublish, getPublishProgress, interruptUnsubmittedPublishes,
-  isPublishing, publishStep, updatePublish,
+  isPublishing, publishStep, recordBuildLog, recordStepLog, updatePublish,
 } from './publish-progress.js';
 
 export interface BuildConfig {
@@ -199,6 +199,18 @@ async function runBuild(job: BuildJob): Promise<void> {
   publishStep(app.id, job.runId, 'queued', 'succeeded');
   let built = false;
 
+  // Stream build output into the build step's log in publish_progress.
+  // Throttle DB writes so a long docker build does not hammer SQLite.
+  const buildLogLines: string[] = [];
+  let lastFlush = 0;
+  const flushBuildLog = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastFlush < 500) return;
+    lastFlush = now;
+    if (buildLogLines.length === 0) return;
+    recordStepLog(app.id, job.runId, 'build', buildLogLines.join('\n'));
+  };
+
   try {
     requireEnvConfirmed(app);
     const imageRepo = buildImageRepo(app.slug);
@@ -219,9 +231,14 @@ async function runBuild(job: BuildJob): Promise<void> {
       imageRepo,
       gitCredentials: gitCredentialsOf(app),
     };
+    const onOutput: BuildOutputCallback = (_step, line) => {
+      buildLogLines.push(line);
+      flushBuildLog();
+    };
     const result = await getBuildRunner().build(request, (step, status) => {
       publishStep(app.id, job.runId, step, status);
-    });
+    }, onOutput);
+    flushBuildLog(true);
 
     publishStep(app.id, job.runId, 'digest', 'running');
     const parsed = parseImageRef(result.imageRef, config.backend.registryPrefixes);
@@ -232,6 +249,8 @@ async function runBuild(job: BuildJob): Promise<void> {
     publishStep(app.id, job.runId, 'digest', 'succeeded');
     built = true;
     setBuildStatus(app.id, 'success', null);
+    recordBuildLog(app.id, job.runId, result.log);
+    recordStepLog(app.id, job.runId, 'build', result.log);
     updatePublish(app.id, job.runId, progress => {
       Object.assign(progress.result, { gitCommit: result.commit, imageRef: result.imageRef, imageDigest: result.digest });
     });
@@ -244,7 +263,7 @@ async function runBuild(job: BuildJob): Promise<void> {
         snapshot.projectConfigRevision === (app.project_config_revision ?? 0) &&
         JSON.stringify(parseRuntimeConfig(snapshot)) === JSON.stringify(parseRuntimeConfig(app.runtime_config))) {
       const [state, service] = await Promise.all([
-        inspectApp(app.id, existing.id), getK8sApi().getService(resourceNames(app.id).service),
+        inspectApp(app.id, app.slug, existing.id), getK8sApi().getService(resourceNames(app.id, app.slug).service),
       ]);
       if (state.ready && service?.spec?.ports?.some(port =>
         port.nodePort === existing.node_port && port.port === snapshot.port)) {
@@ -268,6 +287,11 @@ async function runBuild(job: BuildJob): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`Build failed for ${app.slug}:`, message);
+    flushBuildLog(true);
+    if (error instanceof BuildError && error.log) {
+      recordBuildLog(app.id, job.runId, error.log);
+      recordStepLog(app.id, job.runId, 'build', error.log);
+    }
     if (!built) setBuildStatus(app.id, 'failed', 'Image build failed. Check the publish progress for the failing stage.');
     failPublish(app.id, job.runId);
   }

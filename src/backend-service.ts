@@ -6,6 +6,8 @@ import {
   appSelector,
   deploymentManifest,
   envSecretName,
+  hasRegistryCredentials,
+  imagePullSecretManifest,
   parseRuntimeConfig,
   resourceNames,
   secretManifest,
@@ -16,7 +18,7 @@ import { allocateNodePort } from './nodeport-allocator.js';
 import { scheduleRouteSync, syncRoutesNow } from './nginx-router-client.js';
 import {
   attachPublishDeployment, beginPublish, failPublish, getPublishProgress, isPublishing,
-  publishStep, refreshPublishResult,
+  publishStep, recordStepLog, refreshPublishResult,
 } from './publish-progress.js';
 
 export class BackendError extends Error {
@@ -488,41 +490,45 @@ export function requestRollback(
 
 async function executeDeploy(appId: number, deploymentId: number, params: EnqueueParams): Promise<void> {
   const api = getK8sApi();
-  const names = resourceNames(appId);
+  const app = requireBackendApp(appId);
+  const names = resourceNames(appId, app.slug);
   const runId = params.runId!;
   db.prepare(
     `UPDATE deployments SET status = 'deploying', started_at = datetime('now') WHERE id = ?`,
   ).run(deploymentId);
 
   try {
-    const app = requireBackendApp(appId);
     const deployment = db.prepare('SELECT * FROM deployments WHERE id = ?').get(deploymentId) as DeploymentRow;
     const envSecretName = deploymentEnvSecretName(app, deployment);
     // Validate env before stopping a running workload; never manufacture an empty replacement.
     publishStep(appId, runId, 'secret', 'running');
     await requireBackendSecret(app);
+    await ensureImagePullSecret();
     publishStep(appId, runId, 'secret', 'succeeded');
     publishStep(appId, runId, 'stop', 'running');
     const existing = await api.getDeployment(names.deployment);
     if (existing) {
-      await api.applyDeployment(scaleManifest(appId, 0));
+      await api.applyDeployment(scaleManifest(appId, app.slug, 0));
       await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
     }
     publishStep(appId, runId, 'stop', existing ? 'succeeded' : 'skipped');
 
     publishStep(appId, runId, 'service', 'running');
-    await ensureService(appId, deploymentId, params.runtime.port);
+    await ensureService(appId, app.slug, deploymentId, params.runtime.port);
     refreshPublishResult(appId, runId);
     publishStep(appId, runId, 'service', 'succeeded');
 
     publishStep(appId, runId, 'workload', 'running');
     await api.applyDeployment(
-      deploymentManifest({ appId, deploymentId, envSecretName, imageRef: params.imageRef, runtime: params.runtime, replicas: 1 }),
+      deploymentManifest({ appId, slug: app.slug, deploymentId, envSecretName, imageRef: params.imageRef, runtime: params.runtime, replicas: 1 }),
     );
     publishStep(appId, runId, 'workload', 'succeeded');
     publishStep(appId, runId, 'ready', 'running');
-    const ready = await waitForReady(appId, deploymentId);
-    if (!ready.ok) throw new Error(ready.reason);
+    const ready = await waitForReady(appId, app.slug, deploymentId);
+    if (!ready.ok) {
+      recordStepLog(appId, runId, 'ready', ready.reason);
+      throw new Error(ready.reason);
+    }
     publishStep(appId, runId, 'ready', 'succeeded');
     markDeploymentReady(appId, deploymentId);
     refreshPublishResult(appId, runId);
@@ -583,19 +589,32 @@ function markDeploymentFailed(appId: number, deploymentId: number, reason: strin
   transaction();
 }
 
-function scaleManifest(appId: number, replicas: number): Record<string, unknown> {
+function scaleManifest(appId: number, slug: string, replicas: number): Record<string, unknown> {
   return {
     apiVersion: 'apps/v1',
     kind: 'Deployment',
     metadata: {
-      name: resourceNames(appId).deployment,
+      name: resourceNames(appId, slug).deployment,
       namespace: config.backend.kubernetes.namespace,
     },
     spec: { replicas },
   };
 }
 
-async function ensureService(appId: number, deploymentId: number, port: number): Promise<void> {
+/**
+ * Ensure a dockerconfigjson imagePullSecret exists in the namespace so pods can
+ * pull from the private registry. Recreated from the configured ACR credentials
+ * on every deploy so password rotations are picked up automatically.
+ */
+async function ensureImagePullSecret(): Promise<void> {
+  if (!hasRegistryCredentials() || !config.backend.imagePullSecret) return;
+  const { registryUsername, registryPassword } = config.backend.build;
+  await getK8sApi().applySecret(
+    imagePullSecretManifest({ name: config.backend.imagePullSecret, username: registryUsername, password: registryPassword }),
+  );
+}
+
+async function ensureService(appId: number, slug: string, deploymentId: number, port: number): Promise<void> {
   const api = getK8sApi();
   const app = requireBackendApp(appId);
   let nodePort = app.node_port;
@@ -606,7 +625,7 @@ async function ensureService(appId: number, deploymentId: number, port: number):
   const tried = new Set<number>();
   for (let attempt = 0; attempt < 10; attempt++) {
     try {
-      await api.applyService(serviceManifest({ appId, port, nodePort }));
+      await api.applyService(serviceManifest({ appId, slug, port, nodePort }));
       if (nodePort !== app.node_port) {
         db.prepare('UPDATE apps SET node_port = ? WHERE id = ?').run(nodePort, appId);
         db.prepare('UPDATE deployments SET node_port = ? WHERE id = ?').run(nodePort, deploymentId);
@@ -635,9 +654,9 @@ interface ReadyResult {
   reason: string;
 }
 
-async function waitForReady(appId: number, deploymentId?: number): Promise<ReadyResult> {
+async function waitForReady(appId: number, slug: string, deploymentId?: number): Promise<ReadyResult> {
   const api = getK8sApi();
-  const names = resourceNames(appId);
+  const names = resourceNames(appId, slug);
   const selector = appSelector(appId);
   const deadline = Date.now() + config.backend.deployTimeoutMs;
   let lastError = '';
@@ -740,9 +759,9 @@ export function requestStop(appId: number): void {
     ).run(appId);
     const api = getK8sApi();
     try {
-      const deployment = await api.getDeployment(resourceNames(appId).deployment);
+      const deployment = await api.getDeployment(resourceNames(appId, app.slug).deployment);
       if (deployment) {
-        await api.applyDeployment(scaleManifest(appId, 0));
+        await api.applyDeployment(scaleManifest(appId, app.slug, 0));
         await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
       }
     } catch (error) {
@@ -775,7 +794,7 @@ export function requestStart(appId: number): void {
       `UPDATE apps SET desired_state = 'running', backend_status = 'deploying' WHERE id = ?`,
     ).run(appId);
     await applyActiveDeployment(app, active);
-    const ready = await waitForReady(appId);
+    const ready = await waitForReady(appId, app.slug);
     if (!ready.ok) {
       markAppFailed(appId, ready.reason);
       throw new Error(ready.reason);
@@ -811,7 +830,7 @@ export function requestRestart(appId: number): void {
       await api.deletePod(pod.metadata.name);
     }
     await waitForPodsGone(appId, OLD_POD_TIMEOUT_MS);
-    const ready = await waitForReady(appId);
+    const ready = await waitForReady(appId, app.slug);
     if (!ready.ok) {
       markAppFailed(appId, ready.reason);
       throw new Error(ready.reason);
@@ -850,15 +869,17 @@ async function applyActiveDeployment(app: AppRow, deployment: DeploymentRow): Pr
   }
   const api = getK8sApi();
   await requireBackendSecret(app);
+  await ensureImagePullSecret();
   if (app.node_port === null) {
     throw new BackendError(503, 'App has no NodePort assigned');
   }
   await api.applyService(
-    serviceManifest({ appId: app.id, port: runtime.port, nodePort: app.node_port }),
+    serviceManifest({ appId: app.id, slug: app.slug, port: runtime.port, nodePort: app.node_port }),
   );
   await api.applyDeployment(
     deploymentManifest({
       appId: app.id,
+      slug: app.slug,
       deploymentId: deployment.id,
       envSecretName,
       imageRef: deployment.image_ref,
@@ -883,10 +904,10 @@ export interface AppRuntimeState {
   podCount: number;
 }
 
-export async function inspectApp(appId: number, deploymentId?: number): Promise<AppRuntimeState> {
+export async function inspectApp(appId: number, slug: string, deploymentId?: number): Promise<AppRuntimeState> {
   const api = getK8sApi();
   const [deployment, pods] = await Promise.all([
-    api.getDeployment(resourceNames(appId).deployment),
+    api.getDeployment(resourceNames(appId, slug).deployment),
     api.listPods(appSelector(appId)),
   ]);
   const targetPods = deploymentId === undefined ? pods : pods.filter(pod =>
@@ -902,8 +923,8 @@ export async function inspectApp(appId: number, deploymentId?: number): Promise<
   };
 }
 
-export async function setDesiredReplicas(appId: number, replicas: number): Promise<void> {
-  await getK8sApi().applyDeployment(scaleManifest(appId, replicas));
+export async function setDesiredReplicas(appId: number, slug: string, replicas: number): Promise<void> {
+  await getK8sApi().applyDeployment(scaleManifest(appId, slug, replicas));
 }
 
 export async function reapplyActiveDeployment(appId: number): Promise<void> {
@@ -941,12 +962,12 @@ export async function deleteBackendApp(appId: number): Promise<void> {
 
 async function performDelete(app: AppRow): Promise<void> {
   const api = getK8sApi();
-  const names = resourceNames(app.id);
+  const names = resourceNames(app.id, app.slug);
 
   console.log(`[backend] deleting app ${app.id} (${app.slug})`);
   const deployment = await api.getDeployment(names.deployment);
   if (deployment) {
-    await api.applyDeployment(scaleManifest(app.id, 0));
+    await api.applyDeployment(scaleManifest(app.id, app.slug, 0));
     await waitForPodsGone(app.id, OLD_POD_TIMEOUT_MS);
   }
 

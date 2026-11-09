@@ -127,6 +127,29 @@ describe('local build progress', () => {
     ]);
   });
 
+  it('captures the failing command output in the BuildError log', async () => {
+    failAt = steps.indexOf('build');
+    const error = await getBuildRunner().build(request, onStep).catch(e => e);
+    expect(error).toBeInstanceOf(BuildError);
+    expect(error.log).toContain('fake command failure');
+    expect(error.log).toContain('built');
+  });
+
+  it('streams command output line-by-line via onOutput', async () => {
+    outputs[3] = 'Step 1/2 : FROM node\nStep 2/2 : CMD npm start\nbuilt';
+    const received: Array<{ step: string; line: string }> = [];
+    await getBuildRunner().build(request, onStep, (step, line) => received.push({ step, line }));
+    expect(received).toEqual([
+      { step: 'clone', line: 'cloned' },
+      { step: 'commit', line: commit },
+      { step: 'build', line: 'Step 1/2 : FROM node' },
+      { step: 'build', line: 'Step 2/2 : CMD npm start' },
+      { step: 'build', line: 'built' },
+      { step: 'push', line: 'pushed' },
+      { step: 'digest', line: JSON.stringify([`${request.imageRepo}@${digest}`]) },
+    ]);
+  });
+
   it('includes commit validation in the commit step', async () => {
     outputs[1] = 'not-a-commit';
     await expect(getBuildRunner().build(request, onStep)).rejects.toThrow('Could not determine the built Git commit');

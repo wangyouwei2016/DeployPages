@@ -25,19 +25,26 @@ export type BuildStep = 'clone' | 'commit' | 'registry' | 'build' | 'push' | 'di
 
 export type BuildStepCallback = (step: BuildStep, status: 'running' | 'succeeded' | 'failed') => void;
 
+/** Stream build command output line-by-line as it is produced. */
+export type BuildOutputCallback = (step: BuildStep, line: string) => void;
+
 export interface BuildRunner {
-  build(request: BuildRequest, onStep?: BuildStepCallback): Promise<BuildResult>;
+  build(request: BuildRequest, onStep?: BuildStepCallback, onOutput?: BuildOutputCallback): Promise<BuildResult>;
 }
 
 export class BuildError extends Error {
-  constructor(message: string) {
+  readonly log: string;
+  readonly output: { stdout: string; stderr: string } | null;
+  constructor(message: string, log = '', output: { stdout: string; stderr: string } | null = null) {
     super(message);
     this.name = 'BuildError';
+    this.log = log;
+    this.output = output;
   }
 }
 
 const OUTPUT_LIMIT = 64 * 1024;
-const LOG_LIMIT = 400;
+const LOG_LIMIT = 2000;
 
 export function registryOf(imageRepo: string): string {
   return imageRepo.split('/')[0];
@@ -84,12 +91,26 @@ function runCommand(
   command: string,
   args: string[],
   options: { label: string; env: NodeJS.ProcessEnv; cwd?: string; timeoutMs: number; stdin?: string },
+  step: BuildStep,
+  onOutput?: BuildOutputCallback,
 ): Promise<CommandResult> {
   return new Promise((resolve, reject) => {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
     let settled = false;
+    let lineBuffer = '';
+
+    const emitLines = (chunk: string) => {
+      if (!onOutput) return;
+      lineBuffer += chunk;
+      const lines = lineBuffer.split('\n');
+      lineBuffer = lines.pop() ?? '';
+      for (const line of lines) {
+        const trimmed = line.trimEnd();
+        if (trimmed) onOutput(step, trimmed);
+      }
+    };
 
     const child = spawn(command, args, {
       cwd: options.cwd,
@@ -106,14 +127,18 @@ function runCommand(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      reject(new BuildError(message));
+      reject(new BuildError(message, '', { stdout, stderr }));
     };
 
     child.stdout.on('data', chunk => {
-      stdout = appendCapped(stdout, chunk.toString('utf8'));
+      const text = chunk.toString('utf8');
+      stdout = appendCapped(stdout, text);
+      emitLines(text);
     });
     child.stderr.on('data', chunk => {
-      stderr = appendCapped(stderr, chunk.toString('utf8'));
+      const text = chunk.toString('utf8');
+      stderr = appendCapped(stderr, text);
+      emitLines(text);
     });
 
     child.on('error', error => {
@@ -122,6 +147,10 @@ function runCommand(
 
     child.on('close', code => {
       if (settled) return;
+      if (lineBuffer.trim() && onOutput) {
+        onOutput(step, lineBuffer.trimEnd());
+        lineBuffer = '';
+      }
       if (timedOut) {
         fail(`${options.label} timed out`);
         return;
@@ -144,7 +173,9 @@ function runCommand(
   });
 }
 
-function logLines(...parts: CommandResult[]): string {
+type LogSource = CommandResult | { stdout: string; stderr: string };
+
+function logLines(...parts: LogSource[]): string {
   return parts
     .flatMap(part => `${part.stdout}\n${part.stderr}`.split('\n'))
     .map(line => line.trimEnd())
@@ -154,7 +185,7 @@ function logLines(...parts: CommandResult[]): string {
 }
 
 class LocalDockerBuildRunner implements BuildRunner {
-  async build(request: BuildRequest, onStep?: BuildStepCallback): Promise<BuildResult> {
+  async build(request: BuildRequest, onStep?: BuildStepCallback, onOutput?: BuildOutputCallback): Promise<BuildResult> {
     const build = config.backend.build;
     const workspaceRoot = build.root;
     fs.mkdirSync(workspaceRoot, { recursive: true, mode: 0o700 });
@@ -185,6 +216,7 @@ class LocalDockerBuildRunner implements BuildRunner {
     const registry = registryOf(image);
     let tagged: string | null = null;
     let step: BuildStep = 'clone';
+    const parts: CommandResult[] = [];
 
     try {
       onStep?.(step, 'running');
@@ -201,9 +233,11 @@ class LocalDockerBuildRunner implements BuildRunner {
           workspace,
         ],
         { label: 'git clone', env, timeoutMs: remaining() },
+        step,
+        onOutput,
       );
-
       onStep?.(step, 'succeeded');
+      parts.push(clone);
 
       step = 'commit';
       onStep?.(step, 'running');
@@ -212,15 +246,15 @@ class LocalDockerBuildRunner implements BuildRunner {
         env,
         cwd: workspace,
         timeoutMs: remaining(),
-      });
+      }, step, onOutput);
       const commit = commitResult.stdout.trim();
       if (!/^[0-9a-f]{7,64}$/i.test(commit)) {
-        throw new BuildError('Could not determine the built Git commit');
+        throw new BuildError('Could not determine the built Git commit', logLines(...parts));
       }
       onStep?.(step, 'succeeded');
+      parts.push(commitResult);
       const tag = commit.slice(0, 12);
       tagged = `${image}:${tag}`;
-      const parts: CommandResult[] = [clone, commitResult];
 
       step = 'registry';
       onStep?.(step, 'running');
@@ -233,6 +267,7 @@ class LocalDockerBuildRunner implements BuildRunner {
           timeoutMs: remaining(),
           stdin: `${build.registryPassword}\n`,
         },
+        step,
       );
       onStep?.(step, 'succeeded');
       parts.push(login);
@@ -243,6 +278,8 @@ class LocalDockerBuildRunner implements BuildRunner {
         build.dockerBin,
         ['build', '-f', request.dockerfilePath, '-t', tagged, workspace],
         { label: 'docker build', env, cwd: workspace, timeoutMs: remaining() },
+        step,
+        onOutput,
       );
       onStep?.(step, 'succeeded');
       parts.push(buildResult);
@@ -253,7 +290,7 @@ class LocalDockerBuildRunner implements BuildRunner {
         label: 'docker push',
         env,
         timeoutMs: remaining(),
-      });
+      }, step, onOutput);
       onStep?.(step, 'succeeded');
       parts.push(push);
 
@@ -263,6 +300,8 @@ class LocalDockerBuildRunner implements BuildRunner {
         build.dockerBin,
         ['image', 'inspect', '--format', '{{json .RepoDigests}}', tagged],
         { label: 'docker inspect', env, timeoutMs: remaining() },
+        step,
+        onOutput,
       );
       parts.push(inspect);
 
@@ -271,6 +310,11 @@ class LocalDockerBuildRunner implements BuildRunner {
       return { imageRef: `${image}@${digest}`, digest, commit, log: logLines(...parts) };
     } catch (error) {
       onStep?.(step, 'failed');
+      if (error instanceof BuildError) {
+        const sources: LogSource[] = [...parts];
+        if (error.output) sources.push(error.output);
+        throw new BuildError(error.message, logLines(...sources), error.output);
+      }
       throw error;
     } finally {
       if (tagged) {
@@ -278,7 +322,7 @@ class LocalDockerBuildRunner implements BuildRunner {
           label: 'docker image rm',
           env,
           timeoutMs: 30000,
-        }).catch(() => undefined);
+        }, step).catch(() => undefined);
       }
       fs.rmSync(workspace, { recursive: true, force: true });
       fs.rmSync(dockerConfig, { recursive: true, force: true });

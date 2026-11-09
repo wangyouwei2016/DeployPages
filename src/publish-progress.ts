@@ -17,9 +17,10 @@ export interface PublishProgress {
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;
-  steps: Array<{ id: string; status: StepStatus; startedAt: string | null; finishedAt: string | null }>;
+  steps: Array<{ id: string; status: StepStatus; startedAt: string | null; finishedAt: string | null; log?: string | null }>;
   result: Record<string, unknown>;
   error: { stage: string; code: string; message: string } | null;
+  buildLog: string | null;
 }
 
 const buildSteps = ['clone', 'commit', 'registry', 'build', 'push', 'digest'];
@@ -54,11 +55,11 @@ export function beginPublish(appId: number, mode: PublishMode): PublishProgress 
   const row = requireBackendApp(appId);
   requireEnvConfirmed(row);
   const now = new Date().toISOString();
-  const names = resourceNames(appId);
+  const names = resourceNames(appId, row.slug);
   const progress: PublishProgress = {
     runId: randomUUID(), mode, configRevision: row.project_config_revision ?? 0,
     deploymentId: null, reusedDeployment: false, status: 'queued',
-    createdAt: now, updatedAt: now, finishedAt: null, error: null,
+    createdAt: now, updatedAt: now, finishedAt: null, error: null, buildLog: null,
     steps: ['queued', ...(mode === 'build' ? buildSteps : []), ...deploySteps].map(id => ({
       id, status: id === 'queued' ? 'running' : 'pending',
       startedAt: id === 'queued' ? now : null, finishedAt: null,
@@ -94,6 +95,27 @@ export function publishStep(appId: number, runId: string, id: string, status: St
     } else {
       step.finishedAt = now;
     }
+  });
+}
+
+const BUILD_LOG_LIMIT = 32 * 1024;
+
+export function recordBuildLog(appId: number, runId: string, log: string): void {
+  const trimmed = typeof log === 'string' ? log.trim() : '';
+  if (!trimmed) return;
+  const capped = trimmed.length > BUILD_LOG_LIMIT ? trimmed.slice(-BUILD_LOG_LIMIT) : trimmed;
+  updatePublish(appId, runId, progress => {
+    progress.buildLog = capped;
+  });
+}
+
+export function recordStepLog(appId: number, runId: string, stepId: string, log: string): void {
+  const trimmed = typeof log === 'string' ? log.trim() : '';
+  if (!trimmed) return;
+  const capped = trimmed.length > BUILD_LOG_LIMIT ? trimmed.slice(-BUILD_LOG_LIMIT) : trimmed;
+  updatePublish(appId, runId, progress => {
+    const step = progress.steps.find(item => item.id === stepId);
+    if (step) step.log = capped;
   });
 }
 

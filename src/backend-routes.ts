@@ -204,7 +204,7 @@ router.get(
     } else {
       gitUrl = gitUrl.replace(/^[^@]+@/, '').split(/[?#]/)[0];
     }
-    const names = resourceNames(app.id);
+    const names = resourceNames(app.id, app.slug);
     const tier = config.backend.tiers[runtime.tier];
     res.set('Cache-Control', 'no-store');
     res.json({ preview: {

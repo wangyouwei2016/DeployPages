@@ -20,7 +20,14 @@ import { publishSummary } from './publish-progress.js';
 
 const router = Router();
 
+const activeDeploymentNumberStmt = db.prepare(
+  'SELECT deployment_number AS n FROM deployments WHERE id = ?',
+);
+
 function serializeApp(app: any) {
+  const activeDeploymentNumber = app.active_deployment_id
+    ? (activeDeploymentNumberStmt.get(app.active_deployment_id) as { n: number } | undefined)?.n ?? null
+    : null;
   return {
     id: app.id,
     appIdentity: app.app_identity ?? null,
@@ -31,6 +38,7 @@ function serializeApp(app: any) {
     desiredState: app.desired_state,
     backendStatus: app.backend_status,
     activeDeploymentId: app.active_deployment_id,
+    activeDeploymentNumber,
     nodePort: app.node_port,
     runtimeConfig: parseRuntimeConfig(app.runtime_config),
     siteUrl: `https://${app.slug}.${config.domains.site}`,

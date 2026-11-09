@@ -67,9 +67,9 @@ async function reconcileStopped(app: AppRow): Promise<void> {
   if (app.backend_status !== 'stopped') {
     db.prepare(`UPDATE apps SET backend_status = 'stopped' WHERE id = ?`).run(app.id);
   }
-  const deployment = await getK8sApi().getDeployment(resourceNames(app.id).deployment);
+  const deployment = await getK8sApi().getDeployment(resourceNames(app.id, app.slug).deployment);
   if (deployment && (deployment.spec?.replicas ?? 1) > 0) {
-    await setDesiredReplicas(app.id, 0);
+    await setDesiredReplicas(app.id, app.slug, 0);
   }
 }
 
@@ -89,7 +89,7 @@ async function reconcilePendingPublish(app: AppRow): Promise<boolean> {
     const startedAt = pending.started_at || pending.created_at;
     const expired = Date.now() - Date.parse(toIsoUtc(startedAt)!) >= config.backend.deployTimeoutMs;
     try {
-      const state = await inspectApp(app.id, pending.id);
+      const state = await inspectApp(app.id, app.slug, pending.id);
       if (!state.ready) {
         if (expired || state.fatalReason) {
           markDeploymentFailedForReconcile(app.id, pending.id, 'Interrupted deployment did not become ready');
@@ -145,7 +145,7 @@ async function reconcileRunning(app: AppRow): Promise<void> {
 
   const runtime =
     parseRuntimeConfig(active.config_snapshot) ?? parseRuntimeConfig(app.runtime_config);
-  const names = resourceNames(app.id);
+  const names = resourceNames(app.id, app.slug);
   const api = getK8sApi();
 
   const service = await api.getService(names.service);
@@ -156,12 +156,12 @@ async function reconcileRunning(app: AppRow): Promise<void> {
     (!service || actualNodePort !== app.node_port)
   ) {
     await api.applyService(
-      serviceManifest({ appId: app.id, port: runtime.port, nodePort: app.node_port }),
+      serviceManifest({ appId: app.id, slug: app.slug, port: runtime.port, nodePort: app.node_port }),
     );
   }
 
   const deployment = await api.getDeployment(names.deployment);
-  const state = await inspectApp(app.id);
+  const state = await inspectApp(app.id, app.slug);
 
   if (!deployment) {
     await reapplyActiveDeployment(app.id);

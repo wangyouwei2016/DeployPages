@@ -45,7 +45,7 @@ export const config = {
       requestTimeoutMs: 15000,
     },
     nodeIps: parseList(process.env.K8S_NODE_IPS),
-    imagePullSecret: process.env.K8S_IMAGE_PULL_SECRET || '',
+    imagePullSecret: process.env.K8S_IMAGE_PULL_SECRET || 'deploypages-registry',
     nodePort: {
       min: parseInt(process.env.K8S_NODEPORT_MIN || '30000', 10),
       max: parseInt(process.env.K8S_NODEPORT_MAX || '30999', 10),

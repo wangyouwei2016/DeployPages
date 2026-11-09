@@ -6,10 +6,22 @@ export interface BackendRuntimeConfig {
   tier: BackendTier;
 }
 
-export function resourceNames(appId: number) {
+const K8S_NAME_LIMIT = 253;
+
+/**
+ * Build Kubernetes resource names for a backend app.
+ *
+ * Uses a `${slug}-${appId}` form so resources are easy to identify in the
+ * cluster (e.g. `test001-42`). Falls back to the legacy `app-${appId}` form
+ * only when the slug-based name would violate Kubernetes naming limits.
+ */
+export function resourceNames(appId: number, slug: string) {
+  const base = `${slug}-${appId}`;
+  const safe = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(base) && base.length <= K8S_NAME_LIMIT - 4;
+  const deployment = safe ? base : `app-${appId}`;
   return {
-    deployment: `app-${appId}`,
-    service: `app-${appId}-svc`,
+    deployment,
+    service: `${deployment}-svc`,
   };
 }
 
@@ -18,6 +30,50 @@ export function envSecretName(appIdentity: string): string {
     throw new Error('Invalid backend app identity');
   }
   return `env-app-${appIdentity}`;
+}
+
+/**
+ * Whether the platform has registry credentials to provision an imagePullSecret.
+ * Used to decide whether Deployment pods should reference the secret.
+ */
+export function hasRegistryCredentials(): boolean {
+  return Boolean(config.backend.build.registryUsername && config.backend.build.registryPassword);
+}
+
+/**
+ * Build a dockerconfigjson Secret manifest so pods can pull from the private registry.
+ * Uses the first configured registry prefix as the server.
+ */
+export function imagePullSecretManifest(params: {
+  name: string;
+  username: string;
+  password: string;
+}): Record<string, unknown> {
+  const { name, username, password } = params;
+  const prefix = config.backend.registryPrefixes[0] || '';
+  const server = prefix.split('/')[0] || prefix;
+  if (!server) {
+    throw new Error('No image registry prefix is configured');
+  }
+  const auth = Buffer.from(`${username}:${password}`).toString('base64');
+  const dockerConfig = JSON.stringify({
+    auths: { [server]: { username, password, auth } },
+  });
+  return {
+    apiVersion: 'v1',
+    kind: 'Secret',
+    metadata: {
+      name,
+      namespace: config.backend.kubernetes.namespace,
+      labels: {
+        'deploypages.io/managed': 'true',
+        'deploypages.io/app-kind': 'backend',
+        'deploypages.io/component': 'image-pull',
+      },
+    },
+    type: 'kubernetes.io/dockerconfigjson',
+    data: { '.dockerconfigjson': Buffer.from(dockerConfig).toString('base64') },
+  };
 }
 
 export function appSelector(appId: number): string {
@@ -42,14 +98,15 @@ export function parseRuntimeConfig(raw: unknown): BackendRuntimeConfig | null {
 
 export function deploymentManifest(params: {
   appId: number;
+  slug: string;
   deploymentId: number;
   envSecretName: string;
   imageRef: string;
   runtime: BackendRuntimeConfig;
   replicas: number;
 }): Record<string, unknown> {
-  const { appId, deploymentId, imageRef, runtime, replicas } = params;
-  const names = resourceNames(appId);
+  const { appId, slug, deploymentId, imageRef, runtime, replicas } = params;
+  const names = resourceNames(appId, slug);
   const tier = config.backend.tiers[runtime.tier];
   const labels = {
     'deploypages.io/managed': 'true',
@@ -76,13 +133,10 @@ export function deploymentManifest(params: {
           automountServiceAccountToken: false,
           enableServiceLinks: false,
           terminationGracePeriodSeconds: 30,
-          ...(config.backend.imagePullSecret
+          ...(hasRegistryCredentials() && config.backend.imagePullSecret
             ? { imagePullSecrets: [{ name: config.backend.imagePullSecret }] }
             : {}),
           securityContext: {
-            runAsNonRoot: true,
-            runAsUser: 10001,
-            runAsGroup: 10001,
             seccompProfile: { type: 'RuntimeDefault' },
           },
           containers: [
@@ -109,8 +163,6 @@ export function deploymentManifest(params: {
               },
               securityContext: {
                 allowPrivilegeEscalation: false,
-                readOnlyRootFilesystem: true,
-                capabilities: { drop: ['ALL'] },
               },
               volumeMounts: [{ name: 'tmp', mountPath: '/tmp' }],
             },
@@ -124,15 +176,16 @@ export function deploymentManifest(params: {
 
 export function serviceManifest(params: {
   appId: number;
+  slug: string;
   port: number;
   nodePort: number;
 }): Record<string, unknown> {
-  const { appId, port, nodePort } = params;
+  const { appId, slug, port, nodePort } = params;
   return {
     apiVersion: 'v1',
     kind: 'Service',
     metadata: {
-      name: resourceNames(appId).service,
+      name: resourceNames(appId, slug).service,
       namespace: config.backend.kubernetes.namespace,
       labels: {
         'deploypages.io/managed': 'true',

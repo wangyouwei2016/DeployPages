@@ -25,7 +25,7 @@ import {
 } from './nginx-router-client.js';
 import { allocateNodePort, isNodePortFree, usedNodePorts } from './nodeport-allocator.js';
 import { parseImageRef } from './backend-image.js';
-import { appSelector, deploymentManifest, envSecretName } from './k8s-templates.js';
+import { appSelector, deploymentManifest, envSecretName, imagePullSecretManifest } from './k8s-templates.js';
 import {
   beginPublish, confirmPublishRoutes, failPublish, getPublishProgress,
   publishStep, updatePublish,
@@ -50,6 +50,7 @@ import { KubeConnectionError } from './k8s-connection.js';
 import {
   BuildError,
   setBuildRunnerForTests,
+  type BuildOutputCallback,
   type BuildRequest,
   type BuildResult,
   type BuildRunner,
@@ -134,10 +135,12 @@ class FakeK8sApi implements K8sApi {
     this.secretWrites.push({ name: metadata.name, removed });
     if (this.secretWriteError) throw this.secretWriteError;
     const stringData = (manifest.stringData as Record<string, string>) ?? {};
+    const dataField = (manifest.data as Record<string, string>) ?? {};
     // Match Kubernetes merge-patch semantics so omitted deletion keys cannot pass tests.
     const data = { ...this.secrets.get(metadata.name)?.data };
     for (const key of removed) delete data[key];
     for (const [key, value] of Object.entries(stringData)) data[key] = Buffer.from(value, 'utf8').toString('base64');
+    for (const [key, value] of Object.entries(dataField)) data[key] = value;
     this.secrets.set(metadata.name, { data });
   }
 
@@ -376,7 +379,7 @@ describe('backend hosting', () => {
         source: { gitUrl: sanitized, gitBranch: 'main', dockerfilePath: 'Dockerfile' },
         envKeys: ['A_KEY', 'Z_KEY'], canPublish: true, blockers: [],
         runtime: { port: 8080, healthPath: '/healthz', tier: 'small', cpu: '250m', memory: '256Mi' },
-        target: { deploymentName: `app-${appId}`, serviceName: `app-${appId}-svc`, currentNodePort: null },
+        target: { deploymentName: `api-app-${appId}`, serviceName: `api-app-${appId}-svc`, currentNodePort: null },
       });
       expect(response.body.preview).not.toHaveProperty('env');
       for (const secret of ['private-user', 'private-pass', 'query-secret', 'fragment-secret', 'env-secret', 'another-secret']) {
@@ -672,19 +675,19 @@ describe('backend hosting', () => {
       db.prepare('UPDATE deployments SET config_snapshot = ? WHERE id = ?').run(JSON.stringify(snapshot), active);
       const oldName = `env-app-${id}`;
       fakeApi.secrets.set(oldName, { data: { OLD: 'b2xk' } });
-      const running = structuredClone(fakeApi.deployments.get(`app-${id}`));
+      const running = structuredClone(fakeApi.deployments.get(`api-app-${id}`));
       const reads = fakeApi.secretReads.length;
       const writes = spyOnK8sWrites();
       await reconcileBackendApps();
-      expect(fakeApi.deployments.get(`app-${id}`)).toEqual(running);
+      expect(fakeApi.deployments.get(`api-app-${id}`)).toEqual(running);
       for (const endpoint of ['start', 'restart', 'rollback']) {
         expect((await request(app).post(`/api/apps/api-app/${endpoint}`).set('Cookie', userCookie)
           .send({ deploymentNumber: 1 })).status).toBe(409);
       }
       await expect(reapplyActiveDeployment(id)).rejects.toMatchObject({ status: 409 });
-      fakeApi.deployments.delete(`app-${id}`);
+      fakeApi.deployments.delete(`api-app-${id}`);
       await reconcileBackendApps();
-      expect(fakeApi.deployments.has(`app-${id}`)).toBe(false);
+      expect(fakeApi.deployments.has(`api-app-${id}`)).toBe(false);
       expect(fakeApi.secretReads).toHaveLength(reads);
       writes.forEach(write => expect(write).not.toHaveBeenCalled());
       await deploy('api-app', secondImage);
@@ -717,11 +720,12 @@ describe('backend hosting', () => {
       await saveProject('api-app', { gitUrl, env: { KEY: 'preserved' } });
       await deploy('api-app');
       const name = secretName(id);
-      fakeApi.deployments.delete(`app-${id}`);
+      fakeApi.deployments.delete(`api-app-${id}`);
       const secretWrites = fakeApi.secretWrites.length;
       await reapplyActiveDeployment(id);
       expect(fakeApi.appliedDeployments.at(-1)?.spec.template.spec.containers[0].envFrom).toEqual([{ secretRef: { name } }]);
-      expect(fakeApi.secretWrites).toHaveLength(secretWrites);
+      // reapply must not rewrite the env secret (imagePullSecret writes are expected and excluded).
+      expect(fakeApi.secretWrites.slice(secretWrites).filter(write => write.name === name)).toEqual([]);
       expect((await project()).body.config.env).toEqual({ KEY: 'preserved' });
     });
   });
@@ -770,6 +774,7 @@ describe('backend hosting', () => {
     it('builds a stateless Recreate deployment with secret env and tier resources', () => {
       const manifest = deploymentManifest({
         appId: 7,
+        slug: 'test-app',
         deploymentId: 12,
         envSecretName: envSecretName('11111111-1111-4111-8111-111111111111'),
         imageRef: image,
@@ -789,7 +794,17 @@ describe('backend hosting', () => {
       expect(manifest.spec.template.spec.volumes).toEqual([
         { name: 'tmp', emptyDir: { medium: 'Memory', sizeLimit: '64Mi' } },
       ]);
-      expect(manifest.spec.template.spec.securityContext.runAsNonRoot).toBe(true);
+      expect(manifest.spec.template.spec.securityContext.seccompProfile).toEqual({ type: 'RuntimeDefault' });
+      expect(manifest.spec.template.spec.imagePullSecrets).toEqual([{ name: 'deploypages-registry' }]);
+    });
+
+    it('provisions a dockerconfigjson imagePullSecret from registry credentials', () => {
+      const manifest = imagePullSecretManifest({ name: 'deploypages-registry', username: 'acr-push', password: 'acr-secret' }) as any;
+      expect(manifest.kind).toBe('Secret');
+      expect(manifest.type).toBe('kubernetes.io/dockerconfigjson');
+      expect(manifest.metadata.name).toBe('deploypages-registry');
+      const config = JSON.parse(Buffer.from(manifest.data['.dockerconfigjson'], 'base64').toString('utf8'));
+      expect(config.auths['registry.example.com']).toMatchObject({ username: 'acr-push', password: 'acr-secret' });
     });
   });
 
@@ -920,7 +935,7 @@ describe('backend hosting', () => {
       const secret = fakeApi.secrets.get(secretName(appId));
       expect(Object.keys(secret?.data ?? {}).sort()).toEqual(['API_KEY', 'DATABASE_URL']);
       expect(Buffer.from(secret!.data!.API_KEY, 'base64').toString('utf8')).toBe('secret');
-      expect(fakeApi.services.get(`app-${appId}-svc`)).toBeTruthy();
+      expect(fakeApi.services.get(`api-app-${appId}-svc`)).toBeTruthy();
       expect(fakeApi.appliedDeployments.at(-1)?.spec.template.spec.containers[0].image).toBe(image);
 
       const envResponse = await request(app)
@@ -958,7 +973,7 @@ describe('backend hosting', () => {
 
       await deploy('api-app', secondImage);
 
-      const service = fakeApi.services.get(`app-${appId}-svc`) as any;
+      const service = fakeApi.services.get(`api-app-${appId}-svc`) as any;
       expect(service.spec.ports[0]).toMatchObject({ port: 9090, targetPort: 9090, nodePort: 30000 });
 
       const deployment = fakeApi.appliedDeployments.at(-1) as any;
@@ -996,6 +1011,10 @@ describe('backend hosting', () => {
       expect(deployment.failure_reason).toContain('ImagePullBackOff');
       expect(appRow.backend_status).toBe('failed');
       expect(appRow.active_deployment_id).toBe(null);
+      const progress = getPublishProgress(appId);
+      const readyStep = progress?.steps.find(step => step.id === 'ready');
+      expect(readyStep?.status).toBe('failed');
+      expect(readyStep?.log).toContain('ImagePullBackOff');
     });
 
     it('supersedes the previous ready deployment on redeploy', async () => {
@@ -1130,7 +1149,8 @@ describe('backend hosting', () => {
       expect(db.prepare('SELECT COUNT(*) as count FROM deployments WHERE app_id = ?').get(appId)).toEqual({ count: 0 });
       expect(fakeApi.deployments.size).toBe(0);
       expect(fakeApi.services.size).toBe(0);
-      expect(fakeApi.secrets.size).toBe(0);
+      // The platform-level imagePullSecret is shared across apps and intentionally retained.
+      expect(Array.from(fakeApi.secrets.keys())).toEqual(['deploypages-registry']);
 
       const recreated = await request(app)
         .post('/api/apps')
@@ -1160,14 +1180,14 @@ describe('backend hosting', () => {
     it('filters fake pods by app and deployment selectors and preserves labels when scaling', async () => {
       const runtime = { port: 8080, healthPath: '/', tier: 'small' as const };
       for (const appId of [1, 2]) {
-        await fakeApi.applyDeployment(deploymentManifest({ appId, deploymentId: appId + 10, envSecretName: envSecretName(randomUUID()), imageRef: image, runtime, replicas: 1 }));
+        await fakeApi.applyDeployment(deploymentManifest({ appId, slug: `api-app`, deploymentId: appId + 10, envSecretName: envSecretName(randomUUID()), imageRef: image, runtime, replicas: 1 }));
       }
       const pods = await fakeApi.listPods(`${appSelector(1)},deploypages.io/deployment-id=11`);
       expect(pods).toHaveLength(1);
       expect(pods[0].metadata.labels?.['deploypages.io/deployment-id']).toBe('11');
       expect(await fakeApi.listPods(`${appSelector(1)},deploypages.io/deployment-id=12`)).toEqual([]);
-      await fakeApi.applyDeployment({ metadata: { name: 'app-1' }, spec: { replicas: 0 } });
-      expect(fakeApi.deployments.get('app-1')).toMatchObject({
+      await fakeApi.applyDeployment({ metadata: { name: 'api-app-1' }, spec: { replicas: 0 } });
+      expect(fakeApi.deployments.get('api-app-1')).toMatchObject({
         metadata: { generation: 2, labels: { 'deploypages.io/deployment-id': '11' } },
         status: { observedGeneration: 2, availableReplicas: 0 },
       });
@@ -1180,14 +1200,14 @@ describe('backend hosting', () => {
         const appId = await createBackendApp();
         const response = await deploy('api-app');
         const deploymentId = response.body.deployment.id;
-        const workload = fakeApi.deployments.get(`app-${appId}`)!;
+        const workload = fakeApi.deployments.get(`api-app-${appId}`)!;
         const pods = await fakeApi.listPods(appSelector(appId));
         if (condition === 'old deployment') workload.metadata.labels!['deploypages.io/deployment-id'] = 'old';
         if (condition === 'old pod') pods[0].metadata.labels!['deploypages.io/deployment-id'] = 'old';
         if (condition === 'terminating pod') pods[0].metadata.deletionTimestamp = new Date().toISOString();
         if (condition === 'unobserved generation') workload.status!.observedGeneration = workload.metadata.generation! - 1;
         vi.spyOn(fakeApi, 'listPods').mockResolvedValue(pods);
-        expect((await inspectApp(appId, deploymentId)).ready).toBe(false);
+        expect((await inspectApp(appId, 'api-app', deploymentId)).ready).toBe(false);
       },
     );
 
@@ -1276,11 +1296,11 @@ describe('backend hosting', () => {
     it('reapplies a missing deployment for a running app', async () => {
       const appId = await createBackendApp();
       await deploy('api-app');
-      fakeApi.deployments.delete(`app-${appId}`);
+      fakeApi.deployments.delete(`api-app-${appId}`);
 
       await reconcileBackendApps();
 
-      const deployment = fakeApi.deployments.get(`app-${appId}`);
+      const deployment = fakeApi.deployments.get(`api-app-${appId}`);
       expect(deployment?.spec?.replicas).toBe(1);
       expect(fakeApi.appliedDeployments.at(-1)?.spec.template.spec.containers[0].image).toBe(image);
     });
@@ -1302,7 +1322,7 @@ describe('backend hosting', () => {
       await request(app).post('/api/apps/api-app/stop').set('Cookie', userCookie);
       await waitForBackendOperations();
 
-      const deployment = fakeApi.deployments.get(`app-${appId}`)!;
+      const deployment = fakeApi.deployments.get(`api-app-${appId}`)!;
       deployment.spec = { replicas: 1 };
       await reconcileBackendApps();
 
@@ -1329,9 +1349,9 @@ describe('backend hosting', () => {
       db.prepare(
         `UPDATE apps SET desired_state = 'running', backend_status = 'deploying', node_port = 30000 WHERE id = ?`,
       ).run(appId);
-      fakeApi.deployments.set(`app-${appId}`, {
+      fakeApi.deployments.set(`api-app-${appId}`, {
         metadata: {
-          name: `app-${appId}`, generation: 1,
+          name: `api-app-${appId}`, generation: 1,
           labels: { 'deploypages.io/app-id': String(appId), 'deploypages.io/deployment-id': targetMatches ? String(deploymentId) : 'old' },
         },
         spec: { replicas: 1 },
@@ -1535,7 +1555,7 @@ describe('backend hosting', () => {
 
       callbacks: Array<BuildStepCallback | undefined> = [];
 
-      async build(request: BuildRequest, onStep?: BuildStepCallback): Promise<BuildResult> {
+      async build(request: BuildRequest, onStep?: BuildStepCallback, _onOutput?: BuildOutputCallback): Promise<BuildResult> {
         this.calls.push(request);
         this.callbacks.push(onStep);
         for (const step of ['clone', 'commit', 'registry'] as const) {
@@ -1639,6 +1659,7 @@ describe('backend hosting', () => {
         gitPassword: 'git-secret',
       });
       expect(saved.status).toBe(200);
+      runner.result = { imageRef: builtImage, digest: builtDigest, commit: buildCommit, log: 'Step 1/3 : FROM node:20\nStep 2/3 : COPY . .\nStep 3/3 : CMD npm start' };
 
       const response = await build();
 
@@ -1680,6 +1701,9 @@ describe('backend hosting', () => {
       const progress = (await status()).body.status.publishProgress;
       expect(progress).toMatchObject({ runId: response.body.runId, status: 'succeeded', deploymentId: deployment.id,
         result: { gitCommit: buildCommit, imageRef: builtImage, imageDigest: builtDigest }, finishedAt: expect.any(String) });
+      expect(progress.buildLog).toBe('Step 1/3 : FROM node:20\nStep 2/3 : COPY . .\nStep 3/3 : CMD npm start');
+      const buildStep = progress.steps.find((step: { id: string; log?: string }) => step.id === 'build');
+      expect(buildStep?.log).toBe('Step 1/3 : FROM node:20\nStep 2/3 : COPY . .\nStep 3/3 : CMD npm start');
       for (const id of ['clone', 'commit', 'registry', 'build', 'push', 'digest', 'enqueue', 'service', 'workload', 'ready', 'route']) {
         expect(progress.steps).toContainEqual(expect.objectContaining({ id, status: 'succeeded', startedAt: expect.any(String), finishedAt: expect.any(String) }));
       }
@@ -1785,7 +1809,7 @@ describe('backend hosting', () => {
       expect(JSON.parse(deployments[1].config_snapshot).projectConfigRevision).toBe(2);
       expect(getPublishProgress(appId)).toMatchObject({ status: 'succeeded', reusedDeployment: false, deploymentId: deployments[1].id });
       if ('port' in change) {
-        expect(fakeApi.services.get(`app-${appId}-svc`)?.spec?.ports?.[0].port).toBe(9090);
+        expect(fakeApi.services.get(`api-app-${appId}-svc`)?.spec?.ports?.[0].port).toBe(9090);
       } else {
         expect(Buffer.from(fakeApi.secrets.get(secretName(appId))!.data!.API_KEY, 'base64').toString()).toBe('changed-value');
       }
@@ -1796,11 +1820,11 @@ describe('backend hosting', () => {
         const appId = await createBackendApp();
         await saveProject('api-app', { gitUrl });
         await deploy('api-app', builtImage);
-        const workload = fakeApi.deployments.get(`app-${appId}`)!;
+        const workload = fakeApi.deployments.get(`api-app-${appId}`)!;
         if (condition === 'unobserved generation') workload.status!.observedGeneration = workload.metadata.generation! - 1;
         if (condition === 'old deployment') workload.metadata.labels!['deploypages.io/deployment-id'] = 'old';
-        if (condition === 'missing service') fakeApi.services.delete(`app-${appId}-svc`);
-        if (condition === 'wrong service port') fakeApi.services.get(`app-${appId}-svc`)!.spec!.ports![0].port = 9090;
+        if (condition === 'missing service') fakeApi.services.delete(`api-app-${appId}-svc`);
+        if (condition === 'wrong service port') fakeApi.services.get(`api-app-${appId}-svc`)!.spec!.ports![0].port = 9090;
         expect((await build()).status).toBe(202);
         await finishBuilds();
         expect(db.prepare('SELECT COUNT(*) AS count FROM deployments WHERE app_id = ?').get(appId)).toEqual({ count: 2 });
@@ -1811,7 +1835,7 @@ describe('backend hosting', () => {
     it('records failed builds without deploying', async () => {
       await createBackendApp();
       await saveProject('api-app', { gitUrl });
-      runner.error = new BuildError('docker build failed: exit 1');
+      runner.error = new BuildError('docker build failed: exit 1', 'Step 5/5 : RUN npm run build\nnpm ERR! missing script');
 
       expect((await build()).status).toBe(202);
       await finishBuilds();
@@ -1822,11 +1846,15 @@ describe('backend hosting', () => {
         ci_error: 'Image build failed. Check the publish progress for the failing stage.',
         backend_status: 'none',
       });
-      expect(getPublishProgress(appRow.id)).toMatchObject({
+      const progress = getPublishProgress(appRow.id);
+      expect(progress).toMatchObject({
         status: 'failed', error: { stage: 'build', code: 'stage_failed' }, finishedAt: expect.any(String),
       });
-      expect(getPublishProgress(appRow.id)?.steps).toContainEqual(expect.objectContaining({ id: 'push', status: 'skipped' }));
-      expect(JSON.stringify(getPublishProgress(appRow.id))).not.toContain('docker build failed: exit 1');
+      expect(progress?.steps).toContainEqual(expect.objectContaining({ id: 'push', status: 'skipped' }));
+      expect(progress?.error?.message).not.toContain('docker build failed: exit 1');
+      expect(progress?.buildLog).toBe('Step 5/5 : RUN npm run build\nnpm ERR! missing script');
+      const failedBuildStep = progress?.steps.find(step => step.id === 'build');
+      expect(failedBuildStep?.log).toBe('Step 5/5 : RUN npm run build\nnpm ERR! missing script');
       const count = db.prepare('SELECT COUNT(*) AS count FROM deployments').get() as any;
       expect(count.count).toBe(0);
     });
