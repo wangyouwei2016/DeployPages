@@ -220,11 +220,12 @@ export function validateEnvInput(input: unknown): Record<string, string> {
     if (typeof value !== 'string') {
       throw new BackendError(400, `Environment variable ${key} must be a string`);
     }
-    if (value.length > MAX_ENV_VALUE_LENGTH) {
+    const trimmedValue = value.trim();
+    if (trimmedValue.length > MAX_ENV_VALUE_LENGTH) {
       throw new BackendError(400, `Environment variable ${key} is too long`);
     }
-    totalBytes += Buffer.byteLength(key) + Buffer.byteLength(value);
-    env[key] = value;
+    totalBytes += Buffer.byteLength(key) + Buffer.byteLength(trimmedValue);
+    env[key] = trimmedValue;
   }
   if (totalBytes > MAX_ENV_TOTAL_BYTES) {
     throw new BackendError(400, 'Environment variables are too large');

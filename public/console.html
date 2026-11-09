@@ -2879,7 +2879,7 @@
           showProjectError(t('console.backendEnvInvalid'));
           return;
         }
-        env[line.slice(0, index).trim()] = line.slice(index + 1);
+        env[line.slice(0, index).trim()] = line.slice(index + 1).trim();
       }
 
       const body = {
