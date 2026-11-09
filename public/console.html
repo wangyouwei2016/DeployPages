@@ -411,38 +411,50 @@
 
     /* Quota */
     .quota-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: var(--spacing-16);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--spacing-8);
     }
 
     .quota-item {
+      flex: 1 1 0;
+      min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: var(--spacing-4);
+      gap: var(--spacing-6);
+      padding: var(--spacing-16) var(--spacing-14);
+      background: var(--color-paper-white);
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-cards);
+    }
+
+    .quota-item-wide {
+      flex: 1 1 100%;
+    }
+
+    .quota-item-wide .quota-value {
+      white-space: nowrap;
     }
 
     .quota-label {
-      font-family: var(--font-geist-mono);
-      font-size: 11px;
-      font-weight: 400;
-      letter-spacing: 0.071em;
-      text-transform: uppercase;
-      color: var(--color-slate);
+      font-family: var(--font-geist-sans);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--color-stone);
     }
 
     .quota-value {
       font-family: var(--font-geist-sans);
-      font-size: 20px;
-      font-weight: 500;
+      font-size: 28px;
+      font-weight: 600;
       line-height: 1.1;
       letter-spacing: -0.02em;
       color: var(--color-obsidian);
     }
 
     .quota-value span {
-      color: var(--color-ash);
-      font-size: 13px;
+      color: var(--color-graphite);
+      font-size: 15px;
       font-weight: 400;
       letter-spacing: normal;
     }
@@ -1290,7 +1302,7 @@
       .app-header { flex-direction: column; }
       .app-actions { width: 100%; }
       .modal-content { padding: var(--spacing-24); }
-      .quota-grid { grid-template-columns: 1fr; }
+      .quota-grid { flex-direction: column; }
     }
   </style>
 </head>
@@ -1347,13 +1359,13 @@
               <span class="quota-label" data-i18n="console.quotaApps">应用</span>
               <span class="quota-value" id="appQuota">0<span>/10</span></span>
             </div>
-            <div class="quota-item">
-              <span class="quota-label" data-i18n="console.quotaDisk">磁盘</span>
-              <span class="quota-value" id="diskQuota">0 B<span>/2 GB</span></span>
-            </div>
             <div class="quota-item" id="backendQuotaItem" style="display:none">
               <span class="quota-label" data-i18n="console.quotaBackend">后端应用</span>
               <span class="quota-value" id="backendQuota">0<span>/5</span></span>
+            </div>
+            <div class="quota-item quota-item-wide">
+              <span class="quota-label" data-i18n="console.quotaDisk">磁盘</span>
+              <span class="quota-value" id="diskQuota">0 B<span>/2 GB</span></span>
             </div>
           </div>
         </div>
@@ -1761,7 +1773,7 @@
 
         const backend = data.backend;
         if (backend && backend.enabled) {
-          document.getElementById('backendQuotaItem').style.display = 'block';
+          document.getElementById('backendQuotaItem').style.display = 'flex';
           document.getElementById('backendQuota').innerHTML =
             `${backend.apps.used}<span>/${backend.apps.limit}</span>`;
         } else {
@@ -3001,7 +3013,7 @@
               ${deployment.failureReason ? `<p class="deployment-failure">${escapeHtml(deployment.failureReason)}</p>` : ''}
             </div>
             <div class="app-actions">
-              <button class="btn btn-ghost btn-sm" onclick="showLogsModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.logs')}</button>
+              <button class="btn btn-ghost btn-sm" onclick="showLogsModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.deploymentLogs')}</button>
               ${(deployment.status === 'ready' || deployment.status === 'superseded') && deployment.id !== activeId
                 ? `<button class="btn btn-warning btn-sm" onclick="showBackendRollbackModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.rollback')}</button>`
                 : ''}
