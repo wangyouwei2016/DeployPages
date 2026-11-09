@@ -1965,6 +1965,18 @@
       error.textContent = message;
       error.style.display = message ? 'block' : 'none';
     }
+    const blockerKeys = new Map(Object.entries({
+      'Another operation is in progress for this app.': 'console.blocker.busy',
+      'Image registry build credentials are not configured.': 'console.blocker.buildCredentials',
+      'Complete the project configuration before publishing.': 'console.blocker.projectConfig',
+      'No Kubernetes node IPs are configured.': 'console.blocker.nodeIps',
+      'Confirm environment configuration before publishing.': 'console.blocker.envConfirmation',
+      'Could not read environment variable names. Check Kubernetes connectivity and permissions.': 'console.blocker.envKeys',
+    }));
+    function blockerText(raw) {
+      const key = blockerKeys.get(raw);
+      return key ? t(key) : raw;
+    }
     function appendPublishDetails(container, rows) {
       const list = document.createElement('dl');
       rows.forEach(([label, value, copy]) => {
@@ -2056,8 +2068,10 @@
           publishError(t('console.publishAlreadyRunning'));
           return;
         }
-        publishError([notice, ...preview.blockers].filter(Boolean).join('\n'));
-        document.getElementById('deploySubmitBtn').disabled = preview.canPublish !== true || preview.blockers.length > 0;
+        publishError([notice, ...preview.blockers].filter(Boolean).map(blockerText).join('\n'));
+        const submitBtn = document.getElementById('deploySubmitBtn');
+        submitBtn.disabled = preview.canPublish !== true || preview.blockers.length > 0;
+        submitBtn.title = submitBtn.disabled ? preview.blockers.map(blockerText).join('\n') : '';
       } catch (_) {
         if (publishConfirmation !== confirmation) return;
         confirmation.preview = null;
