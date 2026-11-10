@@ -60,9 +60,18 @@ export const config = {
       maxAppsPerUser: parseInt(process.env.BACKEND_MAX_APPS_PER_USER || '5', 10),
       maxCpuMillicores: parseInt(process.env.BACKEND_MAX_CPU_MILLICORES || '2000', 10),
       maxMemoryBytes: parseInt(process.env.BACKEND_MAX_MEMORY_BYTES || String(4 * 1024 * 1024 * 1024), 10),
+      maxStorageGiPerUser: parseInt(process.env.BACKEND_MAX_STORAGE_GI_PER_USER || '5', 10),
     },
     deployTimeoutMs: parseInt(process.env.BACKEND_DEPLOY_TIMEOUT_MS || '120000', 10),
     pollIntervalMs: parseInt(process.env.BACKEND_POLL_INTERVAL_MS || '2000', 10),
+    storage: {
+      enabled: (process.env.BACKEND_STORAGE_ENABLED || 'false') === 'true',
+      storageClassName: process.env.BACKEND_STORAGE_CLASS || 'deploypages',
+      defaultSizeGi: parseInt(process.env.BACKEND_STORAGE_SIZE_GI || '1', 10),
+      maxSizeGi: parseInt(process.env.BACKEND_STORAGE_MAX_GI || '10', 10),
+      defaultMountPath: process.env.BACKEND_STORAGE_MOUNT_PATH || '/data',
+      bindTimeoutMs: parseInt(process.env.BACKEND_STORAGE_BIND_TIMEOUT_MS || '60000', 10),
+    },
     build: {
       root: process.env.BACKEND_BUILD_ROOT || '/var/lib/deploypages/builds',
       dockerBin: process.env.BACKEND_DOCKER_BIN || 'docker',

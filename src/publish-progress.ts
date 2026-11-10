@@ -24,7 +24,7 @@ export interface PublishProgress {
 }
 
 const buildSteps = ['clone', 'commit', 'registry', 'build', 'push', 'digest'];
-const deploySteps = ['enqueue', 'stop', 'secret', 'service', 'workload', 'ready', 'route'];
+const deploySteps = ['enqueue', 'stop', 'secret', 'service', 'volume', 'workload', 'ready', 'route'];
 
 export function parsePublishProgress(raw: string | null | undefined): PublishProgress | null {
   return raw ? JSON.parse(raw) as PublishProgress : null;

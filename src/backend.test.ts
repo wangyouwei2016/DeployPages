@@ -230,6 +230,29 @@ class FakeK8sApi implements K8sApi {
       },
     ];
   }
+
+  pvcs = new Map<string, { metadata: { name: string }; status?: { phase?: string } }>();
+  pvcReads: string[] = [];
+  pvcDeletes: string[] = [];
+  pvcBindDelayMs = 0;
+
+  async applyPvc(manifest: Record<string, unknown>): Promise<void> {
+    const metadata = manifest.metadata as { name: string };
+    this.pvcs.set(metadata.name, {
+      metadata: { name: metadata.name },
+      status: { phase: this.pvcBindDelayMs > 0 ? 'Pending' : 'Bound' },
+    });
+  }
+
+  async getPvc(name: string) {
+    this.pvcReads.push(name);
+    return this.pvcs.get(name) ?? null;
+  }
+
+  async deletePvc(name: string): Promise<void> {
+    this.pvcDeletes.push(name);
+    this.pvcs.delete(name);
+  }
 }
 
 describe('backend hosting', () => {

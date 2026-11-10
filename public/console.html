@@ -1615,16 +1615,16 @@
         <div class="form-row">
           <div class="form-group">
             <label for="projectGitBranch" data-i18n="console.projectGitBranch">分支</label>
-            <input type="text" id="projectGitBranch" value="main" required>
+            <input type="text" id="projectGitBranch" placeholder="main" required>
           </div>
           <div class="form-group">
             <label for="projectDockerfile" data-i18n="console.projectDockerfile">Dockerfile 路径</label>
-            <input type="text" id="projectDockerfile" value="Dockerfile" required>
+            <input type="text" id="projectDockerfile" placeholder="Dockerfile" required>
           </div>
         </div>
         <div class="form-group">
           <label for="projectPort" data-i18n="console.projectPort">程序端口</label>
-          <input type="number" id="projectPort" min="1024" max="65535" value="8080" required>
+          <input type="number" id="projectPort" min="1024" max="65535" placeholder="8080" required>
           <small data-i18n="console.projectPortHint">容器监听的端口；平台自动分配 NodePort 并通过应用域名暴露。</small>
         </div>
         <div class="form-group">
@@ -1639,12 +1639,21 @@
             <label><input type="checkbox" id="projectEnvConfirmation" style="width:auto;" /><span data-i18n="console.projectEnvConfirmation">我确认以上变量仅用于当前应用（留空表示不使用变量）。</span></label>
           </div>
         </div>
-        <div class="form-group">
-          <label data-i18n="console.backendVolume">持久化数据卷</label>
-          <input type="text" disabled placeholder="暂不支持数据卷挂载" data-i18n-placeholder="console.backendVolumePlaceholder">
-          <small data-i18n="console.backendVolumeHint">容器文件系统为临时存储，重启或重新部署后数据会丢失。</small>
+        <div class="form-group" id="projectVolumeGroup">
+          <label data-i18n="console.backendVolume">持久化存储</label>
+          <label class="checkbox-row"><input type="checkbox" id="projectVolumeEnabled" style="width:auto;"><span data-i18n="console.volumeEnable">启用持久化存储（NAS，重启/重新部署后数据保留）</span></label>
+          <div class="form-row" id="projectVolumeOptions" hidden>
+            <div class="form-group">
+              <label for="projectVolumeSize" data-i18n="console.volumeSize">容量 (Gi)</label>
+              <input type="number" id="projectVolumeSize" min="1" max="10" value="1" required>
+            </div>
+            <div class="form-group">
+              <label for="projectVolumePath" data-i18n="console.volumeMountPath">容器内挂载路径</label>
+              <input type="text" id="projectVolumePath" required placeholder="/data">
+              <small data-i18n="console.volumeMountPathHint">应用写入此路径的文件会存到 NAS 上。例如填 /data，则程序写 /data/app.db 的数据重启后仍在。</small>
+            </div>
+          </div>
         </div>
-        <p class="backend-note" id="projectBuildInfo"></p>
         <p class="backend-note" data-i18n="console.projectApplyNote">保存后在下次构建或部署时生效；重新部署会替换当前容器。</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancelProjectBtn" data-i18n="common.cancel">取消</button>
@@ -2063,7 +2072,7 @@
     }
 
     // ---- Backend app actions ----
-    const publishStepIds = ['queued', 'clone', 'commit', 'registry', 'build', 'push', 'digest', 'enqueue', 'stop', 'secret', 'service', 'workload', 'ready', 'route'];
+    const publishStepIds = ['queued', 'clone', 'commit', 'registry', 'build', 'push', 'digest', 'enqueue', 'stop', 'secret', 'service', 'volume', 'workload', 'ready', 'route'];
     const publishRequests = new Map();
     const uncertainPublishKey = 'deploypages.uncertainPublishes';
     let publishConfirmation = null;
@@ -2275,7 +2284,6 @@
           [t('console.backendTier'), preview.runtime.tier],
           ['CPU', preview.runtime.cpu], [t('console.publishMemory'), preview.runtime.memory],
           [t('console.publishEnvKeys'), Array.isArray(preview.envKeys) ? preview.envKeys.join(', ') : preview.envKeys],
-          [t('console.projectBuildInfo'), preview.imageRepo ?? '-'],
           ['Namespace', preview.target.namespace], ['Deployment', preview.target.deploymentName],
           ['Service', preview.target.serviceName], ['NodePort', preview.target.currentNodePort ?? t('console.publishUnallocated')],
         ];
@@ -2826,9 +2834,9 @@
         document.getElementById('projectGitUrl').value = config.gitUrl || '';
         document.getElementById('projectGitUsername').value = config.gitUsername || '';
         document.getElementById('projectGitPassword').value = config.gitPassword || '';
-        document.getElementById('projectGitBranch').value = config.gitBranch || 'main';
+        document.getElementById('projectGitBranch').value = config.gitBranch || '';
         document.getElementById('projectDockerfile').value = config.dockerfilePath || 'Dockerfile';
-        document.getElementById('projectPort').value = config.port || 8080;
+        document.getElementById('projectPort').value = config.port || '';
         document.getElementById('projectEnv').value = projectEnvToText(config.env);
         document.getElementById('projectEnvSecret').textContent = config.envSecretName
           ? `Secret: ${config.envSecretName}`
@@ -2837,11 +2845,14 @@
           ? ''
           : t('console.projectPasswordHint');
 
-        const build = data.build || {};
-        const info = document.getElementById('projectBuildInfo');
-        info.textContent = build.enabled
-          ? `${t('console.projectBuildInfo')}${build.imageRepo || '-'}`
-          : t('console.projectBuildDisabled');
+        // Volume configuration
+        const vol = config.volume;
+        const volEnabled = vol && vol.enabled === true;
+        document.getElementById('projectVolumeEnabled').checked = volEnabled;
+        document.getElementById('projectVolumeOptions').hidden = !volEnabled;
+        document.getElementById('projectVolumeSize').value = vol?.sizeGi || 1;
+        document.getElementById('projectVolumePath').value = vol?.mountPath || '';
+
         projectReady = true;
         document.querySelector('#projectForm button[type="submit"]').disabled = false;
       } catch (error) {
@@ -2866,12 +2877,16 @@
         gitUrl: document.getElementById('projectGitUrl').value.trim(),
         gitUsername: document.getElementById('projectGitUsername').value.trim(),
         gitPassword: document.getElementById('projectGitPassword').value,
-        gitBranch: document.getElementById('projectGitBranch').value.trim() || 'main',
+        gitBranch: document.getElementById('projectGitBranch').value.trim(),
         dockerfilePath: document.getElementById('projectDockerfile').value.trim() || 'Dockerfile',
         port: Number(document.getElementById('projectPort').value),
         envText: document.getElementById('projectEnv').value,
       };
     }
+
+    document.getElementById('projectVolumeEnabled').addEventListener('change', (event) => {
+      document.getElementById('projectVolumeOptions').hidden = !event.target.checked;
+    });
 
     document.getElementById('validateGitBtn').addEventListener('click', async () => {
       if (!currentProjectSlug || !projectReady) return;
@@ -2947,6 +2962,11 @@
         dockerfilePath: form.dockerfilePath,
         port: form.port,
         env,
+        volume: {
+          enabled: document.getElementById('projectVolumeEnabled').checked,
+          sizeGi: parseInt(document.getElementById('projectVolumeSize').value, 10) || 1,
+          mountPath: document.getElementById('projectVolumePath').value.trim(),
+        },
       };
       if (projectEnvNeedsConfirmation) body.envConfirmation = true;
       if (form.gitPassword) body.gitPassword = form.gitPassword;

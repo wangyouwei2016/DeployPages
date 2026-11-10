@@ -1,4 +1,4 @@
-import { type BackendTier } from './config.js';
+import { config, type BackendTier } from './config.js';
 import { db } from './db.js';
 import {
   BackendError,
@@ -16,8 +16,13 @@ import { decryptPassword, encryptPassword } from './credential-crypto.js';
 import { getGitValidator } from './git-validate.js';
 import {
   parseRuntimeConfig,
+  parseVolumeConfig,
   type BackendRuntimeConfig,
+  type VolumeConfig,
 } from './k8s-templates.js';
+
+// Re-export so callers that import from project-config still get the type/parser.
+export { parseVolumeConfig, type VolumeConfig } from './k8s-templates.js';
 
 export interface ProjectConfig {
   gitUrl: string;
@@ -31,7 +36,7 @@ export interface ProjectConfig {
   env: Record<string, string>;
   envSecretName: string;
   envNeedsConfirmation: boolean;
-  volumePath: null;
+  volume: VolumeConfig | null;
 }
 
 export interface ProjectConfigView {
@@ -48,6 +53,78 @@ function runtimeOf(app: AppRow): BackendRuntimeConfig {
     throw new BackendError(409, 'App runtime configuration is invalid');
   }
   return runtime;
+}
+
+// Mount paths the platform never lets users write to, to avoid clobbering
+// system directories or the existing /tmp emptyDir.
+const FORBIDDEN_MOUNT_PATHS = new Set([
+  '/', '/tmp', '/proc', '/sys', '/dev', '/etc', '/var', '/usr',
+  '/bin', '/sbin', '/lib', '/boot', '/run',
+]);
+
+/**
+ * Validate user-supplied volume configuration from the project config form.
+ * When storage is disabled on the platform, any volume input is rejected.
+ */
+function validateVolumeInput(raw: unknown): VolumeConfig | null {
+  if (!config.backend.storage.enabled) {
+    if (raw === undefined || raw === null) return null;
+    throw new BackendError(403, 'Persistent storage is not enabled on this platform');
+  }
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new BackendError(400, 'Volume configuration must be an object');
+  }
+  const v = raw as Record<string, unknown>;
+
+  if (v.enabled !== true) return null;
+
+  const sizeGi = Number(v.sizeGi ?? config.backend.storage.defaultSizeGi);
+  if (!Number.isInteger(sizeGi) || sizeGi < 1 || sizeGi > config.backend.storage.maxSizeGi) {
+    throw new BackendError(400, `Volume size must be an integer between 1 and ${config.backend.storage.maxSizeGi} Gi`);
+  }
+
+  const mountPath = typeof v.mountPath === 'string'
+    ? v.mountPath.trim()
+    : config.backend.storage.defaultMountPath;
+  if (!mountPath.startsWith('/') || mountPath.length > 256 || /\s/.test(mountPath)) {
+    throw new BackendError(400, 'Volume mount path must be an absolute path without spaces');
+  }
+  if (FORBIDDEN_MOUNT_PATHS.has(mountPath)) {
+    throw new BackendError(400, 'Volume mount path is reserved or unsafe');
+  }
+  if (mountPath.split('/').includes('..')) {
+    throw new BackendError(400, 'Volume mount path must not contain ..');
+  }
+
+  return { enabled: true, sizeGi, mountPath };
+}
+
+/**
+ * Sum the provisioned storage (in Gi) across all backend apps owned by a user,
+ * optionally excluding one app (the one being edited) so the new size can be
+ * checked against the quota without a stale read.
+ */
+function userStorageUsageGi(userId: number, excludeAppId: number | null): number {
+  const rows = db
+    .prepare(`SELECT id, volume_config FROM apps WHERE user_id = ? AND kind = 'backend'`)
+    .all(userId) as Array<{ id: number; volume_config: string | null }>;
+  let total = 0;
+  for (const row of rows) {
+    if (row.id === excludeAppId) continue;
+    const vol = parseVolumeConfig(row.volume_config);
+    if (vol?.enabled) total += vol.sizeGi;
+  }
+  return total;
+}
+
+function assertStorageQuota(userId: number, excludeAppId: number, volume: VolumeConfig | null): void {
+  if (!volume?.enabled) return;
+  const usage = userStorageUsageGi(userId, excludeAppId);
+  const limit = config.backend.quota.maxStorageGiPerUser;
+  if (usage + volume.sizeGi > limit) {
+    throw new BackendError(403, `Storage quota exceeded: using ${usage + volume.sizeGi} Gi of ${limit} Gi limit`);
+  }
 }
 
 function optionalString(
@@ -112,7 +189,7 @@ export async function readProjectConfig(
       env,
       envSecretName: backendEnvSecretName(app),
       envNeedsConfirmation,
-      volumePath: null,
+      volume: parseVolumeConfig(app.volume_config),
     },
     build: {
       enabled: isCiEnabled(),
@@ -184,6 +261,16 @@ async function saveProjectConfigLocked(
     env = validateEnvInput(raw.env);
   }
 
+  // Volume configuration is optional; when omitted the stored value is kept so
+  // partial saves (e.g. only env) don't silently drop the storage setting.
+  let volume: VolumeConfig | null;
+  if (raw.volume !== undefined) {
+    volume = validateVolumeInput(raw.volume);
+    assertStorageQuota(app.user_id, app.id, volume);
+  } else {
+    volume = parseVolumeConfig(app.volume_config);
+  }
+
   if (env) {
     await replaceEnv(app, env);
   }
@@ -192,7 +279,8 @@ async function saveProjectConfigLocked(
   db.prepare(
     `UPDATE apps
      SET git_url = ?, git_branch = ?, dockerfile_path = ?, git_username = ?, git_secret = ?,
-         runtime_config = ?, env_confirmed = 1, project_config_revision = project_config_revision + 1
+         runtime_config = ?, volume_config = ?,
+         env_confirmed = 1, project_config_revision = project_config_revision + 1
      WHERE id = ?`,
   ).run(
     build.gitUrl,
@@ -201,6 +289,7 @@ async function saveProjectConfigLocked(
     username || null,
     gitSecret,
     JSON.stringify(nextRuntime),
+    volume ? JSON.stringify(volume) : null,
     app.id,
   );
 
