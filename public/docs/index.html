@@ -369,7 +369,7 @@
   <main class="container">
     <div class="eyebrow eyebrow-en">Documentation</div>
     <h1 data-i18n="docs.h1">3 分钟发布你的第一个页面</h1>
-    <p class="lede" data-i18n="docs.lede">DeployPages 支持上传 ZIP 压缩包，或通过 AI Agent Skill 发布静态页面，会自动分配可访问的 HTTPS 链接。</p>
+    <p class="lede" data-i18n="docs.lede">DeployPages 支持上传 ZIP 发布静态页面，或通过 AI Agent Skill 一句话发布；需要服务端程序时，还可以把 Git 仓库构建为容器部署后端应用。发布完成会自动分配可访问的 HTTPS 链接。</p>
 
     <section class="section">
       <h2 data-i18n="docs.prepTitle">发布前准备</h2>
@@ -383,7 +383,7 @@
 └── assets/
     └── logo.png</code></pre>
       <div class="callout" data-i18n-html="docs.prepNote2">
-        限制：ZIP 最大 50MB，解压后最大 200MB，最多 2000 个文件。仅支持静态文件（HTML、CSS、JS、图片、字体、音视频等），不支持 PHP、Node.js 等服务端代码。
+        限制：ZIP 最大 50MB，解压后最大 200MB，最多 2000 个文件。仅支持静态文件（HTML、CSS、JS、图片、字体、音视频等），不支持 PHP 等服务端代码。需要运行服务端程序？请创建「后端应用」类型（见下文）。
       </div>
     </section>
 
@@ -427,6 +427,20 @@
     </section>
 
     <section class="section">
+      <h2 data-i18n="docs.backendTitle">进阶：发布后端应用（容器）</h2>
+      <p class="section-desc" data-i18n="docs.backendDesc">需要运行服务端程序（API、WebSocket 等）时，创建「后端应用」类型，平台会用你的 Git 仓库构建 Docker 镜像并部署到 Kubernetes，访问地址同样是 https://&lt;slug&gt;.&lt;平台域名&gt;。</p>
+      <ol class="steps">
+        <li><strong data-i18n="docs.backendStep1Title">创建后端应用</strong><span data-i18n="docs.backendStep1Desc">创建应用时选择「后端应用（容器）」，并选择资源档位：小（0.25 CPU / 256Mi）、中（0.5 CPU / 512Mi）、大（1 CPU / 1Gi）。档位创建后不可更改。</span></li>
+        <li><strong data-i18n="docs.backendStep2Title">填写项目配置</strong><span data-i18n="docs.backendStep2Desc">在应用卡片打开「项目配置」：Git 仓库地址与凭据（http(s) 仓库）、分支、Dockerfile 路径、程序监听端口；按需添加环境变量（每行 KEY=VALUE）和持久化存储（NAS，容量 1–10Gi，容器内挂载路径如 /data）。</span></li>
+        <li><strong data-i18n="docs.backendStep3Title">发布</strong><span data-i18n="docs.backendStep3Desc">点击「发布」，平台展示发布预览（源码信息、资源档位、环境变量名），确认后自动执行 git clone → docker build → 部署，完成后即可访问应用域名。也可以跳过构建，直接部署批准仓库内的镜像（repo@sha256:...）。</span></li>
+        <li><strong data-i18n="docs.backendStep4Title">日常运维</strong><span data-i18n="docs.backendStep4Desc">在应用卡片查看部署历史与实时日志，支持停止 / 启动 / 重启与一键回滚（用历史镜像追加一条新部署）。</span></li>
+      </ol>
+      <div class="callout" data-i18n-html="docs.backendNote">
+        后端应用的 Slug 创建后不可修改，如需更换地址请删除应用后重新创建。未启用持久存储时，容器重启后写入的数据会丢失；启用 NAS 持久存储后，写入挂载路径（默认 /data）的文件在重启、重新部署和回滚后仍会保留。发布失败不会自动回滚，可通过发布进度中的构建日志排查。
+      </div>
+    </section>
+
+    <section class="section">
       <h2 data-i18n="docs.faqTitle">常见问题</h2>
       <div class="faq">
         <details>
@@ -462,11 +476,11 @@ module.exports = nextConfig</code></pre></li>
         </details>
         <details>
           <summary data-i18n="docs.faq1Q">访问页面显示 404 或空白</summary>
-          <p data-i18n-html="docs.faq1A">请确认 <code>index.html</code> 位于 ZIP 根目录。如果页面依赖服务端接口或后端语言（如 PHP、Node.js），平台无法运行，需要先改成纯静态页面。</p>
+          <p data-i18n-html="docs.faq1A">请确认 <code>index.html</code> 位于 ZIP 根目录。静态应用只能运行纯静态页面，无法执行 PHP 等服务端代码；如果需要服务端程序（Node.js、Python、Java 等），请创建「后端应用」类型，通过 Dockerfile 部署。</p>
         </details>
         <details>
           <summary data-i18n="docs.faq2Q">Slug 可以修改或重复使用吗</summary>
-          <p data-i18n="docs.faq2A">可以在应用卡片点「重命名」修改 Slug，访问地址会同步变更。删除应用后也可以用相同的 Slug 重新创建应用。</p>
+          <p data-i18n-html="docs.faq2A">静态应用可以在应用卡片点「重命名」修改 Slug，访问地址会同步变更；后端应用的 Slug 创建后不可修改，需更换地址时请删除应用后重新创建。应用删除后，Slug 可以被再次使用。</p>
         </details>
         <details>
           <summary data-i18n="docs.faq3Q">上传提示文件类型不支持</summary>
@@ -479,6 +493,14 @@ module.exports = nextConfig</code></pre></li>
         <details>
           <summary data-i18n="docs.faq5Q">可以通过程序自动发布吗</summary>
           <p data-i18n="docs.faq5A">可以。控制台支持创建 API Key，通过 REST API 上传 ZIP 和回滚版本，适合接入 CI/CD 或脚本。</p>
+        </details>
+        <details>
+          <summary data-i18n="docs.faq6Q">后端应用的数据会丢失吗</summary>
+          <p data-i18n-html="docs.faq6A">默认情况下后端应用是无状态的，容器重启后写入容器内的数据会丢失。在「项目配置」中启用持久化存储（NAS）后，写入挂载路径（默认 <code>/data</code>）的文件会在重启、重新部署和回滚后保留。</p>
+        </details>
+        <details>
+          <summary data-i18n="docs.faq7Q">后端应用发布失败怎么办</summary>
+          <p data-i18n-html="docs.faq7A">发布失败不会自动回滚，当前部署会继续运行。在「发布进度」中查看构建日志，常见原因包括 Git 凭据错误、分支不存在、Dockerfile 路径不对或镜像仓库不可用。修正项目配置后重新发布即可。</p>
         </details>
       </div>
     </section>
