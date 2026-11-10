@@ -14,7 +14,7 @@ import {
   writeBackendEnv,
   withAppConfigurationLock,
 } from './backend-service.js';
-import { parseRuntimeConfig } from './k8s-templates.js';
+import { parseRuntimeConfig, parseVolumeConfig } from './k8s-templates.js';
 import { isCiEnabled } from './ci-service.js';
 import { publishSummary } from './publish-progress.js';
 
@@ -41,6 +41,7 @@ function serializeApp(app: any) {
     activeDeploymentNumber,
     nodePort: app.node_port,
     runtimeConfig: parseRuntimeConfig(app.runtime_config),
+    hasPersistentStorage: parseVolumeConfig(app.volume_config)?.enabled === true,
     siteUrl: `https://${app.slug}.${config.domains.site}`,
     activeVersionId: app.active_version_id,
     ciStatus: app.ci_status ?? 'idle',

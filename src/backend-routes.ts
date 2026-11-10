@@ -8,7 +8,7 @@ import { KubeConnectionError } from './k8s-connection.js';
 import { KubeconfigError } from './kubeconfig.js';
 import { buildState, triggerBuild } from './ci-service.js';
 import { readProjectConfig, saveProjectConfig, validateGitConnection } from './project-config.js';
-import { appSelector, parseRuntimeConfig, resourceNames } from './k8s-templates.js';
+import { appSelector, parseRuntimeConfig, parseVolumeConfig, resourceNames } from './k8s-templates.js';
 import { getPublishProgress, isPublishing, parsePublishProgress } from './publish-progress.js';
 import { toIsoUtc } from './time.js';
 import {
@@ -207,7 +207,8 @@ router.get(
     const tier = config.backend.tiers[runtime.tier];
     res.set('Cache-Control', 'no-store');
     res.json({ preview: {
-      app: { id: app.id, appIdentity: app.app_identity, slug: app.slug, title: app.title }, mode,
+      app: { id: app.id, appIdentity: app.app_identity, slug: app.slug, title: app.title,
+        hasPersistentStorage: parseVolumeConfig(app.volume_config)?.enabled === true }, mode,
       configRevision: app.project_config_revision ?? 0,
       source: { gitUrl, gitBranch: mode === 'build' ? build.gitBranch : '', dockerfilePath: mode === 'build' ? build.dockerfilePath : '' },
       runtime: { ...runtime, cpu: tier.cpu, memory: tier.memory },

@@ -1558,7 +1558,7 @@
           <small data-i18n="console.backendImageHint">必须使用 repo@sha256:&lt;64 位十六进制&gt; 形式，且仓库在批准列表内。</small>
           <small data-i18n="console.backendResourceFixed">资源档位在创建应用时选择，部署时不可更改。</small>
         </div>
-        <p class="backend-note" data-i18n="console.backendNoStorage">此应用无持久存储：容器重启后写入的数据会丢失。部署失败时不会自动回滚。</p>
+        <p class="backend-note" id="deployStorageNote" data-i18n="console.backendNoStorage">此应用无持久存储：容器重启后写入的数据会丢失。部署失败时不会自动回滚。</p>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancelDeployBtn" data-i18n="common.cancel">取消</button>
           <button type="button" class="btn btn-ghost" id="editPublishConfigBtn" data-i18n="console.projectConfig">项目配置</button>
@@ -1997,7 +1997,7 @@
             </div>
           </div>
           ${hasDeployment ? `<div class="site-url"><span>${t('console.siteUrl')}</span>${/^https?:\/\//i.test(siteUrl) ? `<a href="${escapeAttr(siteUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(siteUrl)}</a>` : `<span>${escapeHtml(siteUrl)}</span>`}<button class="btn btn-ghost btn-sm" data-copy-url="${escapeAttr(siteUrl)}">${t('common.copy')}</button></div>` : ''}
-          <p class="backend-note">${t('console.backendNoStorageShort')}</p>
+          <p class="backend-note">${t(app.hasPersistentStorage ? 'console.backendHasStorage' : 'console.backendNoStorageShort')}</p>
           <div class="versions-section" id="deployments-${slug}"></div>
         </div>`;
     }
@@ -2268,6 +2268,11 @@
         const progress = statusData.status.publishProgress;
         confirmation.baselineRunId = progress?.runId || null;
         confirmation.preview = preview;
+        const storageNote = document.getElementById('deployStorageNote');
+        if (storageNote) {
+          const hasStorage = preview.app?.hasPersistentStorage === true;
+          storageNote.textContent = t(hasStorage ? 'console.backendHasStorage' : 'console.backendNoStorage');
+        }
         const container = document.getElementById('publishPreview');
         container.textContent = '';
         const previewRows = [
