@@ -9,10 +9,14 @@ import {
   hasRegistryCredentials,
   imagePullSecretManifest,
   parseRuntimeConfig,
+  parseVolumeConfig,
+  pvcManifest,
+  pvcName,
   resourceNames,
   secretManifest,
   serviceManifest,
   type BackendRuntimeConfig,
+  type VolumeConfig,
 } from './k8s-templates.js';
 import { allocateNodePort } from './nodeport-allocator.js';
 import { scheduleRouteSync, syncRoutesNow } from './nginx-router-client.js';
@@ -56,6 +60,7 @@ export interface AppRow {
   ci_updated_at?: string | null;
   publish_progress?: string | null;
   project_config_revision?: number;
+  volume_config?: string | null;
   created_at?: string;
 }
 
@@ -530,9 +535,13 @@ async function executeDeploy(appId: number, deploymentId: number, params: Enqueu
     refreshPublishResult(appId, runId);
     publishStep(appId, runId, 'service', 'succeeded');
 
+    publishStep(appId, runId, 'volume', 'running');
+    const volume = await ensureVolume(app);
+    publishStep(appId, runId, 'volume', volume ? 'succeeded' : 'skipped');
+
     publishStep(appId, runId, 'workload', 'running');
     await api.applyDeployment(
-      deploymentManifest({ appId, slug: app.slug, deploymentId, envSecretName, imageRef: params.imageRef, runtime: params.runtime, replicas: 1 }),
+      deploymentManifest({ appId, slug: app.slug, deploymentId, envSecretName, imageRef: params.imageRef, runtime: params.runtime, replicas: 1, volume }),
     );
     publishStep(appId, runId, 'workload', 'succeeded');
     publishStep(appId, runId, 'ready', 'running');
@@ -659,6 +668,52 @@ async function ensureService(appId: number, slug: string, deploymentId: number, 
     }
   }
   throw new BackendError(503, 'Could not allocate a NodePort');
+}
+
+/**
+ * Ensure the app's data volume PVC exists and is Bound before the workload is
+ * applied. Returns the volume mount descriptor to pass into the Deployment
+ * manifest, or null when storage is not enabled for this app.
+ *
+ * The PVC is named after the immutable app identity, so it survives redeploys,
+ * rollbacks and pod restarts while remaining stable for the lifetime of the
+ * app. When the PVC already exists (e.g. from a previous deploy) it is reused
+ * as-is so data is preserved across redeploys.
+ */
+async function ensureVolume(app: AppRow): Promise<{ claimName: string; mountPath: string } | null> {
+  const vol = parseVolumeConfig(app.volume_config);
+  if (!vol?.enabled) return null;
+  if (!app.app_identity) {
+    throw new BackendError(409, 'Backend app identity is missing; migration is required');
+  }
+
+  const api = getK8sApi();
+  const name = pvcName(app.app_identity);
+  const existing = await api.getPvc(name);
+  if (!existing) {
+    await api.applyPvc(
+      pvcManifest({ appIdentity: app.app_identity, appId: app.id, sizeGi: vol.sizeGi }),
+    );
+  }
+  // Wait for the PVC to bind. With a NAS CSI dynamic provisioner this is
+  // typically a few seconds; if it never binds (e.g. StorageClass misconfigured)
+  // the deploy fails with a clear reason instead of hanging on pod scheduling.
+  await waitForPvcBound(name);
+  return { claimName: name, mountPath: vol.mountPath };
+}
+
+async function waitForPvcBound(name: string): Promise<void> {
+  const api = getK8sApi();
+  const deadline = Date.now() + config.backend.storage.bindTimeoutMs;
+  while (Date.now() < deadline) {
+    const pvc = await api.getPvc(name);
+    if (pvc?.status?.phase === 'Bound') return;
+    if (pvc && pvc.status?.phase && pvc.status.phase !== 'Pending' && pvc.status.phase !== 'Bound') {
+      throw new BackendError(503, `Persistent volume claim ${name} is in unexpected phase: ${pvc.status.phase}`);
+    }
+    await sleep(config.backend.pollIntervalMs);
+  }
+  throw new BackendError(503, `Persistent volume claim ${name} did not bind in time. Check the StorageClass and NAS provisioner.`);
 }
 
 interface ReadyResult {
@@ -885,6 +940,20 @@ async function applyActiveDeployment(app: AppRow, deployment: DeploymentRow): Pr
   if (app.node_port === null) {
     throw new BackendError(503, 'App has no NodePort assigned');
   }
+
+  // Reuse the existing PVC if storage is enabled and the claim already exists.
+  // Start/restart never creates a PVC: that only happens during a full deploy so
+  // a fresh volume is provisioned once and then preserved across restarts.
+  let volume: { claimName: string; mountPath: string } | null = null;
+  const vol = parseVolumeConfig(app.volume_config);
+  if (vol?.enabled && app.app_identity) {
+    const name = pvcName(app.app_identity);
+    const existing = await api.getPvc(name).catch(() => null);
+    if (existing?.status?.phase === 'Bound') {
+      volume = { claimName: name, mountPath: vol.mountPath };
+    }
+  }
+
   await api.applyService(
     serviceManifest({ appId: app.id, slug: app.slug, port: runtime.port, nodePort: app.node_port }),
   );
@@ -897,6 +966,7 @@ async function applyActiveDeployment(app: AppRow, deployment: DeploymentRow): Pr
       imageRef: deployment.image_ref,
       runtime,
       replicas: 1,
+      volume,
     }),
   );
 }
@@ -1051,6 +1121,22 @@ async function performDelete(app: AppRow): Promise<void> {
   await api.deleteDeployment(names.deployment);
   await api.deleteService(names.service);
   await api.deleteSecret(backendEnvSecretName(app));
+
+  // Delete the data volume PVC last so the NAS CSI driver reclaims the
+  // subdirectory only after the workload that was using it is gone. Best-effort:
+  // a failure here must not block the DB row deletion, otherwise the app would
+  // be stuck "deleting" forever over a stale volume. The PVC can be cleaned up
+  // manually or by a future reconcile pass.
+  if (app.app_identity) {
+    try {
+      await api.deletePvc(pvcName(app.app_identity));
+    } catch (error) {
+      console.error(
+        `[backend] delete pvc for app ${app.id} failed (continuing):`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+  }
 
   const transaction = db.transaction(() => {
     db.prepare('DELETE FROM deployments WHERE app_id = ?').run(app.id);

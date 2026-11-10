@@ -268,7 +268,7 @@ async function runBuild(job: BuildJob): Promise<void> {
       if (state.ready && service?.spec?.ports?.some(port =>
         port.nodePort === existing.node_port && port.port === snapshot.port)) {
         attachPublishDeployment(app.id, job.runId, existing.id, true);
-        for (const step of ['enqueue', 'stop', 'secret', 'service', 'workload']) {
+        for (const step of ['enqueue', 'stop', 'secret', 'service', 'volume', 'workload']) {
           publishStep(app.id, job.runId, step, 'skipped');
         }
         publishStep(app.id, job.runId, 'ready', 'succeeded');

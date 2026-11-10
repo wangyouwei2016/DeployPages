@@ -49,6 +49,11 @@ export interface K8sNodeInfo {
   usageMemory: string;
 }
 
+export interface K8sPvc {
+  metadata: { name: string };
+  status?: { phase?: string };
+}
+
 export interface K8sApi {
   applyDeployment(manifest: Record<string, unknown>): Promise<void>;
   applyService(manifest: Record<string, unknown>): Promise<void>;
@@ -64,6 +69,9 @@ export interface K8sApi {
   deletePod(name: string): Promise<void>;
   podLogStream(podName: string, tailLines: number, follow: boolean): Promise<IncomingMessage>;
   podFailureMessages(podName: string): Promise<string[]>;
+  applyPvc(manifest: Record<string, unknown>): Promise<void>;
+  getPvc(name: string): Promise<K8sPvc | null>;
+  deletePvc(name: string): Promise<void>;
 }
 
 interface JsonResult {
@@ -221,6 +229,21 @@ class HttpK8sApi implements K8sApi {
       .filter(item => item.message)
       .slice(-5)
       .map(item => `${item.reason || 'Event'}: ${item.message}`);
+  }
+
+  async applyPvc(manifest: Record<string, unknown>): Promise<void> {
+    await this.apply(corePath(this.namespace, 'persistentvolumeclaims'), manifest);
+  }
+
+  async getPvc(name: string): Promise<K8sPvc | null> {
+    const result = await this.json('GET', `${corePath(this.namespace, 'persistentvolumeclaims')}/${name}`);
+    if (result.status === 404) return null;
+    this.ensureOk(result, `read pvc ${name}`);
+    return result.data as K8sPvc;
+  }
+
+  async deletePvc(name: string): Promise<void> {
+    await this.delete(`${corePath(this.namespace, 'persistentvolumeclaims')}/${name}`);
   }
 
   private async apply(collectionPath: string, manifest: Record<string, unknown>): Promise<void> {

@@ -74,6 +74,7 @@ const appColumns: Array<[string, string]> = [
   ['project_config_revision', 'INTEGER NOT NULL DEFAULT 0'],
   ['app_identity', 'TEXT'],
   ['env_confirmed', 'INTEGER NOT NULL DEFAULT 0'],
+  ['volume_config', 'TEXT'], // JSON: { enabled, sizeGi, mountPath }; null = storage disabled
 ];
 for (const [column, definition] of appColumns) {
   try {

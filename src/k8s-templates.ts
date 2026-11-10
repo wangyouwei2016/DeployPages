@@ -33,6 +33,50 @@ export function envSecretName(appIdentity: string): string {
 }
 
 /**
+ * Persistent volume claim name for a backend app. Like the env secret, it uses
+ * the immutable app identity so the claim survives slug renames, redeploys and
+ * rollbacks while remaining stable across pod restarts.
+ */
+export function pvcName(appIdentity: string): string {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(appIdentity)) {
+    throw new Error('Invalid backend app identity');
+  }
+  return `pvc-${appIdentity}`;
+}
+
+/**
+ * Build a PersistentVolumeClaim manifest for a backend app's data volume.
+ * Uses the configured StorageClass (e.g. Alibaba Cloud NAS CSI in subpath
+ * mode) so the CSI driver dynamically provisions a NAS subdirectory per PVC.
+ */
+export function pvcManifest(params: {
+  appIdentity: string;
+  appId: number;
+  sizeGi: number;
+}): Record<string, unknown> {
+  const { appIdentity, appId, sizeGi } = params;
+  return {
+    apiVersion: 'v1',
+    kind: 'PersistentVolumeClaim',
+    metadata: {
+      name: pvcName(appIdentity),
+      namespace: config.backend.kubernetes.namespace,
+      labels: {
+        'deploypages.io/managed': 'true',
+        'deploypages.io/app-id': String(appId),
+        'deploypages.io/app-kind': 'backend',
+        'deploypages.io/component': 'data-volume',
+      },
+    },
+    spec: {
+      accessModes: ['ReadWriteMany'],
+      storageClassName: config.backend.storage.storageClassName,
+      resources: { requests: { storage: `${sizeGi}Gi` } },
+    },
+  };
+}
+
+/**
  * Whether the platform has registry credentials to provision an imagePullSecret.
  * Used to decide whether Deployment pods should reference the secret.
  */
@@ -96,6 +140,33 @@ export function parseRuntimeConfig(raw: unknown): BackendRuntimeConfig | null {
   }
 }
 
+export interface VolumeConfig {
+  enabled: boolean;
+  sizeGi: number;
+  mountPath: string;
+}
+
+/**
+ * Parse a stored volume_config JSON blob back into a typed object.
+ * Returns null when storage is not configured or the blob is absent/invalid.
+ */
+export function parseVolumeConfig(raw: string | null | undefined): VolumeConfig | null {
+  if (!raw) return null;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const v = parsed as Record<string, unknown>;
+    if (v.enabled !== true) return null;
+    const sizeGi = Number(v.sizeGi);
+    if (!Number.isInteger(sizeGi) || sizeGi < 1) return null;
+    const mountPath = typeof v.mountPath === 'string' ? v.mountPath : '';
+    if (!mountPath.startsWith('/')) return null;
+    return { enabled: true, sizeGi, mountPath };
+  } catch {
+    return null;
+  }
+}
+
 export function deploymentManifest(params: {
   appId: number;
   slug: string;
@@ -104,8 +175,9 @@ export function deploymentManifest(params: {
   imageRef: string;
   runtime: BackendRuntimeConfig;
   replicas: number;
+  volume?: { claimName: string; mountPath: string } | null;
 }): Record<string, unknown> {
-  const { appId, slug, deploymentId, imageRef, runtime, replicas } = params;
+  const { appId, slug, deploymentId, imageRef, runtime, replicas, volume } = params;
   const names = resourceNames(appId, slug);
   const tier = config.backend.tiers[runtime.tier];
   const labels = {
@@ -114,6 +186,15 @@ export function deploymentManifest(params: {
     'deploypages.io/app-kind': 'backend',
     'deploypages.io/deployment-id': String(deploymentId),
   };
+
+  const volumeMounts = [
+    { name: 'tmp', mountPath: '/tmp' },
+    ...(volume ? [{ name: 'app-data', mountPath: volume.mountPath }] : []),
+  ];
+  const volumes = [
+    { name: 'tmp', emptyDir: { medium: 'Memory', sizeLimit: '64Mi' } },
+    ...(volume ? [{ name: 'app-data', persistentVolumeClaim: { claimName: volume.claimName } }] : []),
+  ];
 
   return {
     apiVersion: 'apps/v1',
@@ -164,10 +245,10 @@ export function deploymentManifest(params: {
               securityContext: {
                 allowPrivilegeEscalation: false,
               },
-              volumeMounts: [{ name: 'tmp', mountPath: '/tmp' }],
+              volumeMounts,
             },
           ],
-          volumes: [{ name: 'tmp', emptyDir: { medium: 'Memory', sizeLimit: '64Mi' } }],
+          volumes,
         },
       },
     },
