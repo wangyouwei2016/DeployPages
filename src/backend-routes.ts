@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import type { IncomingMessage } from 'http';
 import { db } from './db.js';
-import { requireAuth, requireBackendPilot } from './auth.js';
+import { requireAuth } from './auth.js';
 import { config } from './config.js';
 import { K8sApiError, getK8sApi, type K8sPod } from './k8s-client.js';
 import { KubeConnectionError } from './k8s-connection.js';
@@ -162,7 +162,6 @@ router.get(
 router.get(
   '/:slug/publish-preview',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -224,7 +223,6 @@ router.get(
 router.get(
   '/:slug/project-config',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -238,7 +236,6 @@ router.get(
 router.patch(
   '/:slug/project-config',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -251,7 +248,6 @@ router.patch(
 router.post(
   '/:slug/git/validate',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -265,7 +261,6 @@ router.post(
 router.get(
   '/:slug/build',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -278,7 +273,6 @@ router.get(
 router.post(
   '/:slug/builds',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     const app = loadOwnedApp(req, res);
     if (!app) return;
@@ -311,7 +305,6 @@ router.get(
 router.post(
   '/:slug/deployments',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -342,7 +335,6 @@ router.post(
 router.get(
   '/:slug/deployments/:number/logs',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -421,7 +413,6 @@ router.get(
 router.get(
   '/:slug/deployments/:number/publish-progress',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -454,7 +445,6 @@ router.get(
 router.get(
   '/:slug/env',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -468,7 +458,6 @@ router.get(
 router.post(
   '/:slug/stop',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -482,7 +471,6 @@ router.post(
 router.post(
   '/:slug/start',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
@@ -496,7 +484,6 @@ router.post(
 router.post(
   '/:slug/restart',
   requireAuth,
-  requireBackendPilot,
   guard(async (req, res) => {
     ensureBackendEnabled();
     const app = loadOwnedApp(req, res);

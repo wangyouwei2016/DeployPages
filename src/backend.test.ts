@@ -209,6 +209,27 @@ class FakeK8sApi implements K8sApi {
   async podFailureMessages(): Promise<string[]> {
     return ['Backoff: pull access denied'];
   }
+
+  async listNodeMetrics(): Promise<import('./k8s-client.js').K8sNodeInfo[]> {
+    return [
+      {
+        name: 'node-1',
+        internalIp: '10.1.1.1',
+        allocatableCpu: '2000m',
+        allocatableMemory: '4Gi',
+        usageCpu: '500m',
+        usageMemory: '1Gi',
+      },
+      {
+        name: 'node-2',
+        internalIp: '10.1.1.2',
+        allocatableCpu: '2000m',
+        allocatableMemory: '4Gi',
+        usageCpu: '300m',
+        usageMemory: '512Mi',
+      },
+    ];
+  }
 }
 
 describe('backend hosting', () => {
@@ -278,7 +299,6 @@ describe('backend hosting', () => {
       .send({ email: 'backend-user@example.com', password: 'password123' });
     userCookie = userReg.headers['set-cookie'][0];
     userId = userReg.body.user.id;
-    db.prepare('UPDATE users SET can_deploy_backend = 1 WHERE id = ?').run(userId);
   });
 
   afterEach(async () => {
@@ -350,13 +370,10 @@ describe('backend hosting', () => {
   }
 
   describe('publish preview', () => {
-    it('requires authentication, ownership and pilot access', async () => {
+    it('requires authentication and ownership', async () => {
       await createBackendApp();
       expect((await request(app).get('/api/apps/api-app/publish-preview')).status).toBe(401);
       expect((await request(app).get('/api/apps/api-app/publish-preview').set('Cookie', adminCookie)).status).toBe(403);
-      db.prepare('UPDATE users SET can_deploy_backend = 0 WHERE id = ?').run(userId);
-      expect((await preview()).status).toBe(403);
-      db.prepare('UPDATE users SET can_deploy_backend = 1 WHERE id = ?').run(userId);
       expect((await preview()).status).toBe(200);
       expect((await request(app).get('/api/apps/missing/publish-preview').set('Cookie', userCookie)).status).toBe(404);
       expect((await preview('invalid')).status).toBe(400);
@@ -827,42 +844,25 @@ describe('backend hosting', () => {
     });
   });
 
-  describe('pilot access', () => {
-    it('lets admins grant backend access and rejects non-pilot creation', async () => {
+  describe('backend access', () => {
+    it('lets any user create backend apps without pilot authorization', async () => {
       const outsider = await request(app)
         .post('/api/auth/register')
         .send({ email: 'outsider@example.com', password: 'password123' });
-      const outsiderId = outsider.body.user.id;
-
-      const denied = await request(app)
-        .post('/api/apps')
-        .set('Cookie', outsider.headers['set-cookie'][0])
-        .send({ slug: 'outsider-app', title: 'Nope', kind: 'backend', runtimeConfig: { port: 8080, healthPath: '/' }, tier: 'small' });
-      expect(denied.status).toBe(403);
-
-      const granted = await request(app)
-        .put(`/api/admin/users/${outsiderId}/backend-pilot`)
-        .set('Cookie', adminCookie)
-        .send({ enabled: true });
-      expect(granted.status).toBe(200);
-      expect(granted.body.canDeployBackend).toBe(true);
 
       const created = await request(app)
         .post('/api/apps')
         .set('Cookie', outsider.headers['set-cookie'][0])
-        .send({ slug: 'outsider-app', title: 'Now allowed', kind: 'backend', runtimeConfig: { port: 8080, healthPath: '/' }, tier: 'small' });
+        .send({ slug: 'outsider-app', title: 'Allowed', kind: 'backend', runtimeConfig: { port: 8080, healthPath: '/' }, tier: 'small' });
       expect(created.status).toBe(201);
       expect(created.body.app.kind).toBe('backend');
 
-      const invalidToggle = await request(app)
-        .put(`/api/admin/users/${outsiderId}/backend-pilot`)
-        .set('Cookie', adminCookie)
-        .send({ enabled: 'yes' });
-      expect(invalidToggle.status).toBe(400);
-
       const summary = await request(app).get('/api/admin/backend').set('Cookie', adminCookie);
       expect(summary.status).toBe(200);
-      expect(summary.body.users.some((user: any) => user.id === outsiderId && user.canDeployBackend)).toBe(true);
+      expect(summary.body).not.toHaveProperty('users');
+      expect(summary.body).not.toHaveProperty('failedDeployments');
+      expect(summary.body).not.toHaveProperty('apps');
+      expect(summary.body).not.toHaveProperty('quota');
     });
   });
 
@@ -1972,7 +1972,7 @@ describe('backend hosting', () => {
   });
 
   describe('admin overview', () => {
-    it('lists backend apps with NodePort usage and failed deployments', async () => {
+    it('reports cluster info and allocated resources', async () => {
       await createBackendApp();
       fakeApi.podState = 'fatal';
       await deploy('api-app');
@@ -1980,17 +1980,32 @@ describe('backend hosting', () => {
       const response = await request(app).get('/api/admin/backend').set('Cookie', adminCookie);
       expect(response.status).toBe(200);
       expect(response.body.enabled).toBe(true);
-      expect(response.body.nodePort.used).toEqual([30000]);
-      expect(response.body.apps[0]).toMatchObject({ slug: 'api-app', backendStatus: 'failed', nodePort: 30000 });
-      expect(response.body.failedDeployments[0]).toMatchObject({
-        slug: 'api-app',
-        deploymentNumber: 1,
-        status: 'failed',
+      expect(response.body).not.toHaveProperty('apps');
+      expect(response.body).not.toHaveProperty('failedDeployments');
+      expect(response.body).not.toHaveProperty('users');
+      expect(response.body).not.toHaveProperty('quota');
+      expect(response.body).not.toHaveProperty('nodePort');
+      expect(response.body).not.toHaveProperty('pods');
+      expect(response.body.cluster).toMatchObject({
+        namespace: 'deploypages',
+        connected: true,
       });
-      expect(response.body.users[0]).toMatchObject({
-        id: userId,
-        canDeployBackend: true,
-        usage: { appCount: 1, cpuMillicores: 250 },
+      expect(response.body.cluster.server).toEqual(expect.any(String));
+      expect(response.body.nodeIps).toEqual(['10.1.1.1', '10.1.1.2']);
+      expect(response.body.tiers).toMatchObject({
+        small: { cpu: '250m', memory: '256Mi' },
+      });
+      expect(response.body.allocated).toMatchObject({
+        cpuMillicores: 250,
+        memoryBytes: 256 * 1024 * 1024,
+        appCount: 1,
+      });
+      expect(response.body.nodes).toEqual(expect.any(Array));
+      expect(response.body.nodes).toHaveLength(2);
+      expect(response.body.nodes[0]).toMatchObject({
+        internalIp: '10.1.1.1',
+        allocatableCpu: '2000m',
+        usageCpu: '500m',
       });
     });
   });

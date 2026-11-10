@@ -3,23 +3,24 @@ import path from 'path';
 import fs from 'fs';
 import { db } from './db.js';
 import { requireAdmin } from './auth.js';
-import { config } from './config.js';
+import { config, type BackendTier } from './config.js';
 import { getNginxActiveConnections } from './nginx-status.js';
 import { toIsoUtc } from './time.js';
 import {
   BackendError,
   deleteBackendApp,
-  getBackendUsage,
 } from './backend-service.js';
+import { getKubeConnection, KubeConnectionError } from './k8s-connection.js';
+import { getK8sApi } from './k8s-client.js';
+import { KubeconfigError } from './kubeconfig.js';
 import { parseRuntimeConfig } from './k8s-templates.js';
-import { serializeDeployment } from './backend-routes.js';
 
 const router = Router();
 
 // GET /api/admin/users - List all users (admin only)
 router.get('/users', requireAdmin, (req: Request, res: Response) => {
   const users = db.prepare(`
-    SELECT id, email, created_at, is_admin, can_deploy_backend,
+    SELECT id, email, created_at, is_admin,
            (SELECT COUNT(*) FROM apps WHERE user_id = users.id) as app_count,
            (SELECT COUNT(*) FROM apps WHERE user_id = users.id AND kind = 'backend') as backend_app_count,
            (SELECT COALESCE(SUM(v.bundle_size), 0)
@@ -43,9 +44,11 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
       a.title,
       a.created_at,
       a.active_version_id,
+      a.active_deployment_id,
       a.kind,
       a.backend_status,
       a.node_port,
+      a.runtime_config,
       u.id as user_id,
       u.email as user_email,
       (SELECT COUNT(*) FROM versions WHERE app_id = a.id) as version_count,
@@ -56,93 +59,99 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
   `).all() as any[];
 
   res.status(200).json({
-    apps: apps.map(a => ({ ...a, created_at: toIsoUtc(a.created_at) })),
+    apps: apps.map(a => ({
+      ...a,
+      created_at: toIsoUtc(a.created_at),
+      runtime_config: parseRuntimeConfig(a.runtime_config),
+    })),
   });
 });
 
-// GET /api/admin/backend - NodePort usage, failures and per-user quotas (admin only)
-router.get('/backend', requireAdmin, (req: Request, res: Response) => {
-  const apps = db.prepare(`
-    SELECT a.*, u.email as user_email
-    FROM apps a JOIN users u ON u.id = a.user_id
+// GET /api/admin/backend - Cluster info and allocated resources (admin only)
+router.get('/backend', requireAdmin, async (req: Request, res: Response) => {
+  if (!config.backend.enabled) {
+    res.status(200).json({ enabled: false });
+    return;
+  }
+
+  // Cluster connection info
+  let cluster: { server: string; namespace: string; connected: boolean; error: string | null };
+  try {
+    const connection = getKubeConnection();
+    cluster = {
+      server: connection.server,
+      namespace: config.backend.kubernetes.namespace,
+      connected: true,
+      error: null,
+    };
+  } catch (error) {
+    const message = error instanceof KubeConnectionError || error instanceof KubeconfigError
+      ? error.message
+      : 'Kubernetes connection is not configured';
+    cluster = {
+      server: config.backend.kubernetes.apiUrl || '',
+      namespace: config.backend.kubernetes.namespace,
+      connected: false,
+      error: message,
+    };
+  }
+
+  // Allocated resources: sum of tier resources across all backend apps,
+  // broken down by running vs total allocations.
+  const backendApps = db.prepare(`
+    SELECT a.runtime_config, a.backend_status
+    FROM apps a
     WHERE a.kind = 'backend'
-    ORDER BY a.created_at DESC
   `).all() as any[];
 
-  const failedDeployments = db.prepare(`
-    SELECT d.*, a.slug, u.email as user_email
-    FROM deployments d
-    JOIN apps a ON a.id = d.app_id
-    JOIN users u ON u.id = a.user_id
-    WHERE d.status = 'failed'
-    ORDER BY d.created_at DESC
-    LIMIT 20
-  `).all() as any[];
+  let allocatedCpuMillicores = 0;
+  let allocatedMemoryBytes = 0;
+  let runningCpuMillicores = 0;
+  let runningMemoryBytes = 0;
+  for (const row of backendApps) {
+    const runtime = parseRuntimeConfig(row.runtime_config);
+    const tier = config.backend.tiers[(runtime?.tier ?? 'small') as BackendTier];
+    allocatedCpuMillicores += tier.cpuMillicores;
+    allocatedMemoryBytes += tier.memoryBytes;
+    if (row.backend_status === 'running') {
+      runningCpuMillicores += tier.cpuMillicores;
+      runningMemoryBytes += tier.memoryBytes;
+    }
+  }
 
-  const pilotUsers = db.prepare(`
-    SELECT id, email, can_deploy_backend FROM users
-    WHERE can_deploy_backend = 1
-       OR id IN (SELECT user_id FROM apps WHERE kind = 'backend')
-    ORDER BY email
-  `).all() as any[];
+  // Node resource usage from metrics-server + Node allocatable capacity.
+  let nodes: Array<{
+    name: string;
+    internalIp: string;
+    usageCpu: string;
+    usageMemory: string;
+    allocatableCpu: string;
+    allocatableMemory: string;
+  }> = [];
+  if (cluster.connected) {
+    try {
+      const api = getK8sApi();
+      nodes = await api.listNodeMetrics();
+    } catch {
+      // metrics-server or node listing may be unavailable; degrade gracefully.
+      nodes = [];
+    }
+  }
 
   res.status(200).json({
-    enabled: config.backend.enabled,
-    nodePort: {
-      range: config.backend.nodePort,
-      used: apps.map(a => a.node_port).filter((port): port is number => typeof port === 'number'),
+    enabled: true,
+    cluster,
+    nodeIps: config.backend.nodeIps,
+    tiers: config.backend.tiers,
+    allocated: {
+      cpuMillicores: allocatedCpuMillicores,
+      memoryBytes: allocatedMemoryBytes,
+      runningCpuMillicores,
+      runningMemoryBytes,
+      appCount: backendApps.length,
     },
-    quota: config.backend.quota,
-    apps: apps.map(a => ({
-      id: a.id,
-      slug: a.slug,
-      title: a.title,
-      userId: a.user_id,
-      userEmail: a.user_email,
-      desiredState: a.desired_state,
-      backendStatus: a.backend_status,
-      nodePort: a.node_port,
-      runtimeConfig: parseRuntimeConfig(a.runtime_config),
-      activeDeploymentId: a.active_deployment_id,
-      createdAt: toIsoUtc(a.created_at),
-    })),
-    failedDeployments: failedDeployments.map(row => ({
-      ...serializeDeployment(row),
-      slug: row.slug,
-      userEmail: row.user_email,
-      createdAt: toIsoUtc(row.created_at),
-    })),
-    users: pilotUsers.map(user => ({
-      id: user.id,
-      email: user.email,
-      canDeployBackend: user.can_deploy_backend === 1,
-      usage: getBackendUsage(user.id),
-    })),
+    nodes,
   });
-});
-
-// PUT /api/admin/users/:id/backend-pilot - Grant or revoke backend pilot access (admin only)
-router.put('/users/:id/backend-pilot', requireAdmin, (req: Request, res: Response) => {
-  const userId = Number(req.params.id);
-  if (!Number.isInteger(userId) || userId <= 0) {
-    res.status(404).json({ error: 'User not found' });
-    return;
-  }
-  const user = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
-  if (!user) {
-    res.status(404).json({ error: 'User not found' });
-    return;
-  }
-  if (typeof req.body?.enabled !== 'boolean') {
-    res.status(400).json({ error: 'enabled must be a boolean' });
-    return;
-  }
-
-  db.prepare('UPDATE users SET can_deploy_backend = ? WHERE id = ?').run(
-    req.body.enabled ? 1 : 0,
-    userId,
-  );
-  res.status(200).json({ id: userId, canDeployBackend: req.body.enabled });
 });
 
 // DELETE /api/admin/apps/:slug - Delete any app and its site files (admin only)

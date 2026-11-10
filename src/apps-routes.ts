@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
 import { db } from './db.js';
-import { requireAuth, canDeployBackend } from './auth.js';
+import { requireAuth } from './auth.js';
 import { config } from './config.js';
 import { toIsoUtc } from './time.js';
 import {
@@ -58,6 +58,7 @@ router.get('/config', (req: Request, res: Response) => {
     siteDomain: config.domains.site,
     backendEnabled: config.backend.enabled,
     backendTiers: config.backend.enabled ? Object.keys(config.backend.tiers) : [],
+    backendTierConfig: config.backend.enabled ? config.backend.tiers : {},
     backendBuildEnabled: config.backend.enabled && isCiEnabled(),
   });
 });
@@ -97,10 +98,6 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
     if (kind === 'backend') {
       if (!config.backend.enabled) {
         res.status(403).json({ error: 'Backend apps are not enabled on this server' });
-        return;
-      }
-      if (!canDeployBackend(req.user!.userId, Boolean(req.user!.isAdmin))) {
-        res.status(403).json({ error: 'Backend app deployment is not enabled for this user' });
         return;
       }
       const source = req.body.runtimeConfig ?? {};

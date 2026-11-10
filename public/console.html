@@ -1425,7 +1425,15 @@
         </div>
         <div id="backendFields" style="display:none">
           <p class="backend-note" data-i18n="console.backendCreateHint">创建后在部署时填写镜像和容器端口；平台会自动分配 NodePort 并通过应用域名暴露。</p>
-          <p class="backend-note" data-i18n="console.backendResourceDefault">资源限制使用默认档位，暂不支持调整。</p>
+          <div class="form-group">
+            <label for="createTier" data-i18n="console.backendTier">资源档位</label>
+            <select id="createTier" name="tier">
+              <option value="small" data-i18n="console.tierSmall">小（0.25 CPU / 256Mi）</option>
+              <option value="medium" data-i18n="console.tierMedium">中（0.5 CPU / 512Mi）</option>
+              <option value="large" data-i18n="console.tierLarge">大（1 CPU / 1Gi）</option>
+            </select>
+            <small id="createTierDetail"></small>
+          </div>
           <p class="backend-note" data-i18n="console.backendHint">后端应用无持久存储：容器重启后写入的数据会丢失。创建后需要部署镜像才能访问。</p>
         </div>
         <div class="modal-actions">
@@ -1548,7 +1556,7 @@
           <label for="deployImage" data-i18n="console.backendImage">镜像地址</label>
           <input type="text" id="deployImage" required placeholder="registry.example.com/team/app@sha256:...">
           <small data-i18n="console.backendImageHint">必须使用 repo@sha256:&lt;64 位十六进制&gt; 形式，且仓库在批准列表内。</small>
-          <small data-i18n="console.backendResourceDefault">资源限制使用默认档位，暂不支持调整。</small>
+          <small data-i18n="console.backendResourceFixed">资源档位在创建应用时选择，部署时不可更改。</small>
         </div>
         <p class="backend-note" data-i18n="console.backendNoStorage">此应用无持久存储：容器重启后写入的数据会丢失。部署失败时不会自动回滚。</p>
         <div class="modal-actions">
@@ -1719,6 +1727,7 @@
     let siteDomain = '';
     let backendEnabled = false;
     let backendBuildEnabled = false;
+    let backendTierConfig = {};
     let backendPollTimer = null;
 
     async function init() {
@@ -1744,6 +1753,7 @@
           siteDomain = configData.siteDomain;
           backendEnabled = Boolean(configData.backendEnabled);
           backendBuildEnabled = Boolean(configData.backendBuildEnabled);
+          backendTierConfig = configData.backendTierConfig || {};
         } catch (e) {
           console.error('Load config error:', e);
         }
@@ -1758,10 +1768,33 @@
       }
     }
 
+    function formatCpu(millicores) {
+      if (millicores >= 1000) return `${(millicores / 1000).toFixed(millicores % 1000 === 0 ? 0 : 1)}`;
+      return `${millicores}m`;
+    }
+
+    function formatMem(bytes) {
+      if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)}Gi`;
+      return `${(bytes / (1024 * 1024)).toFixed(0)}Mi`;
+    }
+
+    function tierDetailText(tier) {
+      const tc = backendTierConfig[tier];
+      if (!tc) return '';
+      return `${formatCpu(tc.cpuMillicores)} CPU / ${formatMem(tc.memoryBytes)}`;
+    }
+
     function syncKindFields() {
       const kind = document.getElementById('kind').value || 'static';
       document.getElementById('backendFields').style.display =
         kind === 'backend' ? 'block' : 'none';
+      if (kind === 'backend') updateCreateTierDetail();
+    }
+
+    function updateCreateTierDetail() {
+      const tier = document.getElementById('createTier').value;
+      const detail = document.getElementById('createTierDetail');
+      if (detail) detail.textContent = tierDetailText(tier);
     }
 
     function applyBackendAvailability() {
@@ -1772,8 +1805,18 @@
         kindGroup.style.display = 'none';
       } else {
         kindGroup.style.display = 'block';
+        // Populate tier options from backend config
+        const select = document.getElementById('createTier');
+        if (select && Object.keys(backendTierConfig).length > 0) {
+          select.innerHTML = Object.keys(backendTierConfig).map(tier => {
+            const label = t(`console.tier${tier.charAt(0).toUpperCase()}${tier.slice(1)}`);
+            return `<option value="${tier}">${label}</option>`;
+          }).join('');
+        }
       }
       document.getElementById('kind').addEventListener('change', syncKindFields);
+      const tierSelect = document.getElementById('createTier');
+      if (tierSelect) tierSelect.addEventListener('change', updateCreateTierDetail);
     }
 
     async function loadQuota() {
@@ -3286,6 +3329,10 @@
       const errorDiv = document.getElementById('createError');
 
       const payload = { slug, title, kind };
+      if (kind === 'backend') {
+        const tier = document.getElementById('createTier')?.value || 'small';
+        payload.runtimeConfig = { tier };
+      }
 
       try {
         const response = await fetch('/api/apps', {

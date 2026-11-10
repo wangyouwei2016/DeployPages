@@ -103,26 +103,6 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   next();
 }
 
-export function canDeployBackend(userId: number, isAdmin: boolean): boolean {
-  if (isAdmin) return true;
-  const row = db.prepare('SELECT can_deploy_backend FROM users WHERE id = ?').get(userId) as
-    | { can_deploy_backend: number }
-    | undefined;
-  return row?.can_deploy_backend === 1;
-}
-
-export function requireBackendPilot(req: Request, res: Response, next: NextFunction): void {
-  if (!req.user) {
-    res.status(401).json({ error: 'Authentication required' });
-    return;
-  }
-  if (!canDeployBackend(req.user.userId, Boolean(req.user.isAdmin))) {
-    res.status(403).json({ error: 'Backend app deployment is not enabled for this user' });
-    return;
-  }
-  next();
-}
-
 export function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
 }

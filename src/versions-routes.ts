@@ -3,7 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import { db } from './db.js';
-import { requireAuth, canDeployBackend } from './auth.js';
+import { requireAuth } from './auth.js';
 import { validateZip, extractZip } from './zip-validator.js';
 import { config } from './config.js';
 import { toIsoUtc } from './time.js';
@@ -218,10 +218,6 @@ router.post('/:slug/rollback', requireAuth, (req: Request, res: Response) => {
     }
 
     if (app.kind === 'backend') {
-      if (!canDeployBackend(req.user!.userId, Boolean(req.user!.isAdmin))) {
-        res.status(403).json({ error: 'Backend app deployment is not enabled for this user' });
-        return;
-      }
       const deploymentNumber = Number(req.body?.deploymentNumber);
       if (!Number.isInteger(deploymentNumber) || deploymentNumber <= 0) {
         res.status(400).json({ error: 'deploymentNumber is required for backend apps' });

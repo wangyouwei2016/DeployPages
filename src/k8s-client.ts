@@ -40,6 +40,15 @@ export interface K8sService {
   spec?: { ports?: Array<{ port?: number; nodePort?: number }> };
 }
 
+export interface K8sNodeInfo {
+  name: string;
+  internalIp: string;
+  allocatableCpu: string;
+  allocatableMemory: string;
+  usageCpu: string;
+  usageMemory: string;
+}
+
 export interface K8sApi {
   applyDeployment(manifest: Record<string, unknown>): Promise<void>;
   applyService(manifest: Record<string, unknown>): Promise<void>;
@@ -51,6 +60,7 @@ export interface K8sApi {
   deleteService(name: string): Promise<void>;
   deleteSecret(name: string): Promise<void>;
   listPods(labelSelector: string): Promise<K8sPod[]>;
+  listNodeMetrics(): Promise<K8sNodeInfo[]>;
   deletePod(name: string): Promise<void>;
   podLogStream(podName: string, tailLines: number, follow: boolean): Promise<IncomingMessage>;
   podFailureMessages(podName: string): Promise<string[]>;
@@ -138,6 +148,55 @@ class HttpK8sApi implements K8sApi {
     this.ensureOk(result, 'list pods');
     const items = (result.data as { items?: K8sPod[] }).items || [];
     return items;
+  }
+
+  async listNodeMetrics(): Promise<K8sNodeInfo[]> {
+    // Fetch node allocatable capacity and real-time usage in parallel.
+    const [nodesResult, metricsResult] = await Promise.all([
+      this.json('GET', '/api/v1/nodes'),
+      this.json('GET', '/apis/metrics.k8s.io/v1beta1/nodes'),
+    ]);
+    // Metrics API may be unavailable; degrade gracefully if it fails.
+    this.ensureOk(nodesResult, 'list nodes');
+
+    const nodeItems = (nodesResult.data as {
+      items?: Array<{
+        metadata: { name: string };
+        status?: {
+          addresses?: Array<{ type: string; address: string }>;
+          allocatable?: Record<string, string>;
+        };
+      }>;
+    }).items || [];
+
+    const metricItems = (metricsResult.status < 400
+      ? (metricsResult.data as {
+          items?: Array<{
+            metadata: { name: string };
+            usage?: { cpu?: string; memory?: string };
+          }>;
+        }).items || []
+      : []);
+
+    const usageByName = new Map<string, { cpu?: string; memory?: string }>();
+    for (const m of metricItems) {
+      usageByName.set(m.metadata.name, m.usage || {});
+    }
+
+    return nodeItems.map(node => {
+      const addresses = node.status?.addresses || [];
+      const internalIp = addresses.find(a => a.type === 'InternalIP')?.address || '';
+      const allocatable = node.status?.allocatable || {};
+      const usage = usageByName.get(node.metadata.name) || {};
+      return {
+        name: node.metadata.name,
+        internalIp,
+        allocatableCpu: allocatable.cpu || '',
+        allocatableMemory: allocatable.memory || '',
+        usageCpu: usage.cpu || '',
+        usageMemory: usage.memory || '',
+      };
+    });
   }
 
   async deletePod(name: string): Promise<void> {

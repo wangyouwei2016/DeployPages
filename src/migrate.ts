@@ -97,14 +97,6 @@ export function migrateBackendAppIdentities(database: Database = db): void {
 migrateBackendAppIdentities();
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_apps_identity ON apps(app_identity)');
 
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN can_deploy_backend INTEGER NOT NULL DEFAULT 0`);
-} catch (e: any) {
-  if (!e.message.includes('duplicate column name')) {
-    throw e;
-  }
-}
-
 db.exec(`
   CREATE TABLE IF NOT EXISTS deployments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
