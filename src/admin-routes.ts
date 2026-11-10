@@ -9,6 +9,7 @@ import { toIsoUtc } from './time.js';
 import {
   BackendError,
   deleteBackendApp,
+  deleteBackendAppSync,
 } from './backend-service.js';
 import { getKubeConnection, KubeConnectionError } from './k8s-connection.js';
 import { getK8sApi } from './k8s-client.js';
@@ -171,8 +172,8 @@ router.delete('/apps/:slug', requireAdmin, async (req: Request, res: Response) =
     }
 
     if (app.kind === 'backend') {
-      await deleteBackendApp(app.id);
-      res.status(200).json({ message: 'App deleted successfully' });
+      deleteBackendApp(app.id);
+      res.status(202).json({ message: 'Deletion scheduled' });
       return;
     }
 
@@ -216,7 +217,7 @@ router.delete('/users/:id', requireAdmin, async (req: Request, res: Response) =>
 
     // Backend apps must release their Kubernetes resources before the rows disappear.
     for (const app of apps.filter(item => item.kind === 'backend')) {
-      await deleteBackendApp(app.id);
+      await deleteBackendAppSync(app.id);
     }
 
     const staticApps = db

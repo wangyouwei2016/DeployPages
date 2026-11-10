@@ -95,6 +95,7 @@ const FATAL_WAITING_REASONS = new Set([
 const OLD_POD_TIMEOUT_MS = 60_000;
 
 const busy = new Set<number>();
+const deleting = new Set<number>();
 const operations = new Set<Promise<void>>();
 
 function sleep(ms: number): Promise<void> {
@@ -128,6 +129,16 @@ function acquire(appId: number, runId?: string): void {
   if (busy.has(appId) || (isPublishing(appId) && getPublishProgress(appId)?.runId !== runId)) {
     throw new BackendError(409, 'Another operation is in progress for this app');
   }
+  busy.add(appId);
+}
+
+/**
+ * Forcefully acquire the app lock for a terminal operation (deletion). Unlike
+ * {@link acquire}, this does not fail when another operation is in progress:
+ * it simply takes the lock so the background delete can proceed without
+ * waiting on a deploy/start/stop that is about to be undone anyway.
+ */
+function acquireForDelete(appId: number): void {
   busy.add(appId);
 }
 
@@ -947,17 +958,82 @@ export function markDeploymentFailedForReconcile(
   if (progress?.deploymentId === deploymentId) failPublish(appId, progress.runId, 'platform_restarted');
 }
 
-export async function deleteBackendApp(appId: number): Promise<void> {
+/**
+ * Mark a backend app for deletion and return immediately. The actual Kubernetes
+ * cleanup runs asynchronously so the caller (HTTP request) can respond right
+ * away and the UI can show a "deleting" state instead of blocking for tens of
+ * seconds while pods terminate.
+ *
+ * Deletion is a terminal operation and takes priority over other in-flight
+ * operations: if the app is already busy deploying/starting/stopping, the
+ * background delete still proceeds once (or interrupts) that operation rather
+ * than rejecting the request with a 409.
+ */
+export function deleteBackendApp(appId: number): void {
   ensureBackendEnabled();
   const app = requireBackendApp(appId);
-  acquire(appId);
+
+  // A background deletion is already in flight for this app. The reconciler may
+  // re-discover a deleting app before its row is gone; just let the existing
+  // task finish instead of spawning a duplicate performDelete.
+  if (deleting.has(appId)) return;
+
+  // Mark the app as deleting synchronously so any subsequent status poll, UI
+  // refresh, or reconciler pass sees the terminal state immediately. This is
+  // also what lets the frontend close the confirm dialog at once.
+  db.prepare(
+    `UPDATE apps SET desired_state = 'deleted', backend_status = 'deleting' WHERE id = ?`,
+  ).run(appId);
+
+  // If another operation currently holds the lock, we still want deletion to
+  // proceed. Clear the busy flag so the background delete below can acquire it;
+  // the in-flight deploy/start/stop will simply complete against a DB row that
+  // is already marked deleting and its effects will be cleaned up right after.
+  busy.delete(appId);
+  deleting.add(appId);
+
+  const operation = (async () => {
+    acquireForDelete(appId);
+    try {
+      await performDelete(app);
+    } finally {
+      release(appId);
+      deleting.delete(appId);
+    }
+  })()
+    .catch(error => {
+      console.error(`[backend] delete app ${appId} failed:`, error instanceof Error ? error.message : error);
+    });
+  track(operation);
+}
+
+/**
+ * Synchronously perform backend app deletion, waiting for all Kubernetes
+ * resources to be cleaned up before returning. Used by callers that need the
+ * app fully gone before proceeding (e.g. admin user deletion must not race
+ * with the background cleanup). For the normal UI delete flow, prefer
+ * {@link deleteBackendApp} which returns immediately.
+ */
+export async function deleteBackendAppSync(appId: number): Promise<void> {
+  ensureBackendEnabled();
+  const app = requireBackendApp(appId);
+  if (deleting.has(appId)) {
+    // A background deletion was already scheduled; wait for the tracked
+    // operation to finish instead of running a second performDelete.
+    await waitForBackendOperations();
+    return;
+  }
+  db.prepare(
+    `UPDATE apps SET desired_state = 'deleted', backend_status = 'deleting' WHERE id = ?`,
+  ).run(appId);
+  busy.delete(appId);
+  deleting.add(appId);
+  acquireForDelete(appId);
   try {
-    db.prepare(
-      `UPDATE apps SET desired_state = 'deleted', backend_status = 'deleting' WHERE id = ?`,
-    ).run(appId);
     await performDelete(app);
   } finally {
     release(appId);
+    deleting.delete(appId);
   }
 }
 

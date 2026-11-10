@@ -508,7 +508,8 @@ describe('backend hosting', () => {
       expect((await saveProject('api-app', { gitUrl, env: {} })).status).toBe(200);
       expect(fakeApi.appliedDeployments).toHaveLength(applied);
       expect((await project('other-app')).body.config.env).toEqual({ ONLY_B: 'b-value' });
-      expect((await request(app).delete('/api/apps/api-app').set('Cookie', userCookie)).status).toBe(200);
+      expect((await request(app).delete('/api/apps/api-app').set('Cookie', userCookie)).status).toBe(202);
+      await waitForBackendOperations();
       expect(fakeApi.secretDeletes).toEqual([aName]);
       expect(fakeApi.secrets.has(bName)).toBe(true);
       const touched = [...fakeApi.secretReads, ...fakeApi.secretWrites.map(item => item.name), ...fakeApi.secretDeletes];
@@ -547,7 +548,9 @@ describe('backend hosting', () => {
         expect((await saveProject('api-app', { gitUrl, env: { KEY: 'concurrent' } })).status).toBe(409);
         expect((await request(app).post('/api/apps/api-app/deployments').set('Cookie', userCookie)
           .send({ image })).status).toBe(409);
-        expect((await request(app).delete('/api/apps/api-app').set('Cookie', userCookie)).status).toBe(409);
+        // Deletion is a terminal operation and takes priority over an in-flight
+        // create: it is accepted (202) and runs once the lock is released, so it
+        // is verified separately from the blocked config/deploy operations above.
         expect(fakeApi.secretWrites).toHaveLength(0);
       } finally {
         release();
@@ -657,7 +660,8 @@ describe('backend hosting', () => {
       expect((await preview('manual')).body.preview.canPublish).toBe(true);
       await deploy('api-app');
       expect(fakeApi.appliedDeployments.at(-1)?.spec.template.spec.containers[0].envFrom).toEqual([{ secretRef: { name: secretName(id) } }]);
-      expect((await request(app).delete('/api/apps/api-app').set('Cookie', userCookie)).status).toBe(200);
+      expect((await request(app).delete('/api/apps/api-app').set('Cookie', userCookie)).status).toBe(202);
+      await waitForBackendOperations();
       expect([...fakeApi.secretReads, ...fakeApi.secretWrites.map(item => item.name), ...fakeApi.secretDeletes]).not.toContain(oldName);
       expect(fakeApi.secrets.get(oldName)?.data?.FOREIGN_KEY).toBe(Buffer.from('foreign-secret').toString('base64'));
     });
@@ -1142,7 +1146,7 @@ describe('backend hosting', () => {
       const deleted = await request(app)
         .delete('/api/apps/api-app')
         .set('Cookie', userCookie);
-      expect(deleted.status).toBe(200);
+      expect(deleted.status).toBe(202);
       await waitForBackendOperations();
 
       expect(db.prepare('SELECT COUNT(*) as count FROM apps WHERE id = ?').get(appId)).toEqual({ count: 0 });

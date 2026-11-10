@@ -47,7 +47,7 @@ export async function reconcileBackendApps(): Promise<void> {
 
 async function reconcileApp(app: AppRow): Promise<void> {
   if (app.desired_state === 'deleted' || app.backend_status === 'deleting') {
-    await deleteBackendApp(app.id);
+    deleteBackendApp(app.id);
     return;
   }
 
