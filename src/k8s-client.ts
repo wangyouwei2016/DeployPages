@@ -21,6 +21,10 @@ export interface K8sDeployment {
   };
 }
 
+export interface K8sDeploymentListItem {
+  metadata: { name: string; labels?: Record<string, string> };
+}
+
 export interface K8sPod {
   metadata: { name: string; deletionTimestamp?: string; labels?: Record<string, string> };
   status?: {
@@ -61,6 +65,7 @@ export interface K8sApi {
   getSecret(name: string): Promise<{ data?: Record<string, string> } | null>;
   getDeployment(name: string): Promise<K8sDeployment | null>;
   getService(name: string): Promise<K8sService | null>;
+  listDeployments(labelSelector: string): Promise<K8sDeploymentListItem[]>;
   deleteDeployment(name: string): Promise<void>;
   deleteService(name: string): Promise<void>;
   deleteSecret(name: string): Promise<void>;
@@ -134,6 +139,16 @@ class HttpK8sApi implements K8sApi {
     if (result.status === 404) return null;
     this.ensureOk(result, `read service ${name}`);
     return result.data as K8sService;
+  }
+
+  async listDeployments(labelSelector: string): Promise<K8sDeploymentListItem[]> {
+    const result = await this.json(
+      'GET',
+      `${deploymentsPath(this.namespace)}?labelSelector=${encodeURIComponent(labelSelector)}`,
+    );
+    this.ensureOk(result, 'list deployments');
+    const items = (result.data as { items?: K8sDeploymentListItem[] }).items || [];
+    return items;
   }
 
   async deleteDeployment(name: string): Promise<void> {

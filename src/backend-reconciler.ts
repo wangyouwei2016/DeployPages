@@ -2,7 +2,7 @@ import { config } from './config.js';
 import { toIsoUtc } from './time.js';
 import { db } from './db.js';
 import { getK8sApi } from './k8s-client.js';
-import { parseRuntimeConfig, resourceNames, serviceManifest } from './k8s-templates.js';
+import { appSelector, parseRuntimeConfig, resourceNames, serviceManifest } from './k8s-templates.js';
 import { scheduleRouteSync } from './nginx-router-client.js';
 import { getPublishProgress, publishStep, refreshPublishResult } from './publish-progress.js';
 import {
@@ -45,11 +45,56 @@ export async function reconcileBackendApps(): Promise<void> {
   scheduleRouteSync();
 }
 
+/**
+ * Delete backend Deployments for an app whose name no longer matches the
+ * current slug-derived resource name.
+ *
+ * Resource names are `${slug}-${appId}`. When a backend app's slug was renamed
+ * (historically possible before the rename guard was added), the old
+ * Deployment is left behind. Its pods still carry the `deploypages.io/app-id`
+ * label and are selected by the current NodePort Service, so they pollute the
+ * endpoints and cause intermittent failures. This scales the orphan to 0 and
+ * deletes it so only the current deployment serves traffic.
+ */
+async function cleanupOrphanDeployments(app: AppRow): Promise<void> {
+  const expected = resourceNames(app.id, app.slug).deployment;
+  const api = getK8sApi();
+  const deployments = await api.listDeployments(appSelector(app.id));
+  for (const deployment of deployments) {
+    const name = deployment.metadata.name;
+    if (name === expected) continue;
+    console.log(
+      `[backend] removing orphan deployment ${name} for app ${app.id} (expected ${expected})`,
+    );
+    await api.applyDeployment({
+      apiVersion: 'apps/v1',
+      kind: 'Deployment',
+      metadata: { name, namespace: config.backend.kubernetes.namespace },
+      spec: { replicas: 0 },
+    });
+    await api.deleteDeployment(name);
+    scheduleRouteSync();
+  }
+}
+
 async function reconcileApp(app: AppRow): Promise<void> {
   if (app.desired_state === 'deleted' || app.backend_status === 'deleting') {
     deleteBackendApp(app.id);
     return;
   }
+
+  // Clean up orphan workloads left behind by a slug rename. Deployments are
+  // named `${slug}-${appId}`, so a rename leaves the old-named Deployment
+  // running. Its pods still carry the app-id label and get selected by the
+  // current Service, mixing stale pods into the endpoints and causing
+  // intermittent 503s. Remove any Deployment for this app whose name does not
+  // match the current slug-derived name.
+  await cleanupOrphanDeployments(app).catch(error => {
+    console.error(
+      `[backend] orphan cleanup for app ${app.id} failed:`,
+      error instanceof Error ? error.message : error,
+    );
+  });
 
   if (await reconcilePendingPublish(app)) return;
 

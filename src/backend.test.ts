@@ -13,6 +13,7 @@ import {
   setK8sApiForTests,
   type K8sApi,
   type K8sDeployment,
+  type K8sDeploymentListItem,
   type K8sPod,
   type K8sService,
 } from './k8s-client.js';
@@ -25,7 +26,7 @@ import {
 } from './nginx-router-client.js';
 import { allocateNodePort, isNodePortFree, usedNodePorts } from './nodeport-allocator.js';
 import { parseImageRef } from './backend-image.js';
-import { appSelector, deploymentManifest, envSecretName, imagePullSecretManifest } from './k8s-templates.js';
+import { appSelector, deploymentManifest, envSecretName, imagePullSecretManifest, resourceNames } from './k8s-templates.js';
 import {
   beginPublish, confirmPublishRoutes, failPublish, getPublishProgress,
   publishStep, updatePublish,
@@ -158,6 +159,16 @@ class FakeK8sApi implements K8sApi {
 
   async getService(name: string) {
     return this.services.get(name) ?? null;
+  }
+
+  async listDeployments(labelSelector: string): Promise<K8sDeploymentListItem[]> {
+    const items = [...this.deployments.values()].map(deployment => ({
+      metadata: { name: deployment.metadata.name, labels: { ...deployment.metadata.labels } },
+    }));
+    return items.filter(item => labelSelector.split(',').every(selector => {
+      const [key, value] = selector.split('=');
+      return item.metadata.labels?.[key] === value;
+    }));
   }
 
   async deleteDeployment(name: string) {
@@ -1098,6 +1109,31 @@ describe('backend hosting', () => {
         .prepare('SELECT status FROM deployments WHERE id = ?')
         .get(second.body.deployment.id) as any;
       expect(secondRow.status).toBe('superseded');
+    });
+
+    it('removes orphan deployments left behind by a slug rename', async () => {
+      const appId = await createBackendApp();
+      await deploy('api-app');
+
+      const expected = resourceNames(appId, 'api-app').deployment;
+      expect(fakeApi.deployments.has(expected)).toBe(true);
+
+      // Simulate a stale Deployment from before the app slug was renamed: it
+      // carries the same app-id label but a different (legacy) name.
+      const orphanName = `old-slug-${appId}`;
+      const runtime = { port: 8080, healthPath: '/healthz', tier: 'small' as const };
+      await fakeApi.applyDeployment(
+        deploymentManifest({
+          appId, slug: 'old-slug', deploymentId: 9999,
+          envSecretName: envSecretName(randomUUID()), imageRef: image, runtime, replicas: 1,
+        }),
+      );
+      expect(fakeApi.deployments.has(orphanName)).toBe(true);
+
+      await reconcileBackendApps();
+
+      expect(fakeApi.deployments.has(orphanName)).toBe(false);
+      expect(fakeApi.deployments.has(expected)).toBe(true);
     });
 
     it('stops, starts, and restarts an app', async () => {
