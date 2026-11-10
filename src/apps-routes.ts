@@ -305,8 +305,8 @@ router.delete('/:slug', requireAuth, async (req: Request, res: Response) => {
     }
 
     if (app.kind === 'backend') {
-      await deleteBackendApp(app.id);
-      res.status(200).json({ message: 'App deleted successfully' });
+      deleteBackendApp(app.id);
+      res.status(202).json({ message: 'Deletion scheduled' });
       return;
     }
 

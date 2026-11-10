@@ -1955,6 +1955,7 @@
       const statusKey = ['running', 'deploying', 'failed', 'stopped', 'deleting'].includes(status)
         ? status
         : 'none';
+      const isDeleting = status === 'deleting';
       const isRunning = app.desiredState === 'running';
       const hasDeployment = Boolean(app.activeDeploymentId);
       const siteUrl = app.siteUrl || `https://${app.slug}.${siteDomain}`;
@@ -1962,9 +1963,10 @@
       const request = publishRequests.get(app.slug);
       const busy = Boolean(request) || isPublishActive(summary?.status);
       const publishSlug = escapeAttr(app.slug);
+      const disabledAttr = isDeleting ? 'disabled' : '';
       const buildActions = backendBuildEnabled
-        ? `<button class="btn btn-sm" data-publish-build="${publishSlug}">${t(busy ? 'console.publishView' : 'console.buildDeploy')}</button>`
-        : `<button class="btn btn-sm" data-publish-manual="${publishSlug}">${t(busy ? 'console.publishView' : 'console.deploy')}</button>`;
+        ? `<button class="btn btn-sm" data-publish-build="${publishSlug}" ${disabledAttr}>${t(busy ? 'console.publishView' : 'console.buildDeploy')}</button>`
+        : `<button class="btn btn-sm" data-publish-manual="${publishSlug}" ${disabledAttr}>${t(busy ? 'console.publishView' : 'console.deploy')}</button>`;
 
       return `
         <div class="app-item">
@@ -1974,15 +1976,15 @@
               <p>slug: ${slug} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
             </div>
             <div class="app-actions">
-              <button class="btn btn-ghost btn-sm" data-backend-project="${publishSlug}">${t('console.projectConfig')}</button>
+              <button class="btn btn-ghost btn-sm" data-backend-project="${publishSlug}" ${disabledAttr}>${t('console.projectConfig')}</button>
               ${buildActions}
-              <button class="btn btn-ghost btn-sm" data-backend-history="${publishSlug}">${t('console.deployments')}</button>
-              ${hasDeployment ? `<button class="btn btn-ghost btn-sm" data-backend-logs="${publishSlug}">${t('console.appLogs')}</button>` : ''}
+              <button class="btn btn-ghost btn-sm" data-backend-history="${publishSlug}" ${disabledAttr}>${t('console.deployments')}</button>
+              ${hasDeployment ? `<button class="btn btn-ghost btn-sm" data-backend-logs="${publishSlug}" ${disabledAttr}>${t('console.appLogs')}</button>` : ''}
               ${isRunning
-                ? `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="stop">${t('console.stop')}</button>`
-                : `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="start" ${hasDeployment ? '' : 'disabled'}>${t('console.start')}</button>`}
-              <button class="btn btn-ghost btn-sm" data-backend-rename="${publishSlug}" data-backend-title="${escapeAttr(app.title)}">${t('console.rename')}</button>
-              <button class="btn btn-danger btn-sm" data-backend-delete="${publishSlug}" data-backend-title="${escapeAttr(app.title)}">${t('console.delete')}</button>
+                ? `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="stop" ${disabledAttr}>${t('console.stop')}</button>`
+                : `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="start" ${(hasDeployment && !isDeleting) ? '' : 'disabled'}>${t('console.start')}</button>`}
+              <button class="btn btn-ghost btn-sm" data-backend-rename="${publishSlug}" data-backend-title="${escapeAttr(app.title)}" ${disabledAttr}>${t('console.rename')}</button>
+              <button class="btn btn-danger btn-sm" data-backend-delete="${publishSlug}" data-backend-title="${escapeAttr(app.title)}" ${disabledAttr}>${t('console.delete')}</button>
             </div>
           </div>
           ${hasDeployment ? `<div class="site-url"><span>${t('console.siteUrl')}</span>${/^https?:\/\//i.test(siteUrl) ? `<a href="${escapeAttr(siteUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(siteUrl)}</a>` : `<span>${escapeHtml(siteUrl)}</span>`}<button class="btn btn-ghost btn-sm" data-copy-url="${escapeAttr(siteUrl)}">${t('common.copy')}</button></div>` : ''}
@@ -3850,22 +3852,34 @@
     document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
       if (!currentDeleteSlug) return;
 
+      const slug = currentDeleteSlug;
+      const kind = currentDeleteKind;
+      // Close the modal immediately so the user sees a responsive UI. Backend
+      // deletion for backend apps is asynchronous (HTTP 202): the app is marked
+      // "deleting" right away and the actual Kubernetes cleanup runs in the
+      // background, surfacing as a "Deleting" status pill that disappears once
+      // the row is removed. Static apps are still deleted synchronously, but
+      // closing the dialog first avoids any flash of stale state.
+      document.getElementById('deleteModal').classList.remove('active');
+      currentDeleteSlug = null;
+
       try {
-        const response = await fetch(`/api/apps/${currentDeleteSlug}`, {
+        const response = await fetch(`/api/apps/${slug}`, {
           method: 'DELETE'
         });
 
-        if (response.ok) {
-          document.getElementById('deleteModal').classList.remove('active');
-          currentDeleteSlug = null;
+        if (response.ok || response.status === 202) {
           await loadApps();
           await loadQuota();
         } else {
           const data = await response.json().catch(() => ({}));
           showToast(blockerText(data.error || t('console.deleteFailed')));
+          // Re-render so the card reflects the real (unchanged) state.
+          await loadApps();
         }
       } catch (error) {
         showToast(t('common.networkError'));
+        await loadApps();
       }
     });
 
