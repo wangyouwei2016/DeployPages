@@ -3,9 +3,17 @@ import path from 'path';
 import fs from 'fs';
 import { db } from './db.js';
 import { requireAdmin } from './auth.js';
-import { config } from './config.js';
+import { config, type BackendTier } from './config.js';
 import { getNginxActiveConnections } from './nginx-status.js';
 import { toIsoUtc } from './time.js';
+import {
+  BackendError,
+  deleteBackendApp,
+} from './backend-service.js';
+import { getKubeConnection, KubeConnectionError } from './k8s-connection.js';
+import { getK8sApi } from './k8s-client.js';
+import { KubeconfigError } from './kubeconfig.js';
+import { parseRuntimeConfig } from './k8s-templates.js';
 
 const router = Router();
 
@@ -14,6 +22,7 @@ router.get('/users', requireAdmin, (req: Request, res: Response) => {
   const users = db.prepare(`
     SELECT id, email, created_at, is_admin,
            (SELECT COUNT(*) FROM apps WHERE user_id = users.id) as app_count,
+           (SELECT COUNT(*) FROM apps WHERE user_id = users.id AND kind = 'backend') as backend_app_count,
            (SELECT COALESCE(SUM(v.bundle_size), 0)
             FROM apps a JOIN versions v ON v.id = a.active_version_id
             WHERE a.user_id = users.id) as disk_usage
@@ -35,6 +44,11 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
       a.title,
       a.created_at,
       a.active_version_id,
+      a.active_deployment_id,
+      a.kind,
+      a.backend_status,
+      a.node_port,
+      a.runtime_config,
       u.id as user_id,
       u.email as user_email,
       (SELECT COUNT(*) FROM versions WHERE app_id = a.id) as version_count,
@@ -45,12 +59,103 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
   `).all() as any[];
 
   res.status(200).json({
-    apps: apps.map(a => ({ ...a, created_at: toIsoUtc(a.created_at) })),
+    apps: apps.map(a => ({
+      ...a,
+      created_at: toIsoUtc(a.created_at),
+      runtime_config: parseRuntimeConfig(a.runtime_config),
+    })),
+  });
+});
+
+// GET /api/admin/backend - Cluster info and allocated resources (admin only)
+router.get('/backend', requireAdmin, async (req: Request, res: Response) => {
+  if (!config.backend.enabled) {
+    res.status(200).json({ enabled: false });
+    return;
+  }
+
+  // Cluster connection info
+  let cluster: { server: string; namespace: string; connected: boolean; error: string | null };
+  try {
+    const connection = getKubeConnection();
+    cluster = {
+      server: connection.server,
+      namespace: config.backend.kubernetes.namespace,
+      connected: true,
+      error: null,
+    };
+  } catch (error) {
+    const message = error instanceof KubeConnectionError || error instanceof KubeconfigError
+      ? error.message
+      : 'Kubernetes connection is not configured';
+    cluster = {
+      server: config.backend.kubernetes.apiUrl || '',
+      namespace: config.backend.kubernetes.namespace,
+      connected: false,
+      error: message,
+    };
+  }
+
+  // Allocated resources: sum of tier resources across all backend apps,
+  // broken down by running vs total allocations.
+  const backendApps = db.prepare(`
+    SELECT a.runtime_config, a.backend_status
+    FROM apps a
+    WHERE a.kind = 'backend'
+  `).all() as any[];
+
+  let allocatedCpuMillicores = 0;
+  let allocatedMemoryBytes = 0;
+  let runningCpuMillicores = 0;
+  let runningMemoryBytes = 0;
+  for (const row of backendApps) {
+    const runtime = parseRuntimeConfig(row.runtime_config);
+    const tier = config.backend.tiers[(runtime?.tier ?? 'small') as BackendTier];
+    allocatedCpuMillicores += tier.cpuMillicores;
+    allocatedMemoryBytes += tier.memoryBytes;
+    if (row.backend_status === 'running') {
+      runningCpuMillicores += tier.cpuMillicores;
+      runningMemoryBytes += tier.memoryBytes;
+    }
+  }
+
+  // Node resource usage from metrics-server + Node allocatable capacity.
+  let nodes: Array<{
+    name: string;
+    internalIp: string;
+    usageCpu: string;
+    usageMemory: string;
+    allocatableCpu: string;
+    allocatableMemory: string;
+  }> = [];
+  if (cluster.connected) {
+    try {
+      const api = getK8sApi();
+      nodes = await api.listNodeMetrics();
+    } catch {
+      // metrics-server or node listing may be unavailable; degrade gracefully.
+      nodes = [];
+    }
+  }
+
+  res.status(200).json({
+    enabled: true,
+    cluster,
+    nodeIps: config.backend.nodeIps,
+    tiers: config.backend.tiers,
+    allocated: {
+      cpuMillicores: allocatedCpuMillicores,
+      memoryBytes: allocatedMemoryBytes,
+      runningCpuMillicores,
+      runningMemoryBytes,
+      appCount: backendApps.length,
+    },
+    nodes,
   });
 });
 
 // DELETE /api/admin/apps/:slug - Delete any app and its site files (admin only)
-router.delete('/apps/:slug', requireAdmin, (req: Request, res: Response) => {
+router.delete('/apps/:slug', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
 
@@ -65,6 +170,12 @@ router.delete('/apps/:slug', requireAdmin, (req: Request, res: Response) => {
       return;
     }
 
+    if (app.kind === 'backend') {
+      await deleteBackendApp(app.id);
+      res.status(200).json({ message: 'App deleted successfully' });
+      return;
+    }
+
     db.prepare('DELETE FROM apps WHERE id = ?').run(app.id);
 
     // Versions cascade via foreign key; also remove the published site files.
@@ -72,13 +183,17 @@ router.delete('/apps/:slug', requireAdmin, (req: Request, res: Response) => {
 
     res.status(200).json({ message: 'App deleted successfully' });
   } catch (error) {
+    if (error instanceof BackendError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('Admin delete app error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 // DELETE /api/admin/users/:id - Delete a user and all their apps (admin only)
-router.delete('/users/:id', requireAdmin, (req: Request, res: Response) => {
+router.delete('/users/:id', requireAdmin, async (req: Request, res: Response) => {
   try {
     const userId = Number(req.params.id);
     if (!Number.isInteger(userId) || userId <= 0) {
@@ -97,17 +212,30 @@ router.delete('/users/:id', requireAdmin, (req: Request, res: Response) => {
       return;
     }
 
-    const apps = db.prepare('SELECT slug FROM apps WHERE user_id = ?').all(userId) as any[];
+    const apps = db.prepare('SELECT id, slug, kind FROM apps WHERE user_id = ?').all(userId) as any[];
+
+    // Backend apps must release their Kubernetes resources before the rows disappear.
+    for (const app of apps.filter(item => item.kind === 'backend')) {
+      await deleteBackendApp(app.id);
+    }
+
+    const staticApps = db
+      .prepare(`SELECT slug FROM apps WHERE user_id = ? AND kind = 'static'`)
+      .all(userId) as any[];
 
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
 
-    // Apps and versions cascade via foreign keys; remove each app's site files.
-    for (const app of apps) {
+    // Apps and versions cascade via foreign keys; remove each static app's site files.
+    for (const app of staticApps) {
       fs.rmSync(path.resolve(config.sites.root, app.slug), { recursive: true, force: true });
     }
 
     res.status(200).json({ message: 'User deleted successfully' });
   } catch (error) {
+    if (error instanceof BackendError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
     console.error('Admin delete user error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

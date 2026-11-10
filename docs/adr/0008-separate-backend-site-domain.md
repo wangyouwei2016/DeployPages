@@ -1,5 +1,7 @@
 # 后端应用使用独立注册域名的站点域
 
+状态：已被 ADR-0009 取代（2026-11-07）。
+
 后端应用运行的是用户提供的服务端代码，可以任意设置 `Set-Cookie`、响应头和页面内容。生产环境的管理域是 `deploypages.agentic-ai.ali.bba.cloud.bmw`，静态站点域是 `*.agentic-ai.ali.bba.cloud.bmw`，二者的注册域都是 `cloud.bmw`；任何 `*.cloud.bmw` 主机都能设置 `Domain=cloud.bmw` 的 cookie 并被管理域收到。管理域的 session cookie 虽然是 host-only、HttpOnly、SameSite=Lax，但这只能阻止读取，不能阻止同名 cookie 覆盖和同站 CSRF。因此决定：后端应用使用一个与管理域、静态站点域**不同的注册域**作为站点域（例如 `*.deploypages-apps.bmw-brilliance.cn`），nginx 在该域上终止 TLS，再把请求经 VPC 转发到 NodePort。
 
 ## 备选方案

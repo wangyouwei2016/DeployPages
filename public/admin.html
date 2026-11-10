@@ -331,6 +331,20 @@
       margin-bottom: var(--spacing-40);
     }
 
+    .monitor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: var(--spacing-12);
+    }
+
+    .monitor-card {
+      padding: var(--spacing-16);
+    }
+
+    .monitor-card .stat-value {
+      font-size: 28px;
+    }
+
     .stat-card {
       background: var(--color-pure-white);
       border-radius: var(--radius-cards);
@@ -467,12 +481,195 @@
       box-shadow: var(--shadow-ghost);
     }
 
+    .badge-ok {
+      background: #ecfdf3;
+      color: #067647;
+    }
+
+    .badge-warn {
+      background: #fffaeb;
+      color: #b54708;
+    }
+
+    .badge-danger {
+      background: #fef3f2;
+      color: #b42318;
+    }
+
+    .badge-muted {
+      background: rgba(0, 0, 0, 0.045);
+      color: var(--color-slate);
+    }
+
+    .overview-label {
+      width: 40%;
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      color: var(--color-graphite);
+      background: var(--color-paper-white);
+    }
+
+    .overview-value {
+      font-family: var(--font-geist-mono);
+      font-size: 13px;
+      color: var(--color-obsidian);
+    }
+
+    .backend-meta {
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-graphite);
+      text-align: right;
+    }
+
+    .section-header.spaced {
+      margin-top: var(--spacing-24);
+    }
+
+    .table-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
     .empty-state {
       text-align: center;
       padding: var(--spacing-32) var(--spacing-20);
       color: var(--color-graphite);
       font-size: 13px;
       line-height: 1.5;
+    }
+
+    .cluster-grid {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-16);
+    }
+
+    .usage-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 2px 10px;
+      border-radius: var(--radius-pills);
+      white-space: nowrap;
+    }
+
+    .usage-bar {
+      display: inline-block;
+      width: 48px;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(0, 0, 0, 0.06);
+      overflow: hidden;
+      vertical-align: middle;
+    }
+
+    .usage-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+    }
+
+    .usage-low .usage-bar-fill { background: #12b76a; }
+    .usage-mid .usage-bar-fill { background: #f79009; }
+    .usage-high .usage-bar-fill { background: #f04438; }
+
+    .usage-low { background: #ecfdf3; color: #067647; }
+    .usage-mid { background: #fffaeb; color: #b54708; }
+    .usage-high { background: #fef3f2; color: #b42318; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--spacing-16);
+      margin-bottom: var(--spacing-16);
+      flex-wrap: wrap;
+    }
+
+    .filter-group {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      background: var(--color-pure-white);
+      border-radius: var(--radius-pills);
+      box-shadow: var(--shadow-ghost);
+    }
+
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 14px;
+      background: transparent;
+      color: var(--color-slate);
+      border: none;
+      border-radius: var(--radius-pills);
+      font-family: var(--font-geist-sans);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .filter-chip:hover {
+      color: var(--color-obsidian);
+    }
+
+    .filter-chip.is-active {
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+    }
+
+    .filter-chip:focus-visible {
+      outline: 2px solid var(--color-obsidian);
+      outline-offset: 2px;
+    }
+
+    .search-box {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex: 1 1 240px;
+      max-width: 360px;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      width: 16px;
+      height: 16px;
+      color: var(--color-graphite);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 8px 14px 8px 34px;
+      background: var(--color-pure-white);
+      color: var(--color-obsidian);
+      border: none;
+      border-radius: var(--radius-buttons);
+      box-shadow: var(--shadow-ghost);
+      font-family: var(--font-geist-sans);
+      font-size: 13px;
+      transition: box-shadow 0.15s ease;
+    }
+
+    .search-input::placeholder {
+      color: var(--color-graphite);
+    }
+
+    .search-input:focus {
+      outline: none;
+      box-shadow: var(--shadow-ghost), 0 0 0 2px var(--color-obsidian);
+    }
+
+    .search-input::-webkit-search-cancel-button {
+      appearance: none;
     }
 
     @media (max-width: 768px) {
@@ -484,6 +681,8 @@
       .stat-value { font-size: 24px; }
       .data-table { overflow-x: auto; }
       .data-table table { min-width: 720px; }
+      .toolbar { flex-direction: column; align-items: stretch; }
+      .search-box { max-width: none; }
     }
 
     @media (max-width: 480px) {
@@ -543,15 +742,20 @@
       </div>
     </div>
 
-    <section class="section">
+    <section class="section" id="backendSection" style="display:none">
       <div class="section-header">
         <div>
-          <div class="eyebrow eyebrow-en">Users</div>
-          <h2 data-i18n="admin.allUsers">所有用户</h2>
+          <div class="eyebrow eyebrow-en">Cluster</div>
+          <h2 data-i18n="admin.clusterTitle">集群与资源监控</h2>
         </div>
       </div>
-      <div class="data-table" id="usersTable">
-        <div class="empty-state" data-i18n="admin.loading">加载中...</div>
+      <div class="cluster-grid">
+        <div class="data-table" id="clusterInfoTable">
+          <div class="empty-state" data-i18n="admin.loading">加载中...</div>
+        </div>
+        <div class="data-table" id="nodeInfoTable">
+          <div class="empty-state" data-i18n="admin.loading">加载中...</div>
+        </div>
       </div>
     </section>
 
@@ -562,7 +766,36 @@
           <h2 data-i18n="admin.allApps">所有应用</h2>
         </div>
       </div>
+      <div class="toolbar" id="appsToolbar">
+        <div class="filter-group" role="group" aria-label="filter">
+          <button type="button" class="filter-chip is-active" data-app-filter="all" data-i18n="admin.filterAll">全部</button>
+          <button type="button" class="filter-chip" data-app-filter="static" data-i18n="admin.filterStatic">静态站点</button>
+          <button type="button" class="filter-chip" data-app-filter="backend" data-i18n="admin.filterBackend">后端应用</button>
+        </div>
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3" stroke-linecap="round"/></svg>
+          <input type="search" id="appsSearch" class="search-input" data-i18n-placeholder="admin.searchPlaceholder" placeholder="搜索 Slug、标题或所有者" autocomplete="off">
+        </div>
+      </div>
       <div class="data-table" id="appsTable">
+        <div class="empty-state" data-i18n="admin.loading">加载中...</div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-header">
+        <div>
+          <div class="eyebrow eyebrow-en">Users</div>
+          <h2 data-i18n="admin.allUsers">所有用户</h2>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3" stroke-linecap="round"/></svg>
+          <input type="search" id="usersSearch" class="search-input" data-i18n-placeholder="admin.usersSearchPlaceholder" placeholder="搜索邮箱" autocomplete="off">
+        </div>
+      </div>
+      <div class="data-table" id="usersTable">
         <div class="empty-state" data-i18n="admin.loading">加载中...</div>
       </div>
     </section>
@@ -571,6 +804,13 @@
   <script>
     let siteDomain = '';
     let adminEmail = '';
+    let adminId = null;
+    let backendState = null;
+    let allApps = [];
+    let appsFilter = 'all';
+    let appsSearch = '';
+    let allUsers = [];
+    let usersSearch = '';
 
     async function init() {
       try {
@@ -589,6 +829,7 @@
 
         document.getElementById('userEmail').textContent = data.user.email;
         adminEmail = data.user.email;
+        adminId = data.user.id;
         document.getElementById('userMenu').style.display = 'inline-block';
 
         try {
@@ -600,8 +841,9 @@
         }
 
         await loadStats();
-        await loadUsers();
+        await loadBackend();
         await loadApps();
+        await loadUsers();
       } catch (error) {
         window.location.href = '/login.html';
       }
@@ -624,106 +866,339 @@
       }
     }
 
-    async function loadUsers() {
-      try {
-        const response = await fetch('/api/admin/users');
-        const data = await response.json();
+    function backendStatusBadge(status) {
+      const variants = {
+        running: 'badge-ok',
+        deploying: 'badge-warn',
+        deleting: 'badge-warn',
+        failed: 'badge-danger',
+        stopped: 'badge-muted',
+        none: 'badge-outline',
+      };
+      const cls = variants[status] || 'badge-outline';
+      return `<span class="badge ${cls}">${t(`console.backendStatus.${status}`)}</span>`;
+    }
 
-        const table = document.getElementById('usersTable');
-        if (data.users.length === 0) {
-          table.innerHTML = `<div class="empty-state">${t('admin.emptyUsers')}</div>`;
+    function tierLabel(tier) {
+      const suffix = String(tier || 'small');
+      return t(`console.tier${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}`);
+    }
+
+    function tierResources(tier, tiers) {
+      const t2 = tiers?.[tier] || tiers?.small;
+      if (!t2) return '—';
+      const cpu = t2.cpuMillicores >= 1000 ? `${t2.cpuMillicores / 1000}` : `${t2.cpuMillicores}m`;
+      return `${cpu} / ${formatSize(t2.memoryBytes)}`;
+    }
+
+    function formatCpu(millicores) {
+      if (millicores >= 1000) return `${(millicores / 1000).toFixed(millicores % 1000 === 0 ? 0 : 1)}`;
+      return `${millicores}m`;
+    }
+
+    // Parse a Kubernetes resource quantity to millicores (CPU) or bytes (memory).
+    function parseK8sCpu(value) {
+      if (!value) return 0;
+      const s = String(value);
+      if (s.endsWith('n')) return Math.round(Number(s.slice(0, -1)) / 1e6); // nanocores -> millicores
+      if (s.endsWith('u')) return Math.round(Number(s.slice(0, -1)) / 1e3); // microcores -> millicores
+      if (s.endsWith('m')) return Number(s.slice(0, -1)); // millicores
+      return Math.round(Number(s) * 1000); // cores -> millicores
+    }
+
+    function parseK8sMemory(value) {
+      if (!value) return 0;
+      const s = String(value);
+      if (s.endsWith('Ki')) return Number(s.slice(0, -2)) * 1024;
+      if (s.endsWith('Mi')) return Number(s.slice(0, -2)) * 1024 * 1024;
+      if (s.endsWith('Gi')) return Number(s.slice(0, -2)) * 1024 * 1024 * 1024;
+      if (s.endsWith('K')) return Number(s.slice(0, -1)) * 1000;
+      if (s.endsWith('M')) return Number(s.slice(0, -1)) * 1e6;
+      if (s.endsWith('G')) return Number(s.slice(0, -1)) * 1e9;
+      return Number(s);
+    }
+
+    function usageClass(pct) {
+      if (pct >= 80) return 'usage-high';
+      if (pct >= 50) return 'usage-mid';
+      return 'usage-low';
+    }
+
+    async function loadBackend() {
+      const section = document.getElementById('backendSection');
+      const clusterTable = document.getElementById('clusterInfoTable');
+      const nodeTable = document.getElementById('nodeInfoTable');
+      try {
+        const response = await fetch('/api/admin/backend');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        backendState = data;
+
+        if (!data.enabled) {
+          section.style.display = 'none';
           return;
         }
+        section.style.display = 'block';
 
-        table.innerHTML = `
+        const cluster = data.cluster || {};
+        const allocated = data.allocated || {};
+        const statusText = cluster.connected
+          ? t('admin.clusterConnected')
+          : `${t('admin.clusterDisconnected')}${cluster.error ? ` · ${cluster.error}` : ''}`;
+
+        // Cluster overview table
+        const rows = [
+          [t('admin.clusterStatus'), statusText],
+          [t('admin.clusterNamespace'), cluster.namespace || '—'],
+          [t('admin.clusterNodes'), (data.nodeIps || []).join(', ') || '—'],
+          [t('admin.allocatedCpu'), `${formatCpu(allocated.runningCpuMillicores || 0)} / ${formatCpu(allocated.cpuMillicores || 0)}`],
+          [t('admin.allocatedMemory'), `${formatSize(allocated.runningMemoryBytes || 0)} / ${formatSize(allocated.memoryBytes || 0)}`],
+        ];
+        clusterTable.innerHTML = `
           <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>${t('admin.thEmail')}</th>
-                <th>${t('admin.thRole')}</th>
-                <th>${t('admin.thApps')}</th>
-                <th>${t('admin.thDisk')}</th>
-                <th>${t('admin.thRegistered')}</th>
-                <th>${t('admin.thActions')}</th>
-              </tr>
-            </thead>
             <tbody>
-              ${data.users.map(user => `
+              ${rows.map(([label, value]) => `
                 <tr>
-                  <td>${user.id}</td>
-                  <td>${escapeHtml(user.email)}</td>
-                  <td>${user.is_admin ? `<span class="badge">${t('admin.roleAdmin')}</span>` : `<span class="badge badge-outline">${t('admin.roleUser')}</span>`}</td>
-                  <td>${user.app_count}</td>
-                  <td>${formatSize(user.disk_usage)}</td>
-                  <td>${new Date(user.created_at).toLocaleString(i18n.locale())}</td>
-                  <td>${user.email === adminEmail
-                    ? `<button type="button" class="btn btn-sm btn-delete" disabled title="${t('admin.deleteUserSelf')}">${t('admin.deleteUser')}</button>`
-                    : `<button type="button" class="btn btn-sm btn-delete" data-delete-user-id="${user.id}" data-delete-user-email="${escapeHtml(user.email)}">${t('admin.deleteUser')}</button>`}</td>
+                  <td class="overview-label">${escapeHtml(label)}</td>
+                  <td class="overview-value">${escapeHtml(String(value))}</td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
         `;
+
+        // Node resource usage table
+        const nodeList = data.nodes || [];
+        if (nodeList.length === 0) {
+          nodeTable.innerHTML = `<div class="empty-state">${t('admin.nodeNoData')}</div>`;
+        } else {
+          const nodeRows = nodeList.map(n => {
+            const usageCpuM = parseK8sCpu(n.usageCpu);
+            const allocCpuM = parseK8sCpu(n.allocatableCpu);
+            const usageMem = parseK8sMemory(n.usageMemory);
+            const allocMem = parseK8sMemory(n.allocatableMemory);
+            const cpuPct = allocCpuM > 0 ? Math.round(usageCpuM / allocCpuM * 100) : 0;
+            const memPct = allocMem > 0 ? Math.round(usageMem / allocMem * 100) : 0;
+            return `
+              <tr>
+                <td class="code">${escapeHtml(n.internalIp || n.name || '—')}</td>
+                <td class="code">${formatCpu(usageCpuM)} / ${formatCpu(allocCpuM)}</td>
+                <td><span class="usage-badge ${usageClass(cpuPct)}"><span class="usage-bar"><span class="usage-bar-fill" style="width:${Math.min(cpuPct, 100)}%"></span></span>${cpuPct}%</span></td>
+                <td class="code">${formatSize(usageMem)} / ${formatSize(allocMem)}</td>
+                <td><span class="usage-badge ${usageClass(memPct)}"><span class="usage-bar"><span class="usage-bar-fill" style="width:${Math.min(memPct, 100)}%"></span></span>${memPct}%</span></td>
+              </tr>
+            `;
+          }).join('');
+          nodeTable.innerHTML = `
+            <table>
+              <thead>
+                <tr>
+                  <th>${t('admin.nodeIp')}</th>
+                  <th>${t('admin.cpuUsage')}</th>
+                  <th>${t('admin.cpuPercent')}</th>
+                  <th>${t('admin.memoryUsage')}</th>
+                  <th>${t('admin.memoryPercent')}</th>
+                </tr>
+              </thead>
+              <tbody>${nodeRows}</tbody>
+            </table>
+          `;
+        }
+      } catch (error) {
+        console.error('Load backend error:', error);
+        section.style.display = 'block';
+        clusterTable.innerHTML = `<div class="empty-state">${t('admin.loadFailed')}</div>`;
+        nodeTable.innerHTML = '';
+      }
+    }
+
+    async function loadUsers() {
+      try {
+        const response = await fetch('/api/admin/users');
+        const data = await response.json();
+        allUsers = data.users || [];
+        renderUsers();
       } catch (error) {
         console.error('Load users error:', error);
+        allUsers = [];
+        renderUsers();
       }
+    }
+
+    function filteredUsers() {
+      const query = usersSearch.trim().toLowerCase();
+      if (!query) return allUsers;
+      return allUsers.filter(user => (user.email || '').toLowerCase().includes(query));
+    }
+
+    function renderUsers() {
+      const table = document.getElementById('usersTable');
+      const users = filteredUsers();
+      if (allUsers.length === 0) {
+        table.innerHTML = `<div class="empty-state">${t('admin.emptyUsers')}</div>`;
+        return;
+      }
+      if (users.length === 0) {
+        table.innerHTML = `<div class="empty-state">${t('admin.noUserResults')}</div>`;
+        return;
+      }
+
+      table.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>${t('admin.thEmail')}</th>
+              <th>${t('admin.thRole')}</th>
+              <th>${t('admin.thApps')}</th>
+              <th>${t('admin.thBackendApps')}</th>
+              <th>${t('admin.thDisk')}</th>
+              <th>${t('admin.thRegistered')}</th>
+              <th>${t('admin.thActions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${users.map(user => `
+              <tr>
+                <td>${user.id}</td>
+                <td>${escapeHtml(user.email)}</td>
+                <td>${user.is_admin ? `<span class="badge">${t('admin.roleAdmin')}</span>` : `<span class="badge badge-outline">${t('admin.roleUser')}</span>`}</td>
+                <td>${user.app_count}</td>
+                <td>${user.backend_app_count || 0}</td>
+                <td>${formatSize(user.disk_usage)}</td>
+                <td>${new Date(user.created_at).toLocaleString(i18n.locale())}</td>
+                <td>
+                  <div class="table-actions">
+                    ${user.email === adminEmail
+                      ? `<button type="button" class="btn btn-sm btn-delete" disabled title="${t('admin.deleteUserSelf')}">${t('admin.deleteUser')}</button>`
+                      : `<button type="button" class="btn btn-sm btn-delete" data-delete-user-id="${user.id}" data-delete-user-email="${escapeHtml(user.email)}">${t('admin.deleteUser')}</button>`}
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
     }
 
     async function loadApps() {
       try {
         const response = await fetch('/api/admin/apps');
         const data = await response.json();
-
-        const table = document.getElementById('appsTable');
-        if (data.apps.length === 0) {
-          table.innerHTML = `<div class="empty-state">${t('admin.emptyApps')}</div>`;
-          return;
-        }
-
-        table.innerHTML = `
-          <table>
-            <thead>
-              <tr>
-                <th>Slug</th>
-                <th>${t('admin.thTitle')}</th>
-                <th>${t('admin.thOwner')}</th>
-                <th>${t('admin.thVersions')}</th>
-                <th>${t('admin.thSize')}</th>
-                <th>${t('admin.thStatus')}</th>
-                <th>${t('admin.thCreated')}</th>
-                <th>${t('admin.thActions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${data.apps.map(app => {
-                const siteUrl = app.active_version_id && siteDomain ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}` : '';
-                return `
-                <tr>
-                  <td>${siteUrl ? `<a class="slug-link" href="${siteUrl}" target="_blank" rel="noopener"><code class="code">${escapeHtml(app.slug)}</code><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h-3a2 2 0 00-2 2v6a2 2 0 002 2h6a2 2 0 002-2V9M10 3h4m0 0v4m0-4L8 9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : `<code class="code">${escapeHtml(app.slug)}</code>`}</td>
-                  <td>${escapeHtml(app.title)}</td>
-                  <td>${escapeHtml(app.user_email)}</td>
-                  <td>${app.version_count}</td>
-                  <td>${formatSize(app.total_size || 0)}</td>
-                  <td>${app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`}</td>
-                  <td>${new Date(app.created_at).toLocaleString(i18n.locale())}</td>
-                  <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}">${t('admin.deleteApp')}</button></td>
-                </tr>
-              `;}).join('')}
-            </tbody>
-          </table>
-        `;
+        allApps = data.apps || [];
+        renderApps();
       } catch (error) {
         console.error('Load apps error:', error);
+        allApps = [];
+        renderApps();
       }
     }
+
+    function filteredApps() {
+      const query = appsSearch.trim().toLowerCase();
+      return allApps.filter(app => {
+        if (appsFilter !== 'all' && app.kind !== appsFilter) return false;
+        if (!query) return true;
+        const haystack = [
+          app.slug || '',
+          app.title || '',
+          app.user_email || '',
+        ].join(' ').toLowerCase();
+        return haystack.includes(query);
+      });
+    }
+
+    function renderApps() {
+      const table = document.getElementById('appsTable');
+      const apps = filteredApps();
+
+      if (allApps.length === 0) {
+        table.innerHTML = `<div class="empty-state">${t('admin.emptyApps')}</div>`;
+        return;
+      }
+      if (apps.length === 0) {
+        table.innerHTML = `<div class="empty-state">${t('admin.noSearchResults')}</div>`;
+        return;
+      }
+
+      table.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Slug</th>
+              <th>${t('admin.thTitle')}</th>
+              <th>${t('admin.thKind')}</th>
+              <th>${t('admin.thOwner')}</th>
+              <th>${t('admin.thPort')}</th>
+              <th>${t('admin.thResource')}</th>
+              <th>${t('admin.thVersions')}</th>
+              <th>${t('admin.thSize')}</th>
+              <th>${t('admin.thStatus')}</th>
+              <th>${t('admin.thCreated')}</th>
+              <th>${t('admin.thActions')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${apps.map(app => {
+              const isBackend = app.kind === 'backend';
+              const isLive = isBackend ? app.active_deployment_id : app.active_version_id;
+              const siteUrl = isLive && siteDomain ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}` : '';
+              const runtime = isBackend ? (app.runtime_config || {}) : {};
+              const tiers = backendState?.tiers;
+              return `
+              <tr>
+                <td>${siteUrl ? `<a class="slug-link" href="${siteUrl}" target="_blank" rel="noopener"><code class="code">${escapeHtml(app.slug)}</code><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h-3a2 2 0 00-2 2v6a2 2 0 002 2h6a2 2 0 002-2V9M10 3h4m0 0v4m0-4L8 9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : `<code class="code">${escapeHtml(app.slug)}</code>`}</td>
+                <td>${escapeHtml(app.title)}</td>
+                <td>${isBackend ? `<span class="badge badge-outline">${t('console.kindBackend')}</span>` : `<span class="badge badge-outline">${t('console.kindStatic')}</span>`}</td>
+                <td>${escapeHtml(app.user_email)}</td>
+                <td>${isBackend
+                  ? `<span class="code">${runtime.port || '—'}</span>${app.node_port ? ` <span class="badge badge-muted">NP ${app.node_port}</span>` : ''}`
+                  : '—'}</td>
+                <td>${isBackend ? `<span class="code">${tierResources(runtime.tier, tiers)}</span><br><span class="badge badge-muted">${tierLabel(runtime.tier)}</span>` : '—'}</td>
+                <td>${isBackend ? '—' : app.version_count}</td>
+                <td>${formatSize(app.total_size || 0)}</td>
+                <td>${isBackend
+                  ? backendStatusBadge(app.backend_status)
+                  : (app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`)}</td>
+                <td>${new Date(app.created_at).toLocaleString(i18n.locale())}</td>
+                <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}" data-delete-kind="${isBackend ? 'backend' : 'static'}">${t('admin.deleteApp')}</button></td>
+              </tr>
+            `;}).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    document.getElementById('appsToolbar').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-app-filter]');
+      if (!chip) return;
+      const filter = chip.getAttribute('data-app-filter');
+      if (filter === appsFilter) return;
+      appsFilter = filter;
+      document.querySelectorAll('[data-app-filter]').forEach(c => {
+        c.classList.toggle('is-active', c.getAttribute('data-app-filter') === filter);
+      });
+      renderApps();
+    });
+
+    document.getElementById('appsSearch').addEventListener('input', (e) => {
+      appsSearch = e.target.value || '';
+      renderApps();
+    });
+
+    document.getElementById('usersSearch').addEventListener('input', (e) => {
+      usersSearch = e.target.value || '';
+      renderUsers();
+    });
 
     document.getElementById('appsTable').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-delete-slug]');
       if (!btn) return;
 
       const slug = btn.getAttribute('data-delete-slug');
-      if (!confirm(t('admin.deleteAppConfirm').replace('{slug}', slug))) return;
+      const kind = btn.getAttribute('data-delete-kind');
+      const confirmKey = kind === 'backend' ? 'admin.deleteBackendAppConfirm' : 'admin.deleteAppConfirm';
+      if (!confirm(t(confirmKey).replace('{slug}', slug))) return;
 
       btn.disabled = true;
       try {
@@ -737,6 +1212,7 @@
       } finally {
         btn.disabled = false;
         await loadStats();
+        await loadBackend();
         await loadApps();
       }
     });
@@ -761,7 +1237,9 @@
       } finally {
         btn.disabled = false;
         await loadStats();
+        await loadBackend();
         await loadUsers();
+        await loadApps();
       }
     });
 

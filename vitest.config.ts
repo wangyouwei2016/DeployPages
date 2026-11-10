@@ -1,7 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    exclude: [...configDefaults.exclude, 'console-publish.frontend.test.cjs'],
     // Run tests sequentially to avoid database conflicts
     sequence: {
       concurrent: false,

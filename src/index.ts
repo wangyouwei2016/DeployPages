@@ -4,15 +4,18 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { config } from './config.js';
 import { db } from './db.js';
+import './migrate.js';
 import { sessionMiddleware } from './auth.js';
 import { authRouter } from './auth-routes.js';
 import { appsRouter } from './apps-routes.js';
 import { versionsRouter } from './versions-routes.js';
+import { backendRouter } from './backend-routes.js';
 import { quotaRouter } from './quota-routes.js';
 import { apiKeyRouter } from './api-key-routes.js';
 import { adminRouter } from './admin-routes.js';
 import { ssoRouter } from './sso-routes.js';
-import './migrate.js';
+import { startBackendReconciler } from './backend-reconciler.js';
+import { resetStaleBuilds } from './ci-service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,6 +36,9 @@ app.use('/api/apps', appsRouter);
 // Versions routes
 app.use('/api/apps', versionsRouter);
 
+// Backend app routes
+app.use('/api/apps', backendRouter);
+
 // Quota routes
 app.use('/api/quota', quotaRouter);
 
@@ -45,8 +51,14 @@ app.use('/api/admin', adminRouter);
 // SSO routes (/api/auth/sso/* and /auth/callback)
 app.use(ssoRouter);
 
-// Serve static files
-app.use(express.static(path.join(__dirname, '../public')));
+// Serve static files (disable caching for HTML so admin/console updates are picked up immediately)
+app.use(express.static(path.join(__dirname, '../public'), {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    }
+  },
+}));
 
 // Health check
 app.get('/health', (req, res) => {
@@ -85,11 +97,13 @@ const isMainModule = import.meta.url.endsWith(process.argv[1]) ||
                      process.argv[1]?.includes('dist/index.js') ||
                      process.env.NODE_ENV === 'production';
 if (isMainModule) {
+  resetStaleBuilds();
   const server = app.listen(config.port, () => {
     console.log(`Server running on port ${config.port}`);
     console.log(`Environment: ${config.env}`);
     console.log(`Database: ${config.database.path}`);
     console.log(`Sites root: ${config.sites.root}`);
+    startBackendReconciler();
   });
 
   // Graceful shutdown

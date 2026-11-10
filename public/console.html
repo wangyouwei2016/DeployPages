@@ -411,38 +411,50 @@
 
     /* Quota */
     .quota-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: var(--spacing-16);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--spacing-8);
     }
 
     .quota-item {
+      flex: 1 1 0;
+      min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: var(--spacing-4);
+      gap: var(--spacing-6);
+      padding: var(--spacing-16) var(--spacing-14);
+      background: var(--color-paper-white);
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-cards);
+    }
+
+    .quota-item-wide {
+      flex: 1 1 100%;
+    }
+
+    .quota-item-wide .quota-value {
+      white-space: nowrap;
     }
 
     .quota-label {
-      font-family: var(--font-geist-mono);
-      font-size: 11px;
-      font-weight: 400;
-      letter-spacing: 0.071em;
-      text-transform: uppercase;
-      color: var(--color-slate);
+      font-family: var(--font-geist-sans);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--color-stone);
     }
 
     .quota-value {
       font-family: var(--font-geist-sans);
-      font-size: 20px;
-      font-weight: 500;
+      font-size: 28px;
+      font-weight: 600;
       line-height: 1.1;
       letter-spacing: -0.02em;
       color: var(--color-obsidian);
     }
 
     .quota-value span {
-      color: var(--color-ash);
-      font-size: 13px;
+      color: var(--color-graphite);
+      font-size: 15px;
       font-weight: 400;
       letter-spacing: normal;
     }
@@ -627,7 +639,271 @@
       text-transform: uppercase;
     }
 
+    /* Backend apps */
+    .status-pill {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: var(--radius-pills);
+      font-family: var(--font-geist-mono);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      vertical-align: middle;
+      margin-left: var(--spacing-8);
+    }
+
+    .status-pill.status-running { background: #e7f6ec; color: #166534; }
+    .status-pill.status-deploying { background: #eef2ff; color: #3730a3; }
+    .status-pill.status-failed { background: #fdecec; color: #991b1b; }
+    .status-pill.status-stopped { background: #f3f4f6; color: #4b5563; }
+    .status-pill.status-none { background: #fff7e6; color: #92400e; }
+    .status-pill.status-deleting { background: #fdecec; color: #991b1b; }
+
+    .backend-note {
+      margin-top: var(--spacing-12);
+      font-size: 12px;
+      color: var(--color-graphite);
+      line-height: 1.5;
+    }
+
+    .backend-meta {
+      margin-top: var(--spacing-8);
+      font-family: var(--font-geist-mono);
+      font-size: 11px;
+      color: var(--color-slate);
+      word-break: break-all;
+    }
+
+    .volume-placeholder {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: var(--spacing-14);
+      border: 1px dashed var(--color-hairline);
+      border-radius: var(--radius-cards);
+      background: var(--color-paper-white);
+      color: var(--color-graphite);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .volume-placeholder strong {
+      color: var(--color-slate);
+      font-weight: 500;
+    }
+
+    .port-table {
+      margin-top: var(--spacing-8);
+      border-top: 1px solid var(--color-hairline);
+    }
+
+    .port-row {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 0.7fr;
+      gap: var(--spacing-12);
+      align-items: center;
+      padding: var(--spacing-8) 0;
+      border-bottom: 1px solid var(--color-hairline);
+    }
+
+    .port-row.port-head {
+      color: var(--color-graphite);
+      font-size: 12px;
+    }
+
+    .port-row input,
+    .port-row select {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-cards);
+      background: var(--color-pure-white);
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-obsidian);
+      box-sizing: border-box;
+    }
+
+    .port-row input[readonly] {
+      background: var(--color-paper-white);
+      color: var(--color-graphite);
+    }
+
+    @media (max-width: 768px) {
+      .port-row { grid-template-columns: 1fr; }
+      .port-row.port-head { display: none; }
+    }
+
+    .deployment-failure {
+      margin-top: var(--spacing-4);
+      font-size: 12px;
+      color: #991b1b;
+      word-break: break-word;
+    }
+
+    .apps-notice {
+      display: none;
+      margin-bottom: var(--spacing-16);
+      padding: 10px 14px;
+      border-radius: var(--radius-cards);
+      background: var(--color-paper-white);
+      box-shadow: var(--shadow-ghost);
+      font-size: 13px;
+      color: var(--color-obsidian);
+      word-break: break-word;
+    }
+
+    .apps-notice.error {
+      color: #991b1b;
+    }
+
+    .logs-header {
+      display: flex;
+      align-items: baseline;
+      gap: var(--spacing-12);
+    }
+    .logs-status {
+      font-size: 12px;
+      color: var(--color-graphite);
+      white-space: nowrap;
+    }
+    .logs-status.is-live { color: var(--color-terminal-green); }
+    .logs-status.is-error { color: var(--color-obsidian); }
+
+    .log-view {
+      margin-top: var(--spacing-16);
+      max-height: 55vh;
+      overflow: auto;
+      padding: var(--spacing-14);
+      background: #171717;
+      color: #f5f5f5;
+      border-radius: var(--radius-cards);
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .logs-section-title {
+      margin: var(--spacing-16) 0 var(--spacing-8);
+      font-size: 14px;
+      color: var(--color-text-secondary, #666);
+    }
+    .logs-section-title:first-of-type { margin-top: 0; }
+
+    .env-key-list {
+      margin-top: var(--spacing-16);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--spacing-8);
+    }
+
+    .env-key {
+      padding: 4px 10px;
+      background: var(--color-paper-white);
+      border-radius: var(--radius-pills);
+      box-shadow: var(--shadow-ghost);
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-obsidian);
+    }
+
+    .branch-list {
+      display: none;
+      flex-wrap: wrap;
+      gap: var(--spacing-8);
+      margin: 0 0 16px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .branch-list.active {
+      display: flex;
+    }
+
+    .branch-chip {
+      padding: 4px 10px;
+      background: var(--color-paper-white);
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-pills);
+      font-family: var(--font-geist-mono);
+      font-size: 12px;
+      color: var(--color-obsidian);
+      cursor: pointer;
+    }
+
+    .branch-chip.selected {
+      border-color: var(--color-obsidian);
+      background: var(--color-obsidian);
+      color: var(--color-paper-white);
+    }
+
+    .form-group textarea,
+    .form-group select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-cards);
+      font-family: var(--font-geist-mono);
+      font-size: 13px;
+      color: var(--color-obsidian);
+      background: var(--color-pure-white);
+      box-sizing: border-box;
+    }
+
+    .form-group select {
+      font-family: var(--font-geist-sans, inherit);
+    }
+
+    .form-group textarea:focus,
+    .form-group select:focus {
+      outline: none;
+      border-color: var(--color-obsidian);
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--spacing-12);
+    }
+
+    @media (max-width: 768px) {
+      .form-row { grid-template-columns: 1fr; }
+    }
+
     /* Modal */
+    /* Toast — non-blocking transient notice (replaces native alert) */
+    .toast-stack {
+      position: fixed;
+      bottom: var(--spacing-24);
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacing-8);
+      z-index: 2000;
+      pointer-events: none;
+    }
+    .toast {
+      background: var(--color-pure-white);
+      color: var(--color-obsidian);
+      border: 1px solid var(--color-obsidian);
+      border-radius: var(--radius-cards);
+      padding: 12px 16px;
+      font-size: 13px;
+      line-height: 1.5;
+      box-shadow: var(--shadow-card);
+      max-width: 420px;
+      word-break: break-word;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      pointer-events: auto;
+    }
+    .toast.is-visible { opacity: 1; transform: translateY(0); }
+
     .modal {
       display: none;
       position: fixed;
@@ -646,6 +922,76 @@
 
     .modal.active { display: flex; }
 
+    #deployModal .modal-content, #publishProgressModal .modal-content { max-width: 680px; }
+    #projectModal .modal-content { max-width: 760px; }
+    #deployModal .modal-actions, #publishProgressModal .modal-actions { flex-wrap: wrap; }
+    #reviewPublishAgainBtn[hidden] { display: none; }
+    /* Result banner — monochrome, hairline border only */
+    .publish-banner { padding: 12px 16px; border-radius: 6px; margin-top: 16px; font-size: 14px; line-height: 1.5; border: 1px solid var(--color-hairline); }
+    .publish-banner-success { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+    .publish-banner-failed { background: var(--color-pure-white); color: var(--color-obsidian); border-color: var(--color-obsidian); }
+    .publish-banner-warning { background: var(--color-pure-white); color: var(--color-obsidian); }
+    .publish-banner strong { font-size: 15px; font-weight: 600; }
+    .publish-banner .banner-detail { margin: 4px 0 0; font-size: 13px; color: var(--color-charcoal); word-break: break-all; }
+
+    /* Current step highlight bar — monochrome */
+    .publish-current-step {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px; border-radius: 6px; margin-bottom: 16px;
+      background: var(--color-pure-white); border: 1px solid var(--color-hairline);
+      color: var(--color-obsidian); font-size: 14px;
+    }
+    .publish-current-step .step-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: var(--color-graphite);
+    }
+    .publish-current-step.is-done .step-dot { background: var(--color-obsidian); }
+    .publish-current-step.is-failed { border-color: var(--color-obsidian); }
+    .publish-current-step.is-failed .step-dot { background: var(--color-obsidian); }
+    .publish-current-step.is-warning { border-color: var(--color-obsidian); }
+    .publish-current-step.is-warning .step-dot { background: var(--color-obsidian); }
+    .publish-current-step .step-count {
+      margin-left: auto; font-size: 13px; color: var(--color-graphite); white-space: nowrap;
+    }
+
+    /* Step table — monochrome */
+    .publish-step-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px; }
+    .publish-step-table th { text-align: left; padding: 8px 12px; color: var(--color-graphite); font-weight: 500; border-bottom: 1px solid var(--color-hairline); font-family: var(--font-geist-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.071em; }
+    .publish-step-table td { padding: 8px 12px; border-bottom: 1px solid var(--color-hairline); vertical-align: top; }
+    .publish-step-table tr.is-running td { background: var(--color-paper-white); }
+    .publish-step-table tr.is-running td:first-child { font-weight: 600; }
+    .step-icon { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; font-size: 13px; }
+    .step-icon-succeeded { color: var(--color-obsidian); }
+    .step-icon-failed { color: var(--color-obsidian); }
+    .step-icon-running { color: var(--color-obsidian); }
+    .step-icon-skipped, .step-icon-pending { color: var(--color-graphite); }
+
+    /* Info table — monochrome, used by both publish preview and progress */
+    .publish-info-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 16px; }
+    .publish-info-table td { padding: 6px 12px; border-bottom: 1px solid var(--color-hairline); vertical-align: top; word-break: break-all; }
+    .publish-info-table td:first-child { color: var(--color-graphite); white-space: nowrap; width: 130px; font-family: var(--font-geist-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.071em; }
+    .publish-info-table td:last-child { color: var(--color-charcoal); }
+    .publish-info-section-title { font-size: 11px; font-weight: 600; margin: 16px 0 4px; color: var(--color-graphite); text-transform: uppercase; letter-spacing: 0.071em; font-family: var(--font-geist-mono); }
+
+    .publish-details { overflow-wrap: anywhere; margin: 16px 0; }
+    .publish-details dl { display: grid; grid-template-columns: minmax(110px, 1fr) 2fr; gap: 8px 16px; font-size: 14px; }
+    .publish-details dt { color: var(--color-graphite); }
+    .publish-details dd { margin: 0; white-space: pre-wrap; }
+    .publish-steps { padding-left: 24px; font-size: 14px; line-height: 1.8; }
+    .publish-step-failed { color: var(--color-obsidian); font-weight: 600; }
+    #publishProgressBody .publish-warning { color: var(--color-obsidian); background: var(--color-paper-white); padding: 10px; border-radius: 6px; border: 1px solid var(--color-hairline); }
+    .publish-step-running { font-weight: 600; }
+    .publish-step-skipped, .publish-step-pending { color: var(--color-graphite); }
+    .step-log {
+      margin: 6px 0 10px; padding: var(--spacing-4);
+      background: #f6f6f7; border: 1px solid var(--color-hairline, #e5e5e5); border-radius: 6px;
+      font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+      max-height: 520px; overflow: auto;
+    }
+    .step-log::-webkit-scrollbar { width: 10px; }
+    .step-log::-webkit-scrollbar-thumb { background: #c4c4c4; border-radius: 5px; }
+    .step-log::-webkit-scrollbar-track { background: transparent; }
+
     .modal-content {
       background: var(--color-pure-white);
       padding: var(--spacing-32);
@@ -653,6 +999,9 @@
       box-shadow: var(--shadow-card);
       width: 100%;
       max-width: 440px;
+      max-height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
     }
 
     .modal-content h3 {
@@ -683,6 +1032,17 @@
       font-size: 13px;
       font-weight: 500;
     }
+
+    .form-label-row {
+      display: flex;
+      align-items: baseline;
+      gap: var(--spacing-8);
+      margin-bottom: var(--spacing-8);
+    }
+
+    .form-label-row label { margin-bottom: 0; }
+
+    .form-label-row .backend-meta { margin-top: 0; }
 
     .form-group input {
       width: 100%;
@@ -724,8 +1084,9 @@
 
     /* Alerts */
     .error {
-      background: #fef2f2;
-      color: #991b1b;
+      background: var(--color-pure-white);
+      color: var(--color-obsidian);
+      border: 1px solid var(--color-obsidian);
       padding: 12px 16px;
       border-radius: var(--radius-cards);
       margin-bottom: var(--spacing-20);
@@ -736,8 +1097,9 @@
     }
 
     .success {
-      background: #f0fdf4;
-      color: #166534;
+      background: var(--color-pure-white);
+      color: var(--color-obsidian);
+      border: 1px solid var(--color-hairline);
       padding: 12px 16px;
       border-radius: var(--radius-cards);
       margin-bottom: var(--spacing-20);
@@ -940,7 +1302,7 @@
       .app-header { flex-direction: column; }
       .app-actions { width: 100%; }
       .modal-content { padding: var(--spacing-24); }
-      .quota-grid { grid-template-columns: 1fr; }
+      .quota-grid { flex-direction: column; }
     }
   </style>
 </head>
@@ -977,6 +1339,7 @@
             </div>
             <button class="btn" id="createAppBtn" data-i18n="console.createApp">创建应用</button>
           </div>
+          <div class="apps-notice" id="appsNotice"></div>
           <div class="apps-list" id="appsList">
             <div class="empty-state" data-i18n="console.emptyApps">暂无应用</div>
           </div>
@@ -996,7 +1359,11 @@
               <span class="quota-label" data-i18n="console.quotaApps">应用</span>
               <span class="quota-value" id="appQuota">0<span>/10</span></span>
             </div>
-            <div class="quota-item">
+            <div class="quota-item" id="backendQuotaItem" style="display:none">
+              <span class="quota-label" data-i18n="console.quotaBackend">后端应用</span>
+              <span class="quota-value" id="backendQuota">0<span>/5</span></span>
+            </div>
+            <div class="quota-item quota-item-wide">
               <span class="quota-label" data-i18n="console.quotaDisk">磁盘</span>
               <span class="quota-value" id="diskQuota">0 B<span>/2 GB</span></span>
             </div>
@@ -1048,6 +1415,26 @@
         <div class="form-group">
           <label for="title" data-i18n="console.titleLabel">标题</label>
           <input type="text" id="title" name="title" required placeholder="我的应用" data-i18n-placeholder="console.titlePlaceholder">
+        </div>
+        <div class="form-group" id="kindGroup" style="display:none">
+          <label for="kind" data-i18n="console.appKind">应用类型</label>
+          <select id="kind" name="kind">
+            <option value="static" data-i18n="console.kindStatic">静态站点</option>
+            <option value="backend" data-i18n="console.kindBackend">后端应用（容器）</option>
+          </select>
+        </div>
+        <div id="backendFields" style="display:none">
+          <p class="backend-note" data-i18n="console.backendCreateHint">创建后在部署时填写镜像和容器端口；平台会自动分配 NodePort 并通过应用域名暴露。</p>
+          <div class="form-group">
+            <label for="createTier" data-i18n="console.backendTier">资源档位</label>
+            <select id="createTier" name="tier">
+              <option value="small" data-i18n="console.tierSmall">小（0.25 CPU / 256Mi）</option>
+              <option value="medium" data-i18n="console.tierMedium">中（0.5 CPU / 512Mi）</option>
+              <option value="large" data-i18n="console.tierLarge">大（1 CPU / 1Gi）</option>
+            </select>
+            <small id="createTierDetail"></small>
+          </div>
+          <p class="backend-note" data-i18n="console.backendHint">后端应用无持久存储：容器重启后写入的数据会丢失。创建后需要部署镜像才能访问。</p>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" id="cancelCreateBtn" data-i18n="common.cancel">取消</button>
@@ -1111,6 +1498,7 @@
     <div class="modal-content">
       <h3 data-i18n="console.rollbackTitle">确认回滚</h3>
       <p><span data-i18n="console.rollbackPrefix">确定要回滚到版本</span> <strong id="rollbackVersion"></strong> <span data-i18n="console.rollbackSuffix">吗？当前版本将被替换。</span></p>
+      <p id="rollbackBackendNote" class="backend-note" style="display:none" data-i18n="console.backendRollbackNote">将用该次部署的镜像和配置追加一条新部署，环境变量沿用当前 Secret。</p>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" id="cancelRollbackBtn" data-i18n="common.cancel">取消</button>
         <button type="button" class="btn btn-warning" id="confirmRollbackBtn" data-i18n="console.confirmRollback">确认回滚</button>
@@ -1123,6 +1511,7 @@
     <div class="modal-content">
       <h3 data-i18n="console.deleteTitle">确认删除</h3>
       <p><span data-i18n="console.deletePrefix">确定要删除应用</span> "<span id="deleteAppName" style="font-weight:500;color:var(--color-obsidian);"></span>"<span data-i18n="console.deleteSuffix">吗？此操作不可撤销，slug 将被永久占用。</span></p>
+      <p id="deleteBackendNote" class="backend-note" style="display:none" data-i18n="console.backendDeleteNote">应用会立即停止并删除全部 Kubernetes 资源，容器内数据不可恢复，slug 可被他人复用。</p>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" id="cancelDeleteBtn" data-i18n="common.cancel">取消</button>
         <button type="button" class="btn btn-danger" id="confirmDeleteBtn" data-i18n="console.delete">删除</button>
@@ -1137,7 +1526,8 @@
       <p data-i18n="console.renameDesc">修改应用标题或 Slug。修改 Slug 后访问地址将同步变更。</p>
       <div class="error" id="renameError"></div>
       <form id="renameForm" style="margin-top: 24px;">
-        <div class="form-group">
+        <p class="backend-note" id="backendRenameNote" style="display:none" data-i18n="console.backendRenameLocked">后端应用的 Slug 创建后不可修改，访问域名保持不变。如需更换地址，请删除应用后重新创建并部署。</p>
+        <div class="form-group" id="renameSlugGroup">
           <label for="renameSlug">Slug</label>
           <input type="text" id="renameSlug" name="slug" required pattern="[a-z][a-z0-9\-]*">
           <small data-i18n="console.slugHint">小写字母开头，只能包含小写字母、数字和连字符</small>
@@ -1151,6 +1541,144 @@
           <button type="submit" class="btn" data-i18n="console.confirmRename">确认重命名</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Read-only publish confirmation (manual mode only edits the image). -->
+  <div class="modal" id="deployModal" role="dialog" aria-modal="true" aria-labelledby="deployTitle">
+    <div class="modal-content">
+      <h3 id="deployTitle" data-i18n="console.publishConfirm">确认发布</h3>
+      <p class="backend-note" data-i18n="console.publishInterruption">旧实例会停止，发布期间会短暂中断；失败不会自动回滚。</p>
+      <div id="publishPreview" aria-live="polite"></div>
+      <div class="error" id="deployError"></div>
+      <form id="deployForm" style="margin-top: 24px;">
+        <div class="form-group" id="deployImageGroup">
+          <label for="deployImage" data-i18n="console.backendImage">镜像地址</label>
+          <input type="text" id="deployImage" required placeholder="registry.example.com/team/app@sha256:...">
+          <small data-i18n="console.backendImageHint">必须使用 repo@sha256:&lt;64 位十六进制&gt; 形式，且仓库在批准列表内。</small>
+          <small data-i18n="console.backendResourceFixed">资源档位在创建应用时选择，部署时不可更改。</small>
+        </div>
+        <p class="backend-note" data-i18n="console.backendNoStorage">此应用无持久存储：容器重启后写入的数据会丢失。部署失败时不会自动回滚。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancelDeployBtn" data-i18n="common.cancel">取消</button>
+          <button type="button" class="btn btn-ghost" id="editPublishConfigBtn" data-i18n="console.projectConfig">项目配置</button>
+          <button type="button" class="btn btn-ghost" id="reloadPublishPreviewBtn" data-i18n="console.publishReloadPreview">重新预览</button>
+          <button type="submit" class="btn" id="deploySubmitBtn" disabled data-i18n="console.publishConfirm">确认发布</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal" id="publishProgressModal" role="dialog" aria-modal="true" aria-labelledby="publishProgressTitle">
+    <div class="modal-content">
+      <h3 id="publishProgressTitle" data-i18n="console.publishProgress">发布进度</h3>
+      <p id="publishProgressApp"></p>
+      <p class="backend-note" data-i18n="console.publishHideNote">关闭仅隐藏进度，不会取消发布；可从应用卡片重新打开。</p>
+      <p id="publishProgressMessage" role="status"></p>
+      <div id="publishProgressBody" class="publish-details"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="closePublishProgressBtn" data-i18n="console.close">关闭</button>
+        <button type="button" class="btn btn-ghost" id="latestPublishBtn" data-i18n="console.publishView">查看最近发布</button>
+        <button type="button" class="btn" id="reviewPublishAgainBtn" hidden data-i18n="console.publishReviewAgain">检查状态并重新确认</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backend Project Config Modal -->
+  <div class="modal" id="projectModal">
+    <div class="modal-content">
+      <h3 data-i18n="console.projectTitle">项目配置</h3>
+      <p data-i18n="console.projectDesc">保存构建和运行所需配置</p>
+      <div class="error" id="projectError"></div>
+      <form id="projectForm" style="margin-top: 24px;">
+        <div class="form-group">
+          <label for="projectGitUrl" data-i18n="console.projectGitUrl">Git 地址</label>
+          <input type="text" id="projectGitUrl" required placeholder="https://atc.bmw-brilliance.cn/bitbucket/scm/bbfatccicd/backend_demo.git">
+          <small data-i18n="console.projectGitUrlHint">支持 https://、ssh:// 或 git@ 形式；用户名/密码仅用于 http(s) 仓库。</small>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="projectGitUsername" data-i18n="console.projectGitUsername">用户名</label>
+            <input type="text" id="projectGitUsername" autocomplete="off">
+          </div>
+          <div class="form-group">
+            <label for="projectGitPassword" data-i18n="console.projectGitPassword">密码 / Token</label>
+            <input type="password" id="projectGitPassword" autocomplete="new-password">
+            <small id="projectPasswordHint" data-i18n="console.projectPasswordHint">留空则保持已保存的密码</small>
+          </div>
+        </div>
+        <div class="modal-actions" style="justify-content:flex-start;margin:0 0 16px">
+          <button type="button" class="btn btn-ghost btn-sm" id="validateGitBtn" data-i18n="console.projectValidate">验证连接</button>
+          <span class="backend-meta" id="validateGitStatus"></span>
+        </div>
+        <div class="branch-list" id="projectBranches"></div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="projectGitBranch" data-i18n="console.projectGitBranch">分支</label>
+            <input type="text" id="projectGitBranch" value="main" required>
+          </div>
+          <div class="form-group">
+            <label for="projectDockerfile" data-i18n="console.projectDockerfile">Dockerfile 路径</label>
+            <input type="text" id="projectDockerfile" value="Dockerfile" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="projectPort" data-i18n="console.projectPort">程序端口</label>
+          <input type="number" id="projectPort" min="1024" max="65535" value="8080" required>
+          <small data-i18n="console.projectPortHint">容器监听的端口；平台自动分配 NodePort 并通过应用域名暴露。</small>
+        </div>
+        <div class="form-group">
+          <div class="form-label-row">
+            <label for="projectEnv" data-i18n="console.projectEnv">环境变量</label>
+            <span class="backend-meta" id="projectEnvSecret"></span>
+          </div>
+          <textarea id="projectEnv" rows="5" autocomplete="off" placeholder="DATABASE_URL=...&#10;API_KEY=..."></textarea>
+          <small data-i18n="console.projectEnvHint">每行一个 KEY=VALUE，仅属于当前应用。</small>
+          <div id="projectEnvConfirmationGroup" hidden>
+            <p class="backend-note" data-i18n="console.projectEnvIsolationNotice">旧环境变量无法确认归属，不会自动导入。请重新填写本应用的变量，或确认不需要变量。</p>
+            <label><input type="checkbox" id="projectEnvConfirmation" style="width:auto;" /><span data-i18n="console.projectEnvConfirmation">我确认以上变量仅用于当前应用（留空表示不使用变量）。</span></label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label data-i18n="console.backendVolume">持久化数据卷</label>
+          <input type="text" disabled placeholder="暂不支持数据卷挂载" data-i18n-placeholder="console.backendVolumePlaceholder">
+          <small data-i18n="console.backendVolumeHint">容器文件系统为临时存储，重启或重新部署后数据会丢失。</small>
+        </div>
+        <p class="backend-note" id="projectBuildInfo"></p>
+        <p class="backend-note" data-i18n="console.projectApplyNote">保存后在下次构建或部署时生效；重新部署会替换当前容器。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" id="cancelProjectBtn" data-i18n="common.cancel">取消</button>
+          <button type="submit" class="btn" data-i18n="console.projectSave">保存配置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Backend Logs Modal -->
+  <div class="modal" id="logsModal">
+    <div class="modal-content">
+      <div class="logs-header">
+        <h3 id="logsTitle">Logs</h3>
+        <span class="logs-status" id="logsStatus" data-i18n="console.backendLogsConnecting">正在连接日志流…</span>
+      </div>
+      <div class="error" id="logsError"></div>
+      <pre class="log-view" id="logOutput"></pre>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="closeLogsBtn" data-i18n="console.close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Deployment Process Log Modal -->
+  <div class="modal" id="deployLogModal">
+    <div class="modal-content">
+      <div class="logs-header">
+        <h3 id="deployLogTitle">部署日志</h3>
+      </div>
+      <div id="deployProgressBody"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="closeDeployLogBtn" data-i18n="console.close">关闭</button>
+      </div>
     </div>
   </div>
 
@@ -1189,12 +1717,18 @@
   <script src="/vendor/jszip.min.js"></script>
   <script>
     let currentDeleteSlug = null;
+    let currentDeleteKind = 'static';
     let currentUploadSlug = null;
     let currentRollbackSlug = null;
     let currentRollbackVersion = null;
+    let currentRollbackIsBackend = false;
     let currentRevokeKeyId = null;
     let currentRevokeKeyName = '';
     let siteDomain = '';
+    let backendEnabled = false;
+    let backendBuildEnabled = false;
+    let backendTierConfig = {};
+    let backendPollTimer = null;
 
     async function init() {
       try {
@@ -1217,9 +1751,14 @@
           const configResp = await fetch('/api/apps/config');
           const configData = await configResp.json();
           siteDomain = configData.siteDomain;
+          backendEnabled = Boolean(configData.backendEnabled);
+          backendBuildEnabled = Boolean(configData.backendBuildEnabled);
+          backendTierConfig = configData.backendTierConfig || {};
         } catch (e) {
           console.error('Load config error:', e);
         }
+
+        applyBackendAvailability();
 
         await loadQuota();
         await loadApiKeys();
@@ -1229,6 +1768,57 @@
       }
     }
 
+    function formatCpu(millicores) {
+      if (millicores >= 1000) return `${(millicores / 1000).toFixed(millicores % 1000 === 0 ? 0 : 1)}`;
+      return `${millicores}m`;
+    }
+
+    function formatMem(bytes) {
+      if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)}Gi`;
+      return `${(bytes / (1024 * 1024)).toFixed(0)}Mi`;
+    }
+
+    function tierDetailText(tier) {
+      const tc = backendTierConfig[tier];
+      if (!tc) return '';
+      return `${formatCpu(tc.cpuMillicores)} CPU / ${formatMem(tc.memoryBytes)}`;
+    }
+
+    function syncKindFields() {
+      const kind = document.getElementById('kind').value || 'static';
+      document.getElementById('backendFields').style.display =
+        kind === 'backend' ? 'block' : 'none';
+      if (kind === 'backend') updateCreateTierDetail();
+    }
+
+    function updateCreateTierDetail() {
+      const tier = document.getElementById('createTier').value;
+      const detail = document.getElementById('createTierDetail');
+      if (detail) detail.textContent = tierDetailText(tier);
+    }
+
+    function applyBackendAvailability() {
+      const kindGroup = document.getElementById('kindGroup');
+      const backendOption = document.querySelector('#kind option[value="backend"]');
+      if (!backendEnabled) {
+        if (backendOption) backendOption.remove();
+        kindGroup.style.display = 'none';
+      } else {
+        kindGroup.style.display = 'block';
+        // Populate tier options from backend config
+        const select = document.getElementById('createTier');
+        if (select && Object.keys(backendTierConfig).length > 0) {
+          select.innerHTML = Object.keys(backendTierConfig).map(tier => {
+            const label = t(`console.tier${tier.charAt(0).toUpperCase()}${tier.slice(1)}`);
+            return `<option value="${tier}">${label}</option>`;
+          }).join('');
+        }
+      }
+      document.getElementById('kind').addEventListener('change', syncKindFields);
+      const tierSelect = document.getElementById('createTier');
+      if (tierSelect) tierSelect.addEventListener('change', updateCreateTierDetail);
+    }
+
     async function loadQuota() {
       try {
         const response = await fetch('/api/quota');
@@ -1236,44 +1826,184 @@
 
         document.getElementById('appQuota').innerHTML = `${data.apps.used}<span>/${data.apps.limit}</span>`;
         document.getElementById('diskQuota').innerHTML = `${formatSize(data.disk.used)}<span>/${formatSize(data.disk.limit)}</span>`;
+
+        const backend = data.backend;
+        if (backend && backend.enabled) {
+          document.getElementById('backendQuotaItem').style.display = 'flex';
+          document.getElementById('backendQuota').innerHTML =
+            `${backend.apps.used}<span>/${backend.apps.limit}</span>`;
+        } else {
+          document.getElementById('backendQuotaItem').style.display = 'none';
+        }
       } catch (error) {
         console.error('Load quota error:', error);
       }
     }
 
-    async function loadApps() {
-      try {
-        const response = await fetch('/api/apps');
-        const data = await response.json();
+    let appsLoadPromise = null;
+    const publishSummaries = new Map();
+    const publishNodePorts = new Map();
+    const publishAppIdentities = new Map();
 
-        const appsList = document.getElementById('appsList');
-        if (data.apps.length === 0) {
-          appsList.innerHTML = `<div class="empty-state">${t('console.emptyApps')}</div>`;
-          return;
+    function loadApps() {
+      // Keep the 2s list poll, but share an in-flight request with all callers.
+      if (appsLoadPromise) return appsLoadPromise;
+      appsLoadPromise = (async () => {
+        try {
+          const response = await fetch('/api/apps');
+          if (!response.ok) throw new Error(t('console.loadFailed'));
+          const data = await response.json();
+          const apps = data.apps || [];
+          publishAppIdentities.clear();
+          apps.filter(app => app.kind === 'backend').forEach(app => publishAppIdentities.set(app.slug, app.appIdentity));
+          for (const [slug, request] of publishRequests) {
+            if (!request.appIdentity || publishAppIdentities.get(slug) !== request.appIdentity) publishRequests.delete(slug);
+          }
+          persistUncertainPublishes();
+          publishSummaries.clear();
+          apps.forEach(app => {
+            if (app.kind !== 'backend') return;
+            const summary = app.publishSummary;
+            if (summary) publishSummaries.set(app.slug, summary);
+            const request = publishRequests.get(app.slug);
+            if (request && request.runId === summary?.runId && isPublishFinished(summary.status)) {
+              publishRequests.delete(app.slug);
+              deploymentsCache.delete(app.slug);
+            } else if (request?.state === 'uncertain' && publishView?.slug !== app.slug) {
+              reconcileUncertainPublish(app.slug, request);
+            }
+          });
+          renderApps(apps);
+          // NodePort is guaranteed on status.result, not on the list contract.
+          apps.forEach(app => {
+            const summary = app.kind === 'backend' && app.publishSummary;
+            const cached = publishNodePorts.get(app.slug);
+            if (summary && (cached?.runId !== summary.runId || cached?.nodePort == null) && publishView?.slug !== app.slug) {
+              loadPublishNodePort(app.slug, summary.runId);
+            }
+          });
+        } catch (error) {
+          console.error('Load apps error:', error);
+        } finally {
+          appsLoadPromise = null;
         }
+      })();
+      return appsLoadPromise;
+    }
 
-        appsList.innerHTML = data.apps.map(app => {
-          const siteUrl = app.activeVersionId ? `https://${app.slug}.${siteDomain}` : '';
-          return `
-          <div class="app-item">
-            <div class="app-header">
-              <div class="app-info">
-                <h3>${escapeHtml(app.title)}</h3>
-                <p>slug: ${escapeHtml(app.slug)} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
-              </div>
-              <div class="app-actions">
-                <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">${t('console.publish')}</button>
-                <button class="btn btn-ghost btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">${t('console.versions')}</button>
-                <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">${t('console.rename')}</button>
-                <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}')">${t('console.delete')}</button>
-              </div>
+    function renderApps(apps) {
+      const appsList = document.getElementById('appsList');
+      if (apps.length === 0) {
+        appsList.innerHTML = `<div class="empty-state">${t('console.emptyApps')}</div>`;
+        updateBackendPolling(apps);
+        return;
+      }
+
+      appsList.innerHTML = apps.map(renderApp).join('');
+      // Re-expand deployment history sections that were open before the re-render.
+      // Restore cached content instead of reloading — keeps the list static (no flicker).
+      const currentSlugs = new Set(apps.filter(app => app.kind === 'backend').map(app => app.slug));
+      for (const slug of [...openDeployments]) {
+        if (!currentSlugs.has(slug)) {
+          openDeployments.delete(slug);
+          deploymentsCache.delete(slug);
+          continue;
+        }
+        const section = document.getElementById(`deployments-${slug}`);
+        if (section) {
+          section.classList.add('active');
+          const cached = deploymentsCache.get(slug);
+          if (cached != null) {
+            section.innerHTML = cached;
+          } else {
+            loadBackendDeployments(slug);
+          }
+        }
+      }
+      updateBackendPolling(apps);
+    }
+
+    function renderApp(app) {
+      return app.kind === 'backend' ? renderBackendApp(app) : renderStaticApp(app);
+    }
+
+    function renderStaticApp(app) {
+      const siteUrl = app.activeVersionId ? `https://${app.slug}.${siteDomain}` : '';
+      return `
+        <div class="app-item">
+          <div class="app-header">
+            <div class="app-info">
+              <h3>${escapeHtml(app.title)}</h3>
+              <p>slug: ${escapeHtml(app.slug)} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
             </div>
-            ${siteUrl ? `<div class="site-url"><span>${t('console.siteUrl')}</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-ghost btn-sm" onclick="copyUrl('${siteUrl}')">${t('common.copy')}</button></div>` : ''}
-            <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
+            <div class="app-actions">
+              <button class="btn btn-sm" onclick="showUploadModal('${escapeHtml(app.slug)}')">${t('console.publish')}</button>
+              <button class="btn btn-ghost btn-sm" onclick="toggleVersions('${escapeHtml(app.slug)}')">${t('console.versions')}</button>
+              <button class="btn btn-ghost btn-sm" onclick="showRenameModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}', 'static')">${t('console.rename')}</button>
+              <button class="btn btn-danger btn-sm" onclick="showDeleteModal('${escapeHtml(app.slug)}', '${escapeHtml(app.title)}', 'static')">${t('console.delete')}</button>
+            </div>
           </div>
-        `}).join('');
-      } catch (error) {
-        console.error('Load apps error:', error);
+          ${siteUrl ? `<div class="site-url"><span>${t('console.siteUrl')}</span><a href="${siteUrl}" target="_blank">${siteUrl}</a><button class="btn btn-ghost btn-sm" onclick="copyUrl('${siteUrl}')">${t('common.copy')}</button></div>` : ''}
+          <div class="versions-section" id="versions-${escapeHtml(app.slug)}"></div>
+        </div>`;
+    }
+
+    function renderBackendApp(app) {
+      const slug = escapeHtml(app.slug);
+      const title = escapeHtml(app.title);
+      const status = app.backendStatus || 'none';
+      const statusKey = ['running', 'deploying', 'failed', 'stopped', 'deleting'].includes(status)
+        ? status
+        : 'none';
+      const isRunning = app.desiredState === 'running';
+      const hasDeployment = Boolean(app.activeDeploymentId);
+      const siteUrl = app.siteUrl || `https://${app.slug}.${siteDomain}`;
+      const summary = app.publishSummary;
+      const request = publishRequests.get(app.slug);
+      const busy = Boolean(request) || isPublishActive(summary?.status);
+      const publishSlug = escapeAttr(app.slug);
+      const buildActions = backendBuildEnabled
+        ? `<button class="btn btn-sm" data-publish-build="${publishSlug}">${t(busy ? 'console.publishView' : 'console.buildDeploy')}</button>`
+        : `<button class="btn btn-sm" data-publish-manual="${publishSlug}">${t(busy ? 'console.publishView' : 'console.deploy')}</button>`;
+
+      return `
+        <div class="app-item">
+          <div class="app-header">
+            <div class="app-info">
+              <h3>${title}<span class="status-pill status-${statusKey}">${t('console.backendStatus.' + statusKey)}</span></h3>
+              <p>slug: ${slug} &middot; ${new Date(app.createdAt).toLocaleString(i18n.locale())}</p>
+            </div>
+            <div class="app-actions">
+              <button class="btn btn-ghost btn-sm" data-backend-project="${publishSlug}">${t('console.projectConfig')}</button>
+              ${buildActions}
+              <button class="btn btn-ghost btn-sm" data-backend-history="${publishSlug}">${t('console.deployments')}</button>
+              ${hasDeployment ? `<button class="btn btn-ghost btn-sm" data-backend-logs="${publishSlug}">${t('console.appLogs')}</button>` : ''}
+              ${isRunning
+                ? `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="stop">${t('console.stop')}</button>`
+                : `<button class="btn btn-ghost btn-sm" data-backend-slug="${publishSlug}" data-backend-action="start" ${hasDeployment ? '' : 'disabled'}>${t('console.start')}</button>`}
+              <button class="btn btn-ghost btn-sm" data-backend-rename="${publishSlug}" data-backend-title="${escapeAttr(app.title)}">${t('console.rename')}</button>
+              <button class="btn btn-danger btn-sm" data-backend-delete="${publishSlug}" data-backend-title="${escapeAttr(app.title)}">${t('console.delete')}</button>
+            </div>
+          </div>
+          ${hasDeployment ? `<div class="site-url"><span>${t('console.siteUrl')}</span>${/^https?:\/\//i.test(siteUrl) ? `<a href="${escapeAttr(siteUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(siteUrl)}</a>` : `<span>${escapeHtml(siteUrl)}</span>`}<button class="btn btn-ghost btn-sm" data-copy-url="${escapeAttr(siteUrl)}">${t('common.copy')}</button></div>` : ''}
+          <p class="backend-note">${t('console.backendNoStorageShort')}</p>
+          <div class="versions-section" id="deployments-${slug}"></div>
+        </div>`;
+    }
+
+    function updateBackendPolling(apps) {
+      const transient = apps.some(
+        app =>
+          app.kind === 'backend' &&
+          (['deploying', 'deleting'].includes(app.backendStatus) ||
+            isPublishActive(app.publishSummary?.status) ||
+            app.publishSummary?.status === 'warning' || publishRequests.has(app.slug)),
+      );
+      if (transient && !backendPollTimer) {
+        backendPollTimer = setInterval(loadApps, 2000);
+      } else if (!transient && backendPollTimer) {
+        clearInterval(backendPollTimer);
+        backendPollTimer = null;
       }
     }
 
@@ -1330,10 +2060,1261 @@
       return div.innerHTML;
     }
 
+    // ---- Backend app actions ----
+    const publishStepIds = ['queued', 'clone', 'commit', 'registry', 'build', 'push', 'digest', 'enqueue', 'stop', 'secret', 'service', 'workload', 'ready', 'route'];
+    const publishRequests = new Map();
+    const uncertainPublishKey = 'deploypages.uncertainPublishes';
+    let publishConfirmation = null;
+    let publishView = null;
+    let projectPublishReturn = null;
+
+    // Only unresolved POSTs are stored locally. Accepted runs are restored from
+    // the server's publishSummary, never from CI success or a local active Set.
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(uncertainPublishKey) || '[]');
+      if (Array.isArray(saved)) saved.forEach(([slug, request]) => {
+        if (typeof slug === 'string' && request && typeof request.appIdentity === 'string' && Number.isInteger(request.revision)) {
+          publishRequests.set(slug, { ...request, state: 'uncertain', runId: null });
+        }
+      });
+    } catch (_) { /* Storage may be unavailable. In-memory locking still applies. */ }
+
+    function persistUncertainPublishes() {
+      try {
+        sessionStorage.setItem(uncertainPublishKey, JSON.stringify(
+          [...publishRequests].filter(([, request]) => request.state !== 'accepted'),
+        ));
+      } catch (_) { /* Do not fail a publish because storage is unavailable. */ }
+    }
+
+    const loadingPublishNodePorts = new Set();
+    function rememberPublishNodePort(slug, progress) {
+      const nodePort = progress.result?.nodePort;
+      if (!Number.isInteger(nodePort)) return;
+      publishNodePorts.set(slug, { runId: progress.runId, nodePort });
+      document.querySelectorAll('[data-publish-node-port]').forEach(element => {
+        if (element.dataset.publishNodePort === slug && element.dataset.publishRun === progress.runId) {
+          element.textContent = String(nodePort);
+        }
+      });
+    }
+    async function loadPublishNodePort(slug, runId) {
+      if (loadingPublishNodePorts.has(slug)) return;
+      loadingPublishNodePorts.add(slug);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/status`, { signal: controller.signal });
+        if (!response.ok) return;
+        const data = await response.json();
+        const progress = data.status?.publishProgress;
+        if (progress?.runId === runId && publishSummaries.get(slug)?.runId === runId) rememberPublishNodePort(slug, progress);
+      } catch (_) { /* A missing metadata response must not change publish state. */ }
+      finally {
+        clearTimeout(timeout);
+        loadingPublishNodePorts.delete(slug);
+      }
+    }
+
+    const reconcilingPublishes = new Set();
+    async function reconcileUncertainPublish(slug, request) {
+      if (reconcilingPublishes.has(slug)) return;
+      reconcilingPublishes.add(slug);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/status`, { signal: controller.signal });
+        if (!response.ok) return;
+        const data = await response.json();
+        const progress = data.status?.publishProgress;
+        if (publishRequests.get(slug) !== request || request.state !== 'uncertain' || !progress?.runId ||
+            progress.runId === request.baselineRunId || progress.mode !== request.mode || progress.configRevision !== request.revision) return;
+        request.state = 'accepted';
+        request.runId = progress.runId;
+        if (isPublishFinished(progress.status)) publishRequests.delete(slug);
+        persistUncertainPublishes();
+      } catch (_) { /* Keep the lock; only GET may be retried. */ }
+      finally {
+        clearTimeout(timeout);
+        reconcilingPublishes.delete(slug);
+      }
+    }
+
+    function isPublishActive(status) { return status === 'queued' || status === 'running'; }
+    function isPublishFinished(status) { return ['succeeded', 'failed', 'warning'].includes(status); }
+    function publishStatusText(status) {
+      return ['pending', 'queued', 'running', 'succeeded', 'failed', 'warning', 'skipped'].includes(status)
+        ? t('console.publishState.' + status) : '-';
+    }
+    function publishStepText(id) {
+      return publishStepIds.includes(id) ? t('console.publishStep.' + id) : '-';
+    }
+    function escapeAttr(value) {
+      return escapeHtml(String(value ?? '')).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // Non-blocking transient toast — replaces native alert() which freezes the
+    // entire tab (and can leave the page seemingly unresponsive if the dialog
+    // goes unnoticed). Auto-dismisses after a timeout; click to dismiss early.
+    const toastTimers = new WeakMap();
+    function showToast(message, duration = 4000) {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = message;
+      toast.role = 'status';
+      stack.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.add('is-visible'));
+      const dismiss = () => {
+        toast.classList.remove('is-visible');
+        const existing = toastTimers.get(toast);
+        if (existing) clearTimeout(existing);
+        setTimeout(() => toast.remove(), 200);
+      };
+      toast.addEventListener('click', dismiss);
+      toastTimers.set(toast, setTimeout(dismiss, duration));
+    }
+    function publishError(message) {
+      const error = document.getElementById('deployError');
+      error.textContent = message;
+      error.style.display = message ? 'block' : 'none';
+    }
+    const blockerKeys = new Map(Object.entries({
+      'Another operation is in progress for this app.': 'console.blocker.busy',
+      'Image registry build credentials are not configured.': 'console.blocker.buildCredentials',
+      'Complete the project configuration before publishing.': 'console.blocker.projectConfig',
+      'No Kubernetes node IPs are configured.': 'console.blocker.nodeIps',
+      'Confirm environment configuration before publishing.': 'console.blocker.envConfirmation',
+      'Could not read environment variable names. Check Kubernetes connectivity and permissions.': 'console.blocker.envKeys',
+    }));
+    function blockerText(raw) {
+      const key = blockerKeys.get(raw);
+      return key ? t(key) : raw;
+    }
+    function appendPublishDetails(container, rows) {
+      const list = document.createElement('dl');
+      rows.forEach(([label, value, copy]) => {
+        if (value === undefined || value === null) return;
+        const term = document.createElement('dt');
+        term.textContent = label;
+        const description = document.createElement('dd');
+        description.textContent = Array.isArray(value) ? value.join('\n') || '-' : String(value);
+        if (copy) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-ghost btn-sm';
+          button.textContent = t('common.copy');
+          button.dataset.copyUrl = String(value);
+          description.appendChild(button);
+        }
+        list.append(term, description);
+      });
+      container.appendChild(list);
+    }
+
+    function closePublishConfirmation() {
+      publishConfirmation?.controller.abort();
+      publishConfirmation = null;
+      document.getElementById('deployModal').classList.remove('active');
+      document.getElementById('deploySubmitBtn').disabled = true;
+    }
+
+    async function showPublishConfirmation(slug, mode, image = '', notice = '') {
+      if (publishRequests.has(slug) || isPublishActive(publishSummaries.get(slug)?.status)) {
+        closePublishConfirmation();
+        showPublishProgress(slug);
+        return;
+      }
+      closePublishConfirmation();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      const confirmation = { slug, mode, preview: null, baselineRunId: null, controller };
+      publishConfirmation = confirmation;
+      document.getElementById('deployForm').reset();
+      const imageInput = document.getElementById('deployImage');
+      imageInput.value = image;
+      imageInput.required = mode === 'manual';
+      document.getElementById('deployImageGroup').hidden = mode !== 'manual';
+      document.getElementById('deploySubmitBtn').disabled = true;
+      document.getElementById('publishPreview').textContent = t('console.publishLoading');
+      publishError(notice);
+      document.getElementById('deployModal').classList.add('active');
+      try {
+        const [response, statusResponse] = await Promise.all([
+          fetch(`/api/apps/${encodeURIComponent(slug)}/publish-preview?mode=${mode}`, { signal: controller.signal }),
+          fetch(`/api/apps/${encodeURIComponent(slug)}/status`, { signal: controller.signal }),
+        ]);
+        if (!response.ok || !statusResponse.ok) throw new Error(t('console.publishPreviewFailed'));
+        const [data, statusData] = await Promise.all([response.json(), statusResponse.json()]);
+        if (publishConfirmation !== confirmation) return;
+        const preview = data.preview;
+        if (!preview || preview.app?.slug !== slug || typeof preview.app.appIdentity !== 'string' || preview.mode !== mode ||
+            !Number.isInteger(preview.configRevision) || !preview.runtime || !preview.target ||
+            !Array.isArray(preview.envKeys) || !Array.isArray(preview.blockers) || !statusData.status) {
+          throw new Error(t('console.publishPreviewFailed'));
+        }
+        const progress = statusData.status.publishProgress;
+        confirmation.baselineRunId = progress?.runId || null;
+        confirmation.preview = preview;
+        const container = document.getElementById('publishPreview');
+        container.textContent = '';
+        const previewRows = [
+          [t('console.titleLabel'), preview.app.title], ['Slug', preview.app.slug],
+          [t('console.publishMode'), t(mode === 'build' ? 'console.publishBuildMode' : 'console.manualDeploy')],
+          [t('console.publishRevision'), preview.configRevision],
+          ...(mode === 'build' ? [
+            [t('console.projectGitUrl'), preview.source?.gitUrl],
+            [t('console.projectGitBranch'), preview.source?.gitBranch],
+            [t('console.projectDockerfile'), preview.source?.dockerfilePath],
+          ] : []),
+          [t('console.backendPort'), preview.runtime.port],
+          [t('console.backendHealthPath'), preview.runtime.healthPath],
+          [t('console.backendTier'), preview.runtime.tier],
+          ['CPU', preview.runtime.cpu], [t('console.publishMemory'), preview.runtime.memory],
+          [t('console.publishEnvKeys'), Array.isArray(preview.envKeys) ? preview.envKeys.join(', ') : preview.envKeys],
+          [t('console.projectBuildInfo'), preview.imageRepo ?? '-'],
+          ['Namespace', preview.target.namespace], ['Deployment', preview.target.deploymentName],
+          ['Service', preview.target.serviceName], ['NodePort', preview.target.currentNodePort ?? t('console.publishUnallocated')],
+        ];
+        const table = document.createElement('table');
+        table.className = 'publish-info-table';
+        const tbody = document.createElement('tbody');
+        for (const [label, value] of previewRows) {
+          if (value === undefined || value === null || value === '') continue;
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td');
+          td1.textContent = label;
+          const td2 = document.createElement('td');
+          td2.textContent = String(value);
+          tr.append(td1, td2);
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        container.appendChild(table);
+        if (isPublishActive(progress?.status)) {
+          publishSummaries.set(slug, { runId: progress.runId, status: progress.status });
+          confirmation.preview = null;
+          publishError(t('console.publishAlreadyRunning'));
+          return;
+        }
+        publishError([notice, ...preview.blockers].filter(Boolean).map(blockerText).join('\n'));
+        const submitBtn = document.getElementById('deploySubmitBtn');
+        submitBtn.disabled = preview.canPublish !== true || preview.blockers.length > 0;
+        submitBtn.title = submitBtn.disabled ? preview.blockers.map(blockerText).join('\n') : '';
+      } catch (_) {
+        if (publishConfirmation !== confirmation) return;
+        confirmation.preview = null;
+        document.getElementById('publishPreview').textContent = '';
+        publishError(t('console.publishPreviewFailed'));
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    window.showDeployModal = slug => showPublishConfirmation(slug, 'manual');
+    window.buildNow = slug => showPublishConfirmation(slug, 'build');
+    document.getElementById('cancelDeployBtn').addEventListener('click', closePublishConfirmation);
+    document.getElementById('reloadPublishPreviewBtn').addEventListener('click', () => {
+      const confirmation = publishConfirmation;
+      if (confirmation) showPublishConfirmation(confirmation.slug, confirmation.mode, document.getElementById('deployImage').value);
+    });
+    document.getElementById('editPublishConfigBtn').addEventListener('click', () => {
+      const confirmation = publishConfirmation;
+      if (!confirmation) return;
+      const context = { slug: confirmation.slug, mode: confirmation.mode, image: document.getElementById('deployImage').value };
+      closePublishConfirmation();
+      showProjectModal(context.slug, context);
+    });
+
+    document.getElementById('deployForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const confirmation = publishConfirmation;
+      const preview = confirmation?.preview;
+      if (!preview || preview.canPublish !== true || preview.blockers.length || publishRequests.has(confirmation.slug)) return;
+      const { slug, mode } = confirmation;
+      if (isPublishActive(publishSummaries.get(slug)?.status)) {
+        closePublishConfirmation();
+        showPublishProgress(slug);
+        return;
+      }
+      const image = document.getElementById('deployImage').value.trim();
+      if (mode === 'manual' && !image) return;
+      const request = { state: 'submitting', appIdentity: preview.app.appIdentity, image, mode, revision: preview.configRevision, baselineRunId: confirmation.baselineRunId, runId: null };
+      publishRequests.set(slug, request); // Synchronous lock before any await.
+      persistUncertainPublishes();
+      closePublishConfirmation();
+      showPublishProgress(slug);
+      // Ensure the list keeps polling even if the panel is hidden immediately.
+      if (!backendPollTimer) backendPollTimer = setInterval(loadApps, 2000);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20000);
+      try {
+        const body = { expectedConfigRevision: preview.configRevision };
+        if (mode === 'manual') body.image = image;
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/${mode === 'build' ? 'builds' : 'deployments'}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body), signal: controller.signal,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 202 && typeof data.runId === 'string' && data.runId) {
+          request.state = 'accepted';
+          request.runId = data.runId;
+          persistUncertainPublishes();
+          if (publishView?.slug === slug && publishView.request === request) {
+            // Restart the view to invalidate a status GET sent before acceptance.
+            showPublishProgress(slug, data.runId);
+          }
+          loadApps();
+          loadQuota();
+        } else if (response.status >= 400 && response.status < 500 && response.status !== 408) {
+          publishRequests.delete(slug);
+          persistUncertainPublishes();
+          if (publishView?.slug === slug && publishView.request === request) {
+            closePublishProgress();
+            // A conflict always requires a fresh preview and another user click.
+            if (response.status === 409) publishSummaries.delete(slug);
+            showPublishConfirmation(slug, mode, image,
+              response.status === 409 ? t('console.publishConflict') : data.error || t('console.deployFailed'));
+          } else {
+            showAppsNotice(response.status === 409 ? t('console.publishConflict') : t('console.deployFailed'), 'error');
+          }
+        } else {
+          throw new Error('Uncertain publish response');
+        }
+      } catch (_) {
+        request.state = 'uncertain';
+        persistUncertainPublishes();
+        if (publishView?.slug === slug && publishView.request === request) showPublishProgress(slug);
+        else {
+          showAppsNotice(t('console.publishUncertain'), 'error');
+          reconcileUncertainPublish(slug, request);
+        }
+        // Never automatically repeat a POST, including after timeout or reload.
+      } finally {
+        clearTimeout(timeout);
+      }
+    });
+
+    function closePublishProgress() {
+      if (publishView) {
+        clearTimeout(publishView.timer);
+        publishView.controller?.abort();
+      }
+      publishView = null;
+      document.getElementById('publishProgressModal').classList.remove('active');
+    }
+
+    function showPublishProgress(slug, runId) {
+      closePublishProgress();
+      const request = publishRequests.get(slug);
+      const view = { slug, request, runId: runId || request?.runId || (request ? null : publishSummaries.get(slug)?.runId) || null, timer: null, controller: null };
+      publishView = view;
+      document.getElementById('publishProgressApp').textContent = slug;
+      document.getElementById('publishProgressBody').textContent = '';
+      document.getElementById('publishProgressMessage').textContent = t('console.publishLoading');
+      document.getElementById('reviewPublishAgainBtn').hidden = request?.state !== 'uncertain';
+      document.getElementById('reviewPublishAgainBtn').disabled = false;
+      document.getElementById('publishProgressModal').classList.add('active');
+      pollPublishProgress(view);
+    }
+
+    async function pollPublishProgress(view) {
+      if (publishView !== view) return;
+      let repeat = true;
+      const controller = new AbortController();
+      view.controller = controller;
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      const message = document.getElementById('publishProgressMessage');
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(view.slug)}/status`, { signal: controller.signal });
+        if (!response.ok) throw new Error('Status unavailable');
+        const data = await response.json();
+        if (publishView !== view) return;
+        const progress = data.status?.publishProgress;
+        const request = publishRequests.get(view.slug);
+        if (request && request.state !== 'accepted') {
+          // A previous run must never be mistaken for this uncertain submission.
+          if (request.state === 'submitting' || !progress || progress.runId === request.baselineRunId ||
+              progress.mode !== request.mode || progress.configRevision !== request.revision) {
+            message.textContent = t(request.state === 'submitting' ? 'console.publishSubmitting' : 'console.publishUncertain');
+            return;
+          }
+          request.state = 'accepted';
+          request.runId = progress.runId;
+          view.runId = progress.runId;
+          persistUncertainPublishes();
+        }
+        if (!view.runId && request?.state === 'accepted' && !view.latest) view.runId = request.runId;
+        if (!progress || typeof progress.runId !== 'string') {
+          message.textContent = t('console.publishNoProgress');
+          return;
+        }
+        if (view.runId && progress.runId !== view.runId) {
+          message.textContent = t('console.publishRunChanged');
+          repeat = false;
+          return;
+        }
+        view.runId = progress.runId;
+        if (view.progress && Date.parse(progress.updatedAt) < Date.parse(view.progress.updatedAt)) return;
+        view.progress = progress;
+        rememberPublishNodePort(view.slug, progress);
+        document.getElementById('reviewPublishAgainBtn').hidden = true;
+        message.textContent = '';
+        renderPublishProgress(progress);
+        if (request?.state === 'accepted' && view.latest) request.runId = progress.runId;
+        if (request?.runId === progress.runId && isPublishFinished(progress.status)) publishRequests.delete(view.slug);
+        repeat = isPublishActive(progress.status) || progress.status === 'warning';
+      } catch (_) {
+        if (publishView === view) message.textContent = t('console.publishStatusFailed');
+      } finally {
+        clearTimeout(timeout);
+        if (publishView === view && repeat) view.timer = setTimeout(() => pollPublishProgress(view), 2000);
+      }
+    }
+
+    function renderPublishProgress(progress, target) {
+      const container = target || document.getElementById('publishProgressBody');
+      container.textContent = '';
+      const steps = (Array.isArray(progress.steps) ? progress.steps : []).filter(step => publishStepIds.includes(step.id));
+      const result = progress.result || {};
+      const doneCount = steps.filter(s => s.status === 'succeeded').length;
+      const skippedCount = steps.filter(s => s.status === 'skipped').length;
+      const runningStep = steps.find(s => s.status === 'running');
+      const failedStep = steps.find(s => s.status === 'failed');
+
+      // 1) Current step highlight bar (top, prominent).
+      const bar = document.createElement('div');
+      bar.className = 'publish-current-step';
+      let barText, barCount;
+      if (progress.status === 'succeeded') {
+        bar.classList.add('is-done');
+        barText = t('console.publishSuccess');
+        barCount = `${doneCount}/${steps.length}`;
+      } else if (progress.status === 'failed') {
+        bar.classList.add('is-failed');
+        barText = failedStep ? `${t('console.publishFailedTitle')} · ${publishStepText(failedStep.id)}` : t('console.publishFailedTitle');
+        barCount = `${doneCount}/${steps.length}`;
+      } else if (progress.status === 'warning') {
+        bar.classList.add('is-warning');
+        barText = t('console.publishWarningTitle');
+        barCount = `${doneCount}/${steps.length}`;
+      } else if (runningStep) {
+        barText = `${t('console.publishCurrentStep')}: ${publishStepText(runningStep.id)}`;
+        barCount = `${doneCount}/${steps.length}`;
+      } else if (progress.status === 'queued' || progress.status === 'pending') {
+        barText = publishStatusText(progress.status);
+        barCount = `${doneCount}/${steps.length}`;
+      } else {
+        barText = publishStatusText(progress.status);
+        barCount = `${doneCount}/${steps.length}`;
+      }
+      const dot = document.createElement('span');
+      dot.className = 'step-dot';
+      bar.appendChild(dot);
+      const label = document.createElement('span');
+      label.textContent = barText;
+      bar.appendChild(label);
+      const countSpan = document.createElement('span');
+      countSpan.className = 'step-count';
+      countSpan.textContent = barCount;
+      bar.appendChild(countSpan);
+      container.appendChild(bar);
+
+      // 2) Step table.
+      const table = document.createElement('table');
+      table.className = 'publish-step-table';
+      const thead = document.createElement('thead');
+      thead.innerHTML = `<tr><th></th><th>${t('console.publishColStep')}</th><th>${t('console.publishColStatus')}</th><th style="text-align:right">${t('console.publishColDuration')}</th></tr>`;
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      const stepIcons = { succeeded: '✓', failed: '✕', running: '●', skipped: '–', pending: '○' };
+      steps.forEach(step => {
+        const tr = document.createElement('tr');
+        if (step.status === 'running') tr.className = 'is-running';
+        const iconTd = document.createElement('td');
+        const icon = document.createElement('span');
+        icon.className = 'step-icon step-icon-' + step.status;
+        icon.textContent = stepIcons[step.status] || '○';
+        iconTd.appendChild(icon);
+        tr.appendChild(iconTd);
+        const nameTd = document.createElement('td');
+        nameTd.textContent = publishStepText(step.id);
+        tr.appendChild(nameTd);
+        const statusTd = document.createElement('td');
+        statusTd.textContent = publishStatusText(step.status);
+        statusTd.style.color = step.status === 'failed' ? 'var(--color-obsidian)' : (step.status === 'succeeded' ? 'var(--color-charcoal)' : (step.status === 'running' ? 'var(--color-obsidian)' : ''));
+        if (step.status === 'failed') statusTd.style.fontWeight = '600';
+        tr.appendChild(statusTd);
+        const timeTd = document.createElement('td');
+        timeTd.style.whiteSpace = 'nowrap';
+        timeTd.style.textAlign = 'right';
+        if (step.startedAt) {
+          const end = step.finishedAt ? Date.parse(step.finishedAt) : Date.now();
+          const seconds = Math.max(0, Math.floor((end - Date.parse(step.startedAt)) / 1000));
+          if (Number.isFinite(seconds)) timeTd.textContent = t('console.publishSeconds').replace('{seconds}', seconds);
+        }
+        tr.appendChild(timeTd);
+        tbody.appendChild(tr);
+        // Step log (inline below the row, spanning all columns).
+        const logText = typeof step.log === 'string' && step.log
+          ? step.log
+          : (step.id === 'build' && typeof progress.buildLog === 'string' && progress.buildLog ? progress.buildLog : '');
+        if (logText) {
+          const logTr = document.createElement('tr');
+          logTr.className = 'is-running';
+          const logTd = document.createElement('td');
+          logTd.colSpan = 4;
+          logTd.style.padding = '0 12px 10px';
+          const pre = document.createElement('pre');
+          pre.className = 'step-log';
+          pre.textContent = logText;
+          logTd.appendChild(pre);
+          logTr.appendChild(logTd);
+          tbody.appendChild(logTr);
+          requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+        }
+      });
+      table.appendChild(tbody);
+      container.appendChild(table);
+
+      // 3) Error detail (if failed).
+      if (progress.error) {
+        const error = document.createElement('p');
+        error.className = 'deployment-failure';
+        error.textContent = [publishStepText(progress.error.stage), progress.error.code, progress.error.message].filter(Boolean).join(' · ');
+        container.appendChild(error);
+      }
+
+      // 4) Result banner (right after steps, before deployment info).
+      if (progress.status === 'succeeded' || progress.status === 'failed' || progress.status === 'warning') {
+        const banner = document.createElement('div');
+        if (progress.status === 'succeeded') {
+          banner.className = 'publish-banner publish-banner-success';
+          banner.innerHTML = `<strong>${t('console.publishSuccess')}</strong>`;
+          if (result.siteUrl) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishVisitUrl')}: <a href="${escapeHtml(result.siteUrl)}" target="_blank" rel="noopener">${escapeHtml(result.siteUrl)}</a></p>`;
+          }
+          if (result.nodePort) {
+            const ips = (Array.isArray(result.nodeAddresses) ? result.nodeAddresses : []).join(', ');
+            banner.innerHTML += `<p class="banner-detail">NodePort: ${escapeHtml(String(result.nodePort))}${ips ? ' (' + escapeHtml(ips) + ')' : ''}</p>`;
+          }
+        } else if (progress.status === 'failed') {
+          banner.className = 'publish-banner publish-banner-failed';
+          banner.innerHTML = `<strong>${t('console.publishFailedTitle')}</strong>`;
+          if (failedStep) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishFailStep')}: ${escapeHtml(publishStepText(failedStep.id))}</p>`;
+          }
+          if (progress.error?.message) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishFailReason')}: ${escapeHtml(progress.error.message)}</p>`;
+          }
+        } else {
+          banner.className = 'publish-banner publish-banner-warning';
+          banner.innerHTML = `<strong>${t('console.publishWarningTitle')}</strong>`;
+          if (result.siteUrl) {
+            banner.innerHTML += `<p class="banner-detail">${t('console.publishVisitUrl')}: ${escapeHtml(result.siteUrl)}</p>`;
+          }
+        }
+        container.appendChild(banner);
+      }
+
+      // 5) Deployment info table (merged: run meta + result details).
+      const infoTitle = document.createElement('p');
+      infoTitle.className = 'publish-info-section-title';
+      infoTitle.textContent = t('console.publishDeployInfo');
+      container.appendChild(infoTitle);
+      const infoRows = [
+        [t('console.publishCurrentStep') + ' / Run ID', progress.runId],
+        [t('console.publishMode'), t(progress.mode === 'manual' ? 'console.manualDeploy' : 'console.publishBuildMode')],
+        [t('console.deploymentLabel'), result.deploymentNumber],
+        [t('console.backendImage'), result.imageRef],
+        ['Image digest', result.imageDigest],
+        ['Git commit', result.gitCommit],
+        ['Namespace', result.namespace],
+        ['Deployment', result.deploymentName],
+        ['Service', result.serviceName],
+        [t('console.backendPort'), result.containerPort],
+        ['NodePort', result.nodePort],
+        [t('console.siteUrl'), result.siteUrl],
+      ];
+      const addrRows = Array.isArray(result.nodeAddresses)
+        ? result.nodeAddresses.map(a => ['IP:NodePort', String(a)])
+        : [];
+      const infoTable = document.createElement('table');
+      infoTable.className = 'publish-info-table';
+      const infoTbody = document.createElement('tbody');
+      for (const [label, value] of [...infoRows, ...addrRows]) {
+        if (value === undefined || value === null || value === '') continue;
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td');
+        td1.textContent = label;
+        const td2 = document.createElement('td');
+        td2.textContent = String(value);
+        tr.append(td1, td2);
+        infoTbody.appendChild(tr);
+      }
+      infoTable.appendChild(infoTbody);
+      container.appendChild(infoTable);
+    }
+
+    document.getElementById('reviewPublishAgainBtn').addEventListener('click', async () => {
+      const view = publishView;
+      const request = view && publishRequests.get(view.slug);
+      if (!view || request?.state !== 'uncertain') return;
+      const button = document.getElementById('reviewPublishAgainBtn');
+      button.disabled = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(view.slug)}/publish-preview?mode=${request.mode}`, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const { preview } = await response.json();
+        const statusResponse = await fetch(`/api/apps/${encodeURIComponent(view.slug)}/status`, { signal: controller.signal });
+        if (!statusResponse.ok) throw new Error();
+        const data = await statusResponse.json();
+        if (publishView !== view || publishRequests.get(view.slug) !== request) return;
+        if (!data.status || !preview || preview.app?.slug !== view.slug || preview.app.appIdentity !== request.appIdentity) throw new Error();
+        const progress = data.status.publishProgress;
+        if (progress && (isPublishActive(progress.status) || progress.runId !== request.baselineRunId)) {
+          publishRequests.delete(view.slug);
+          persistUncertainPublishes();
+          publishSummaries.set(view.slug, { runId: progress.runId, status: progress.status });
+          showPublishProgress(view.slug, progress.runId);
+          return;
+        }
+        if (preview.canPublish !== true || !Array.isArray(preview.blockers) || preview.blockers.length) {
+          document.getElementById('publishProgressMessage').textContent = t('console.publishReviewBlocked');
+          return;
+        }
+        publishRequests.delete(view.slug);
+        persistUncertainPublishes();
+        publishSummaries.delete(view.slug);
+        closePublishProgress();
+        await showPublishConfirmation(view.slug, request.mode, request.image || '', t('console.publishReviewNotice'));
+      } catch (_) {
+        if (publishView === view) document.getElementById('publishProgressMessage').textContent = t('console.publishStatusFailed');
+      } finally {
+        clearTimeout(timeout);
+        button.disabled = false;
+      }
+    });
+    document.getElementById('closePublishProgressBtn').addEventListener('click', closePublishProgress);
+    document.getElementById('latestPublishBtn').addEventListener('click', () => {
+      if (!publishView) return;
+      const slug = publishView.slug;
+      // Explicitly choosing latest allows a different run, without dropping locks.
+      showPublishProgress(slug);
+      if (publishView.request?.state !== 'submitting' && publishView.request?.state !== 'uncertain') {
+        publishView.runId = null;
+        publishView.latest = true;
+      }
+    });
+    document.getElementById('deployModal').addEventListener('click', event => {
+      if (event.target === event.currentTarget) closePublishConfirmation();
+    });
+    document.getElementById('publishProgressModal').addEventListener('click', event => {
+      if (event.target === event.currentTarget) closePublishProgress();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        if (document.getElementById('logsModal').classList.contains('active')) closeLogsModal();
+        else if (publishView) closePublishProgress();
+        else if (publishConfirmation) closePublishConfirmation();
+      }
+    });
+    document.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || button.disabled) return;
+      if (button.dataset.publishBuild !== undefined) buildNow(button.dataset.publishBuild);
+      if (button.dataset.publishManual !== undefined) showDeployModal(button.dataset.publishManual);
+      if (button.dataset.backendProject !== undefined) showProjectModal(button.dataset.backendProject);
+      if (button.dataset.backendHistory !== undefined) toggleBackendDeployments(button.dataset.backendHistory);
+      if (button.dataset.backendLogs !== undefined) showAppLogs(button.dataset.backendLogs, button);
+      if (button.dataset.backendAction !== undefined) backendAction(button.dataset.backendSlug, button.dataset.backendAction, button);
+      if (button.dataset.backendRename !== undefined) showRenameModal(button.dataset.backendRename, button.dataset.backendTitle, 'backend');
+      if (button.dataset.backendDelete !== undefined) showDeleteModal(button.dataset.backendDelete, button.dataset.backendTitle, 'backend');
+      if (button.dataset.copyUrl !== undefined) copyUrl(button.dataset.copyUrl, button);
+    });
+
+    let currentProjectSlug = null;
+    let projectGeneration = 0;
+    let projectReady = false;
+    let projectSaving = false;
+    let projectEnvNeedsConfirmation = false;
+
+    function projectEnvToText(env) {
+      return Object.entries(env || {})
+        .map(([key, value]) => `${key}=${value}`)
+        .join('\n');
+    }
+
+    function clearProjectBranches() {
+      const list = document.getElementById('projectBranches');
+      list.innerHTML = '';
+      list.classList.remove('active');
+    }
+
+    function renderProjectBranches(branches, selected) {
+      const list = document.getElementById('projectBranches');
+      clearProjectBranches();
+      if (!branches.length) return;
+
+      const current = selected || document.getElementById('projectGitBranch').value.trim();
+      branches.forEach(branch => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'branch-chip' + (branch === current ? ' selected' : '');
+        chip.textContent = branch;
+        chip.addEventListener('click', () => {
+          document.getElementById('projectGitBranch').value = branch;
+          list.querySelectorAll('.branch-chip').forEach(item => {
+            item.classList.toggle('selected', item === chip);
+          });
+        });
+        list.appendChild(chip);
+      });
+      list.classList.add('active');
+    }
+
+    function closeProjectModal() {
+      document.getElementById('projectModal').classList.remove('active');
+      currentProjectSlug = null;
+      projectGeneration++;
+      projectReady = false;
+      const context = projectPublishReturn;
+      projectPublishReturn = null;
+      if (context) showPublishConfirmation(context.slug, context.mode, context.image);
+    }
+
+    window.showProjectModal = async function(slug, publishReturn = null) {
+      const generation = ++projectGeneration;
+      currentProjectSlug = slug;
+      projectPublishReturn = publishReturn;
+      projectReady = false;
+      projectSaving = false;
+      document.querySelector('#projectForm button[type="submit"]').disabled = true;
+      document.getElementById('projectError').style.display = 'none';
+      document.getElementById('projectForm').reset();
+      document.getElementById('projectEnv').value = '';
+      projectEnvNeedsConfirmation = false;
+      document.getElementById('projectEnvConfirmationGroup').hidden = true;
+      document.getElementById('projectEnvConfirmation').checked = false;
+      document.getElementById('projectEnvConfirmation').required = false;
+      document.getElementById('validateGitStatus').textContent = '';
+      document.getElementById('projectEnvSecret').textContent = '';
+      clearProjectBranches();
+      document.getElementById('projectModal').classList.add('active');
+
+      try {
+        const response = await fetch(`/api/apps/${slug}/project-config`);
+        const data = await response.json().catch(() => ({}));
+        if (generation !== projectGeneration || currentProjectSlug !== slug) return;
+        if (!response.ok) {
+          showProjectError(data.error || t('console.projectLoadFailed'));
+          return;
+        }
+        const config = data.config || {};
+        if (config.envError) {
+          showProjectError(t('console.projectEnvLoadFailed'));
+          return;
+        }
+        projectEnvNeedsConfirmation = config.envNeedsConfirmation === true;
+        document.getElementById('projectEnvConfirmationGroup').hidden = !projectEnvNeedsConfirmation;
+        document.getElementById('projectEnvConfirmation').required = projectEnvNeedsConfirmation;
+        document.getElementById('projectGitUrl').value = config.gitUrl || '';
+        document.getElementById('projectGitUsername').value = config.gitUsername || '';
+        document.getElementById('projectGitPassword').value = config.gitPassword || '';
+        document.getElementById('projectGitBranch').value = config.gitBranch || 'main';
+        document.getElementById('projectDockerfile').value = config.dockerfilePath || 'Dockerfile';
+        document.getElementById('projectPort').value = config.port || 8080;
+        document.getElementById('projectEnv').value = projectEnvToText(config.env);
+        document.getElementById('projectEnvSecret').textContent = config.envSecretName
+          ? `Secret: ${config.envSecretName}`
+          : '';
+        document.getElementById('projectPasswordHint').textContent = config.gitPassword
+          ? ''
+          : t('console.projectPasswordHint');
+
+        const build = data.build || {};
+        const info = document.getElementById('projectBuildInfo');
+        info.textContent = build.enabled
+          ? `${t('console.projectBuildInfo')}${build.imageRepo || '-'}`
+          : t('console.projectBuildDisabled');
+        projectReady = true;
+        document.querySelector('#projectForm button[type="submit"]').disabled = false;
+      } catch (error) {
+        if (generation === projectGeneration) showProjectError(t('common.networkError'));
+      }
+    };
+
+    function showProjectError(message) {
+      const errorDiv = document.getElementById('projectError');
+      errorDiv.textContent = message;
+      errorDiv.style.display = 'block';
+    }
+
+    document.getElementById('cancelProjectBtn').addEventListener('click', closeProjectModal);
+
+    document.getElementById('projectModal').addEventListener('click', (event) => {
+      if (event.target === event.currentTarget) closeProjectModal();
+    });
+
+    function readProjectForm() {
+      return {
+        gitUrl: document.getElementById('projectGitUrl').value.trim(),
+        gitUsername: document.getElementById('projectGitUsername').value.trim(),
+        gitPassword: document.getElementById('projectGitPassword').value,
+        gitBranch: document.getElementById('projectGitBranch').value.trim() || 'main',
+        dockerfilePath: document.getElementById('projectDockerfile').value.trim() || 'Dockerfile',
+        port: Number(document.getElementById('projectPort').value),
+        envText: document.getElementById('projectEnv').value,
+      };
+    }
+
+    document.getElementById('validateGitBtn').addEventListener('click', async () => {
+      if (!currentProjectSlug || !projectReady) return;
+      const slug = currentProjectSlug;
+      const generation = projectGeneration;
+
+      const statusEl = document.getElementById('validateGitStatus');
+      const form = readProjectForm();
+      if (!form.gitUrl) {
+        statusEl.textContent = t('console.projectGitUrlRequired');
+        return;
+      }
+
+      document.getElementById('projectError').style.display = 'none';
+      statusEl.textContent = t('console.projectValidating');
+      clearProjectBranches();
+      try {
+        const body = { gitUrl: form.gitUrl };
+        if (form.gitUsername) {
+          body.gitUsername = form.gitUsername;
+          body.gitPassword = form.gitPassword;
+        }
+        const response = await fetch(`/api/apps/${slug}/git/validate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (generation !== projectGeneration || currentProjectSlug !== slug) return;
+        if (!response.ok) {
+          statusEl.textContent = data.error || t('console.projectValidateFailed');
+          return;
+        }
+        const branches = Array.isArray(data.branches) ? data.branches : [];
+        statusEl.textContent = branches.length
+          ? t('console.projectValidateOk').replace('{count}', String(branches.length))
+          : t('console.projectNoBranches');
+        renderProjectBranches(branches, form.gitBranch);
+      } catch (error) {
+        if (generation === projectGeneration) statusEl.textContent = t('common.networkError');
+      }
+    });
+
+    document.getElementById('projectForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!currentProjectSlug || !projectReady || projectSaving) return;
+      const slug = currentProjectSlug;
+      const generation = projectGeneration;
+
+      document.getElementById('projectError').style.display = 'none';
+
+      const form = readProjectForm();
+      if (projectEnvNeedsConfirmation && !document.getElementById('projectEnvConfirmation').checked) {
+        showProjectError(t('console.projectEnvConfirmationRequired'));
+        return;
+      }
+      const env = {};
+      for (const rawLine of form.envText.split('\n')) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const index = line.indexOf('=');
+        if (index <= 0) {
+          showProjectError(t('console.backendEnvInvalid'));
+          return;
+        }
+        env[line.slice(0, index).trim()] = line.slice(index + 1).trim();
+      }
+
+      const body = {
+        gitUrl: form.gitUrl,
+        gitUsername: form.gitUsername,
+        gitBranch: form.gitBranch,
+        dockerfilePath: form.dockerfilePath,
+        port: form.port,
+        env,
+      };
+      if (projectEnvNeedsConfirmation) body.envConfirmation = true;
+      if (form.gitPassword) body.gitPassword = form.gitPassword;
+
+      projectSaving = true;
+      document.querySelector('#projectForm button[type="submit"]').disabled = true;
+      try {
+        const response = await fetch(`/api/apps/${slug}/project-config`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (generation !== projectGeneration || currentProjectSlug !== slug) return;
+        if (!response.ok) {
+          showProjectError(data.error || t('console.projectSaveFailed'));
+          return;
+        }
+        closeProjectModal();
+        showAppsNotice(t('console.projectSaved'));
+        await loadApps();
+      } catch (error) {
+        if (generation === projectGeneration) showProjectError(t('common.networkError'));
+      } finally {
+        if (generation === projectGeneration) {
+          projectSaving = false;
+          document.querySelector('#projectForm button[type="submit"]').disabled = !projectReady;
+        }
+      }
+    });
+
+    let appsNoticeTimer = null;
+
+    function showAppsNotice(message, type) {
+      const notice = document.getElementById('appsNotice');
+      notice.textContent = message;
+      notice.className = 'apps-notice' + (type === 'error' ? ' error' : '');
+      notice.style.display = 'block';
+      if (appsNoticeTimer) clearTimeout(appsNoticeTimer);
+      appsNoticeTimer = setTimeout(() => {
+        notice.style.display = 'none';
+        appsNoticeTimer = null;
+      }, 8000);
+    }
+
+    window.backendAction = async function(slug, action, button) {
+      if (button?.disabled) return;
+      const original = button?.textContent;
+      if (button) { button.disabled = true; button.textContent = '…'; }
+      const restore = () => { if (button) { button.disabled = false; button.textContent = original; } };
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      try {
+        const response = await fetch(`/api/apps/${slug}/${action}`, { method: 'POST', signal: controller.signal });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          showToast(blockerText(data.error || t('console.actionFailed')));
+          restore();
+          return;
+        }
+        await loadApps();
+        restore();
+      } catch (error) {
+        showToast(t('common.networkError'));
+        restore();
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+
+    const openDeployments = new Set();
+    const deploymentsCache = new Map();
+
+    window.toggleBackendDeployments = async function(slug) {
+      const section = document.getElementById(`deployments-${slug}`);
+      if (section.classList.contains('active')) {
+        section.classList.remove('active');
+        openDeployments.delete(slug);
+        return;
+      }
+      section.classList.add('active');
+      openDeployments.add(slug);
+      await loadBackendDeployments(slug);
+    };
+
+    function deploymentStatusClass(status) {
+      if (status === 'ready') return 'running';
+      if (status === 'failed') return 'failed';
+      if (status === 'queued' || status === 'deploying') return 'deploying';
+      return 'stopped';
+    }
+
+    async function loadBackendDeployments(slug) {
+      const section = document.getElementById(`deployments-${slug}`);
+      try {
+        const [deploymentsResponse, appsResponse] = await Promise.all([
+          fetch(`/api/apps/${slug}/deployments`),
+          fetch('/api/apps'),
+        ]);
+        const data = await deploymentsResponse.json();
+        const appsData = await appsResponse.json();
+        const app = (appsData.apps || []).find(item => item.slug === slug);
+        const activeId = app ? app.activeDeploymentId : null;
+
+        if (!data.deployments || data.deployments.length === 0) {
+          section.innerHTML = `<div class="empty-state">${t('console.noDeployments')}</div>`;
+          deploymentsCache.set(slug, section.innerHTML);
+          return;
+        }
+
+        section.innerHTML = data.deployments.map(deployment => `
+          <div class="version-item ${deployment.id === activeId ? 'active' : ''}">
+            <div class="version-info">
+              <h4>
+                ${t('console.deploymentLabel')} #${deployment.deploymentNumber}
+                <span class="status-pill status-${deploymentStatusClass(deployment.status)}">${t('console.deploymentStatus.' + deploymentStatusClass(deployment.status))}</span>
+                ${deployment.id === activeId ? `<span class="badge">${t('console.current')}</span>` : ''}
+              </h4>
+              <p>${new Date(deployment.createdAt).toLocaleString(i18n.locale())}</p>
+              <p class="backend-meta">${escapeHtml(deployment.imageRef)}</p>
+              ${deployment.failureReason ? `<p class="deployment-failure">${escapeHtml(deployment.failureReason)}</p>` : ''}
+            </div>
+            <div class="app-actions">
+              <button class="btn btn-ghost btn-sm" onclick="showDeployLogModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.deploymentLogs')}</button>
+              ${(deployment.status === 'ready' || deployment.status === 'superseded') && deployment.id !== activeId
+                ? `<button class="btn btn-warning btn-sm" onclick="showBackendRollbackModal('${escapeHtml(slug)}', ${deployment.deploymentNumber})">${t('console.rollback')}</button>`
+                : ''}
+            </div>
+          </div>
+        `).join('');
+        deploymentsCache.set(slug, section.innerHTML);
+      } catch (error) {
+        section.innerHTML = `<div class="empty-state">${t('console.loadFailed')}</div>`;
+      }
+    }
+
+    let logsEventSource = null;
+
+    // Open the live log stream for the app's current active deployment.
+    // Resolves the deployment number from the API so the button does not
+    // depend on the list response carrying an extra field.
+    window.showAppLogs = async function(slug, button) {
+      if (button?.disabled) return;
+      const original = button?.textContent;
+      if (button) { button.disabled = true; button.textContent = '…'; }
+      const restore = () => { if (button) { button.disabled = false; button.textContent = original; } };
+      try {
+        const [statusRes, depsRes] = await Promise.all([
+          fetch(`/api/apps/${encodeURIComponent(slug)}/status`),
+          fetch(`/api/apps/${encodeURIComponent(slug)}/deployments`),
+        ]);
+        const statusData = statusRes.ok ? await statusRes.json() : null;
+        const activeId = statusData?.status?.activeDeploymentId ?? null;
+        const depsData = depsRes.ok ? await depsRes.json() : null;
+        const deployments = depsData?.deployments ?? [];
+        const target = activeId != null ? deployments.find(d => d.id === activeId) : null;
+        const deployment = target ?? deployments[0];
+        restore();
+        if (!deployment) {
+          showToast(t('console.containerLogsUnavailable'));
+          return;
+        }
+        showLogsModal(slug, deployment.deploymentNumber);
+      } catch (error) {
+        restore();
+        showToast(t('common.networkError'));
+      }
+    };
+
+    function setLogsStatus(key, cls) {
+      const status = document.getElementById('logsStatus');
+      status.textContent = t(key);
+      status.className = 'logs-status' + (cls ? ' ' + cls : '');
+    }
+
+    function appendLogLine(line) {
+      const output = document.getElementById('logOutput');
+      output.appendChild(document.createTextNode(line + '\n'));
+      // Cap retained lines to prevent unbounded growth.
+      while (output.childNodes.length > 2000) output.removeChild(output.firstChild);
+      // Auto-scroll only when the user is already near the bottom.
+      const nearBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 40;
+      if (nearBottom) output.scrollTop = output.scrollHeight;
+    }
+
+    window.showLogsModal = async function(slug, deploymentNumber) {
+      closeLogsModal();
+      document.getElementById('logsTitle').textContent =
+        `${t('console.logs')} · ${t('console.deploymentLabel')} #${deploymentNumber}`;
+      const output = document.getElementById('logOutput');
+      output.textContent = '';
+      document.getElementById('logsError').style.display = 'none';
+      setLogsStatus('console.backendLogsConnecting', '');
+      document.getElementById('logsModal').classList.add('active');
+
+      // Live container log stream via SSE.
+      const url = `/api/apps/${slug}/deployments/${deploymentNumber}/logs?follow=1&tail=200`;
+      let errored = false;
+      try {
+        const source = new EventSource(url);
+        logsEventSource = source;
+        source.onopen = () => { if (!errored) setLogsStatus('console.backendLogsLive', 'is-live'); };
+        source.onmessage = (ev) => {
+          errored = false;
+          try { appendLogLine(JSON.parse(ev.data)); }
+          catch (_) { appendLogLine(ev.data); }
+        };
+        source.onerror = () => {
+          if (output.textContent === '') {
+            output.textContent = t('console.containerLogsUnavailable');
+          }
+          setLogsStatus('console.backendLogsDisconnected', 'is-error');
+          errored = true;
+        };
+      } catch (_) {
+        output.textContent = t('console.containerLogsUnavailable');
+        setLogsStatus('console.backendLogsDisconnected', 'is-error');
+      }
+    };
+
+    function closeLogsModal() {
+      if (logsEventSource) {
+        logsEventSource.close();
+        logsEventSource = null;
+      }
+      document.getElementById('logsModal').classList.remove('active');
+    }
+
+    document.getElementById('closeLogsBtn').addEventListener('click', closeLogsModal);
+    document.getElementById('logsModal').addEventListener('click', (event) => {
+      if (event.target.id === 'logsModal') closeLogsModal();
+    });
+
+    // Deployment process log modal — shows the publish progress steps and build log
+    // for a specific deployment, not the live container logs.
+    window.showDeployLogModal = async function(slug, deploymentNumber) {
+      const modal = document.getElementById('deployLogModal');
+      const title = document.getElementById('deployLogTitle');
+      const body = document.getElementById('deployProgressBody');
+      title.textContent = `${t('console.deploymentLogs')} · ${t('console.deploymentLabel')} #${deploymentNumber}`;
+      body.textContent = '';
+      modal.classList.add('active');
+
+      try {
+        const response = await fetch(`/api/apps/${encodeURIComponent(slug)}/deployments/${deploymentNumber}/publish-progress`);
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.progress) {
+          body.innerHTML = `<div class="empty-state">${t('console.deploymentProcessLogUnavailable')}</div>`;
+          return;
+        }
+        renderDeployProcessLog(data.progress, body);
+      } catch (error) {
+        body.innerHTML = `<div class="empty-state">${t('common.networkError')}</div>`;
+      }
+    };
+
+    function renderDeployProcessLog(progress, container) {
+      container.textContent = '';
+      const steps = (Array.isArray(progress.steps) ? progress.steps : []).filter(step => publishStepIds.includes(step.id));
+      const result = progress.result || {};
+
+      // Step table.
+      const table = document.createElement('table');
+      table.className = 'publish-step-table';
+      const thead = document.createElement('thead');
+      thead.innerHTML = `<tr><th></th><th>${t('console.publishColStep')}</th><th>${t('console.publishColStatus')}</th><th style="text-align:right">${t('console.publishColDuration')}</th></tr>`;
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      const stepIcons = { succeeded: '✓', failed: '✕', running: '●', skipped: '–', pending: '○' };
+      steps.forEach(step => {
+        const tr = document.createElement('tr');
+        if (step.status === 'running') tr.className = 'is-running';
+        const iconTd = document.createElement('td');
+        const icon = document.createElement('span');
+        icon.className = 'step-icon step-icon-' + step.status;
+        icon.textContent = stepIcons[step.status] || '○';
+        iconTd.appendChild(icon);
+        tr.appendChild(iconTd);
+        const nameTd = document.createElement('td');
+        nameTd.textContent = publishStepText(step.id);
+        tr.appendChild(nameTd);
+        const statusTd = document.createElement('td');
+        statusTd.textContent = publishStatusText(step.status);
+        tr.appendChild(statusTd);
+        const timeTd = document.createElement('td');
+        timeTd.style.whiteSpace = 'nowrap';
+        timeTd.style.textAlign = 'right';
+        if (step.startedAt) {
+          const end = step.finishedAt ? Date.parse(step.finishedAt) : Date.now();
+          const seconds = Math.max(0, Math.floor((end - Date.parse(step.startedAt)) / 1000));
+          if (Number.isFinite(seconds)) timeTd.textContent = t('console.publishSeconds').replace('{seconds}', seconds);
+        }
+        tr.appendChild(timeTd);
+        tbody.appendChild(tr);
+        // Step log (inline below the row).
+        const logText = typeof step.log === 'string' && step.log
+          ? step.log
+          : (step.id === 'build' && typeof progress.buildLog === 'string' && progress.buildLog ? progress.buildLog : '');
+        if (logText) {
+          const logTr = document.createElement('tr');
+          logTr.className = 'is-running';
+          const logTd = document.createElement('td');
+          logTd.colSpan = 4;
+          logTd.style.padding = '0 12px 10px';
+          const pre = document.createElement('pre');
+          pre.className = 'step-log';
+          pre.textContent = logText;
+          logTd.appendChild(pre);
+          logTr.appendChild(logTd);
+          tbody.appendChild(logTr);
+        }
+      });
+      table.appendChild(tbody);
+      container.appendChild(table);
+
+      // Error detail (if failed).
+      if (progress.error) {
+        const error = document.createElement('p');
+        error.className = 'deployment-failure';
+        error.textContent = [publishStepText(progress.error.stage), progress.error.code, progress.error.message].filter(Boolean).join(' · ');
+        container.appendChild(error);
+      }
+
+      // Deployment info.
+      if (result.deploymentNumber || result.imageRef || result.gitCommit || result.siteUrl || result.nodePort) {
+        const infoTitle = document.createElement('p');
+        infoTitle.className = 'publish-info-section-title';
+        infoTitle.textContent = t('console.publishDeployInfo');
+        container.appendChild(infoTitle);
+        const infoRows = [
+          [t('console.deploymentLabel'), result.deploymentNumber],
+          [t('console.backendImage'), result.imageRef],
+          ['Git commit', result.gitCommit],
+          [t('console.siteUrl'), result.siteUrl],
+          ['NodePort', result.nodePort],
+        ];
+        const infoTable = document.createElement('table');
+        infoTable.className = 'publish-info-table';
+        const infoTbody = document.createElement('tbody');
+        for (const [label, value] of infoRows) {
+          if (value === undefined || value === null || value === '') continue;
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td');
+          td1.textContent = label;
+          const td2 = document.createElement('td');
+          td2.textContent = String(value);
+          tr.append(td1, td2);
+          infoTbody.appendChild(tr);
+        }
+        infoTable.appendChild(infoTbody);
+        container.appendChild(infoTable);
+      }
+    }
+
+    function closeDeployLogModal() {
+      document.getElementById('deployLogModal').classList.remove('active');
+    }
+
+    document.getElementById('closeDeployLogBtn').addEventListener('click', closeDeployLogModal);
+    document.getElementById('deployLogModal').addEventListener('click', (event) => {
+      if (event.target.id === 'deployLogModal') closeDeployLogModal();
+    });
+
     document.getElementById('createAppBtn').addEventListener('click', () => {
       document.getElementById('createModal').classList.add('active');
       document.getElementById('createError').style.display = 'none';
       document.getElementById('createForm').reset();
+      document.getElementById('kind').value = 'static';
+      syncKindFields();
     });
 
     document.getElementById('cancelCreateBtn').addEventListener('click', () => {
@@ -1344,13 +3325,20 @@
       e.preventDefault();
       const slug = document.getElementById('slug').value;
       const title = document.getElementById('title').value;
+      const kind = document.getElementById('kind').value || 'static';
       const errorDiv = document.getElementById('createError');
+
+      const payload = { slug, title, kind };
+      if (kind === 'backend') {
+        const tier = document.getElementById('createTier')?.value || 'small';
+        payload.runtimeConfig = { tier };
+      }
 
       try {
         const response = await fetch('/api/apps', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug, title })
+          body: JSON.stringify(payload)
         });
 
         const data = await response.json();
@@ -1793,7 +3781,19 @@
     window.showRollbackModal = function(slug, versionNumber) {
       currentRollbackSlug = slug;
       currentRollbackVersion = versionNumber;
+      currentRollbackIsBackend = false;
       document.getElementById('rollbackVersion').textContent = versionNumber;
+      document.getElementById('rollbackBackendNote').style.display = 'none';
+      document.getElementById('rollbackModal').classList.add('active');
+    };
+
+    window.showBackendRollbackModal = function(slug, deploymentNumber) {
+      currentRollbackSlug = slug;
+      currentRollbackVersion = deploymentNumber;
+      currentRollbackIsBackend = true;
+      document.getElementById('rollbackVersion').textContent =
+        `${t('console.deploymentLabel')} #${deploymentNumber}`;
+      document.getElementById('rollbackBackendNote').style.display = 'block';
       document.getElementById('rollbackModal').classList.add('active');
     };
 
@@ -1801,34 +3801,44 @@
       document.getElementById('rollbackModal').classList.remove('active');
       currentRollbackSlug = null;
       currentRollbackVersion = null;
+      currentRollbackIsBackend = false;
     });
 
     document.getElementById('confirmRollbackBtn').addEventListener('click', async () => {
       if (!currentRollbackSlug || !currentRollbackVersion) return;
 
+      const payload = currentRollbackIsBackend
+        ? { deploymentNumber: currentRollbackVersion }
+        : { versionNumber: currentRollbackVersion };
+
       try {
         const response = await fetch(`/api/apps/${currentRollbackSlug}/rollback`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ versionNumber: currentRollbackVersion })
+          body: JSON.stringify(payload)
         });
 
         if (response.ok) {
           document.getElementById('rollbackModal').classList.remove('active');
           currentRollbackSlug = null;
           currentRollbackVersion = null;
+          currentRollbackIsBackend = false;
           await loadApps();
         } else {
-          alert(t('console.rollbackFailed'));
+          const data = await response.json().catch(() => ({}));
+          showToast(blockerText(data.error || t('console.rollbackFailed')));
         }
       } catch (error) {
-        alert(t('common.networkError'));
+        showToast(t('common.networkError'));
       }
     });
 
-    window.showDeleteModal = function(slug, title) {
+    window.showDeleteModal = function(slug, title, kind) {
       currentDeleteSlug = slug;
+      currentDeleteKind = kind === 'backend' ? 'backend' : 'static';
       document.getElementById('deleteAppName').textContent = title;
+      document.getElementById('deleteBackendNote').style.display =
+        currentDeleteKind === 'backend' ? 'block' : 'none';
       document.getElementById('deleteModal').classList.add('active');
     };
 
@@ -1851,18 +3861,28 @@
           await loadApps();
           await loadQuota();
         } else {
-          alert(t('console.deleteFailed'));
+          const data = await response.json().catch(() => ({}));
+          showToast(blockerText(data.error || t('console.deleteFailed')));
         }
       } catch (error) {
-        alert(t('common.networkError'));
+        showToast(t('common.networkError'));
       }
     });
 
     let currentRenameSlug = null;
+    let currentRenameKind = 'static';
 
-    window.showRenameModal = function(slug, title) {
+    window.showRenameModal = function(slug, title, kind) {
       currentRenameSlug = slug;
-      document.getElementById('renameSlug').value = slug;
+      currentRenameKind = kind === 'backend' ? 'backend' : 'static';
+      const isBackend = currentRenameKind === 'backend';
+      const slugInput = document.getElementById('renameSlug');
+
+      slugInput.value = slug;
+      slugInput.required = !isBackend;
+      slugInput.disabled = isBackend;
+      document.getElementById('renameSlugGroup').style.display = isBackend ? 'none' : '';
+      document.getElementById('backendRenameNote').style.display = isBackend ? 'block' : 'none';
       document.getElementById('renameTitle').value = title;
       document.getElementById('renameError').style.display = 'none';
       document.getElementById('renameModal').classList.add('active');
@@ -1877,15 +3897,18 @@
       e.preventDefault();
       if (!currentRenameSlug) return;
 
-      const newSlug = document.getElementById('renameSlug').value;
       const newTitle = document.getElementById('renameTitle').value;
       const errorDiv = document.getElementById('renameError');
+      const body = { title: newTitle };
+      if (currentRenameKind !== 'backend') {
+        body.slug = document.getElementById('renameSlug').value;
+      }
 
       try {
         const response = await fetch(`/api/apps/${currentRenameSlug}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ slug: newSlug, title: newTitle })
+          body: JSON.stringify(body)
         });
 
         if (response.ok) {
@@ -1898,7 +3921,7 @@
           errorDiv.style.display = 'block';
         }
       } catch (error) {
-        alert(t('common.networkError'));
+        showToast(t('common.networkError'));
       }
     });
 
@@ -1930,17 +3953,18 @@
         await fetch('/api/auth/logout', { method: 'POST' });
         window.location.href = '/login.html';
       } catch (error) {
-        alert(t('console.logoutFailed'));
+        showToast(t('console.logoutFailed'));
       }
     });
 
-    window.copyUrl = function(url) {
+    window.copyUrl = function(url, button) {
+      const btn = button || window.event?.target;
       navigator.clipboard.writeText(url).then(() => {
-        const btn = event.target;
+        if (!btn) return;
         const original = btn.textContent;
         btn.textContent = t('common.copied');
         setTimeout(() => btn.textContent = original, 1500);
-      });
+      }).catch(() => showAppsNotice(t('console.publishCopyFailed'), 'error'));
     };
 
     async function loadApiKeys() {
@@ -2003,10 +4027,10 @@
           currentRevokeKeyName = '';
           await loadApiKeys();
         } else {
-          alert(t('console.revokeFailed'));
+          showToast(t('console.revokeFailed'));
         }
       } catch (error) {
-        alert(t('common.networkError'));
+        showToast(t('common.networkError'));
       }
     });
 
@@ -2059,6 +4083,7 @@
 
     init();
   </script>
+  <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
   <script src="/support-widget.js" defer></script>
 </body>
 </html>

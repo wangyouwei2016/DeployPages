@@ -1,5 +1,7 @@
 import { db } from './db.js';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
+import type { Database } from 'better-sqlite3';
 
 // Create users table
 db.exec(`
@@ -49,6 +51,89 @@ db.exec(`
 
 // Drop the legacy reserved_slugs table (slugs are now reusable after deletion)
 db.exec(`DROP TABLE IF EXISTS reserved_slugs`);
+
+// Backend apps: stateless containers deployed to Kubernetes
+const appColumns: Array<[string, string]> = [
+  ['kind', `TEXT NOT NULL DEFAULT 'static'`],
+  ['desired_state', `TEXT NOT NULL DEFAULT 'none'`],   // none|running|stopped|deleted
+  ['backend_status', `TEXT NOT NULL DEFAULT 'none'`],  // none|deploying|running|stopped|failed|deleting
+  ['active_deployment_id', 'INTEGER'],
+  ['generation', 'INTEGER NOT NULL DEFAULT 0'],
+  ['node_port', 'INTEGER'],
+  ['runtime_config', 'TEXT'],
+  ['git_url', 'TEXT'],
+  ['git_branch', 'TEXT'],
+  ['dockerfile_path', 'TEXT'],
+  ['git_username', 'TEXT'],
+  ['git_secret', 'TEXT'], // AES-GCM encrypted Git password; platform never stores plaintext
+  ['ci_status', `TEXT NOT NULL DEFAULT 'idle'`], // idle|queued|building|success|failed
+  ['ci_build_url', 'TEXT'],
+  ['ci_error', 'TEXT'],
+  ['ci_updated_at', 'TEXT'],
+  ['publish_progress', 'TEXT'],
+  ['project_config_revision', 'INTEGER NOT NULL DEFAULT 0'],
+  ['app_identity', 'TEXT'],
+  ['env_confirmed', 'INTEGER NOT NULL DEFAULT 0'],
+];
+for (const [column, definition] of appColumns) {
+  try {
+    db.exec(`ALTER TABLE apps ADD COLUMN ${column} ${definition}`);
+  } catch (e: any) {
+    if (!e.message.includes('duplicate column name')) {
+      throw e;
+    }
+  }
+}
+
+// Never infer ownership of legacy numeric-ID Secrets. Existing apps must confirm env anew.
+export function migrateBackendAppIdentities(database: Database = db): void {
+  database.transaction(() => {
+    const rows = database.prepare("SELECT id FROM apps WHERE kind = 'backend' AND app_identity IS NULL")
+      .all() as Array<{ id: number }>;
+    const update = database.prepare('UPDATE apps SET app_identity = ?, env_confirmed = 0 WHERE id = ?');
+    for (const { id } of rows) update.run(randomUUID(), id);
+  })();
+}
+migrateBackendAppIdentities();
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_apps_identity ON apps(app_identity)');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS deployments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    app_id INTEGER NOT NULL,
+    deployment_number INTEGER NOT NULL,
+    image_ref TEXT NOT NULL,
+    image_digest TEXT NOT NULL,
+    config_snapshot TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    node_port INTEGER,
+    k8s_generation INTEGER,
+    failure_reason TEXT,
+    created_by INTEGER,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    started_at TEXT,
+    finished_at TEXT,
+    UNIQUE(app_id, deployment_number),
+    FOREIGN KEY (app_id) REFERENCES apps(id) ON DELETE CASCADE
+  )
+`);
+
+db.exec(`CREATE INDEX IF NOT EXISTS idx_deployments_app_id ON deployments(app_id)`);
+
+const deploymentColumns: Array<[string, string]> = [
+  ['git_commit', 'TEXT'],
+  ['build_url', 'TEXT'],
+];
+for (const [column, definition] of deploymentColumns) {
+  try {
+    db.exec(`ALTER TABLE deployments ADD COLUMN ${column} ${definition}`);
+  } catch (e: any) {
+    if (!e.message.includes('duplicate column name')) {
+      throw e;
+    }
+  }
+}
+
 
 // Create index for faster lookups
 db.exec(`CREATE INDEX IF NOT EXISTS idx_apps_user_id ON apps(user_id)`);

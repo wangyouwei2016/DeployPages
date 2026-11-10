@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db } from './db.js';
 import { requireAuth } from './auth.js';
 import { config } from './config.js';
+import { getBackendUsage } from './backend-service.js';
 
 const router = Router();
 
@@ -22,6 +23,8 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
       )
       .get(req.user!.userId) as any;
 
+    const backendUsage = getBackendUsage(req.user!.userId);
+
     res.status(200).json({
       apps: {
         used: appCount.count,
@@ -30,6 +33,21 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
       disk: {
         used: diskUsage.total,
         limit: config.quota.maxDiskBytesPerUser,
+      },
+      backend: {
+        enabled: config.backend.enabled,
+        apps: {
+          used: backendUsage.appCount,
+          limit: config.backend.quota.maxAppsPerUser,
+        },
+        cpu: {
+          used: backendUsage.cpuMillicores,
+          limit: config.backend.quota.maxCpuMillicores,
+        },
+        memory: {
+          used: backendUsage.memoryBytes,
+          limit: config.backend.quota.maxMemoryBytes,
+        },
       },
     });
   } catch (error) {
