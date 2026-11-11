@@ -1497,7 +1497,7 @@
                 <span class="donut-pct">0%</span>
               </div>
               <span class="quota-label" data-i18n="console.quotaDisk">磁盘</span>
-              <span class="quota-value" id="diskQuota">0 B<span>/2 GB</span></span>
+              <span class="quota-value" id="diskQuota">0 G<span>/2 G</span></span>
             </div>
           </div>
         </div>
@@ -1972,6 +1972,12 @@
       return 'donut-high';
     }
 
+    // Format bytes as a single "G" unit (GiB, 1024-based, 1 decimal).
+    // Used for the static-space quota so it reads "1.4 G / 2.0 G".
+    function formatG(bytes) {
+      return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' G';
+    }
+
     // Render a donut chart into element `el` with the given percentage.
     // circumference of r=24 circle = 2*pi*24 = 150.796
     function renderDonut(el, used, limit) {
@@ -1995,7 +2001,7 @@
 
         const diskUsed = data.disk.used, diskLimit = data.disk.limit;
         renderDonut(document.getElementById('diskDonut'), diskUsed, diskLimit);
-        document.getElementById('diskQuota').innerHTML = `${formatSize(diskUsed)}<span>/${formatSize(diskLimit)}</span>`;
+        document.getElementById('diskQuota').innerHTML = `${formatG(diskUsed)}<span>/${formatG(diskLimit)}</span>`;
 
         const backend = data.backend;
         if (backend && backend.enabled) {
