@@ -483,7 +483,7 @@ server {
     location @maintenance {
         internal;
         default_type text/html;
-        return 503 "<!doctype html><meta charset=utf-8><title>维护中</title><h1>应用暂时不可用</h1>";
+        return 503 "<!doctype html>... (美化错误页：状态码 503 + 友好提示，见 nginx-router/server.mjs) ...";
     }
 }
 ```
