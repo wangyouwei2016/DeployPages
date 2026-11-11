@@ -667,6 +667,76 @@
       line-height: 1.5;
     }
 
+    /* Storage badge with hover tooltip (app list card) */
+    .storage-badge {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      margin-left: 4px;
+      padding: 0;
+      border-radius: 50%;
+      cursor: help;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .storage-badge svg {
+      display: block;
+      width: 14px;
+      height: 14px;
+    }
+    .storage-badge.no-storage {
+      color: #92400e;
+    }
+    .storage-badge.has-storage {
+      color: var(--color-terminal-green);
+    }
+    .storage-badge .storage-tooltip {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      z-index: 20;
+      min-width: 220px;
+      max-width: 320px;
+      padding: 8px 10px;
+      border-radius: var(--radius-buttons);
+      background: var(--color-obsidian);
+      color: var(--color-pure-white);
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.5;
+      white-space: normal;
+      text-align: left;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+      pointer-events: none;
+    }
+    .storage-badge .storage-tooltip::after {
+      content: "";
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      border: 5px solid transparent;
+      border-bottom-color: var(--color-obsidian);
+    }
+    .storage-badge:hover .storage-tooltip,
+    .storage-badge:focus .storage-tooltip {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0);
+    }
+    .storage-badge:focus { outline: none; }
+    .storage-badge:focus-visible {
+      outline: 2px solid var(--color-obsidian);
+      outline-offset: 2px;
+    }
+
     .backend-meta {
       margin-top: var(--spacing-8);
       font-family: var(--font-geist-mono);
@@ -1778,19 +1848,24 @@
     }
 
     function formatCpu(millicores) {
-      if (millicores >= 1000) return `${(millicores / 1000).toFixed(millicores % 1000 === 0 ? 0 : 1)}`;
-      return `${millicores}m`;
+      if (millicores >= 1000) {
+        const cores = millicores / 1000;
+        return `${cores.toFixed(cores % 1 === 0 ? 0 : 2)} Core`;
+      }
+      return `${Math.round(millicores)} m`;
     }
 
     function formatMem(bytes) {
-      if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(0)}Gi`;
-      return `${(bytes / (1024 * 1024)).toFixed(0)}Mi`;
+      if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
+      if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+      if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+      return `${bytes} B`;
     }
 
     function tierDetailText(tier) {
       const tc = backendTierConfig[tier];
       if (!tc) return '';
-      return `${formatCpu(tc.cpuMillicores)} CPU / ${formatMem(tc.memoryBytes)}`;
+      return `${formatCpu(tc.cpuMillicores)} / ${formatMem(tc.memoryBytes)}`;
     }
 
     function syncKindFields() {
@@ -1981,7 +2056,9 @@
         <div class="app-item">
           <div class="app-header">
             <div class="app-info">
-              <h3>${title}<span class="status-pill status-${statusKey}">${t('console.backendStatus.' + statusKey)}</span></h3>
+              <h3>${title}<span class="status-pill status-${statusKey}">${t('console.backendStatus.' + statusKey)}</span>${app.hasPersistentStorage
+                ? `<span class="storage-badge has-storage" tabindex="0" role="button" aria-label="${t('console.backendHasStorage')}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span class="storage-tooltip">${t('console.backendHasStorage')}</span></span>`
+                : `<span class="storage-badge no-storage" tabindex="0" role="button" aria-label="${t('console.backendNoStorageShort')}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/><path d="M5 5l14 14"/></svg><span class="storage-tooltip">${t('console.backendNoStorageShort')}</span></span>`}</h3>
               <p>slug: ${slug}</p>
             </div>
             <div class="app-actions">
@@ -1997,7 +2074,6 @@
             </div>
           </div>
           ${hasDeployment ? `<div class="site-url"><span>${t('console.siteUrl')}</span>${/^https?:\/\//i.test(siteUrl) ? `<a href="${escapeAttr(siteUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(siteUrl)}</a>` : `<span>${escapeHtml(siteUrl)}</span>`}<button class="btn btn-ghost btn-sm" data-copy-url="${escapeAttr(siteUrl)}">${t('common.copy')}</button></div>` : ''}
-          <p class="backend-note">${t(app.hasPersistentStorage ? 'console.backendHasStorage' : 'console.backendNoStorageShort')}</p>
           <div class="versions-section" id="deployments-${slug}"></div>
         </div>`;
     }
@@ -2061,8 +2137,10 @@
 
     function formatSize(bytes) {
       if (bytes < 1024) return bytes + ' B';
-      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KiB';
+      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+      if (bytes < 1024 * 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GiB';
+      return (bytes / (1024 * 1024 * 1024 * 1024)).toFixed(2) + ' TiB';
     }
 
     function escapeHtml(text) {

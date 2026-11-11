@@ -887,13 +887,15 @@
     function tierResources(tier, tiers) {
       const t2 = tiers?.[tier] || tiers?.small;
       if (!t2) return '—';
-      const cpu = t2.cpuMillicores >= 1000 ? `${t2.cpuMillicores / 1000}` : `${t2.cpuMillicores}m`;
-      return `${cpu} / ${formatSize(t2.memoryBytes)}`;
+      return `${formatCpu(t2.cpuMillicores)} / ${formatSize(t2.memoryBytes)}`;
     }
 
     function formatCpu(millicores) {
-      if (millicores >= 1000) return `${(millicores / 1000).toFixed(millicores % 1000 === 0 ? 0 : 1)}`;
-      return `${millicores}m`;
+      if (millicores >= 1000) {
+        const cores = millicores / 1000;
+        return `${cores.toFixed(cores % 1 === 0 ? 0 : 2)} Core`;
+      }
+      return `${Math.round(millicores)} m`;
     }
 
     // Parse a Kubernetes resource quantity to millicores (CPU) or bytes (memory).
@@ -1245,9 +1247,10 @@
 
     function formatSize(bytes) {
       if (bytes < 1024) return bytes + ' B';
-      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
-      return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KiB';
+      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+      if (bytes < 1024 * 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GiB';
+      return (bytes / (1024 * 1024 * 1024 * 1024)).toFixed(2) + ' TiB';
     }
 
     function escapeHtml(text) {
