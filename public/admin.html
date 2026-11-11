@@ -1173,7 +1173,7 @@
                   ? `<span class="code">${runtime.port || '—'}</span>${app.node_port ? ` <span class="badge badge-muted">NP ${app.node_port}</span>` : ''}`
                   : '—'}</td>
                 <td>${isBackend ? `<span class="code">${tierResources(runtime.tier, tiers)}</span><br><span class="badge badge-muted">${tierLabel(runtime.tier)}</span>` : '—'}</td>
-                <td>${isBackend ? '—' : app.version_count}</td>
+                <td>${isBackend ? (app.deployment_count || 0) : app.version_count}</td>
                 <td>${isBackend
                   ? (app.volume_config?.enabled ? `${app.volume_config.sizeGi} GiB` : '—')
                   : formatSize(app.total_size || 0)}</td>

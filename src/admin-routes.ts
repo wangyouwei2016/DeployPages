@@ -54,6 +54,7 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
       u.id as user_id,
       u.email as user_email,
       (SELECT COUNT(*) FROM versions WHERE app_id = a.id) as version_count,
+      (SELECT COUNT(*) FROM deployments WHERE app_id = a.id) as deployment_count,
       (SELECT SUM(bundle_size) FROM versions WHERE app_id = a.id) as total_size
     FROM apps a
     JOIN users u ON u.id = a.user_id
