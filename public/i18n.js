@@ -125,7 +125,7 @@
       'console.revokeFailed': '撤销失败',
 
       'console.quotaBackend': '后端应用',
-      'console.quotaStorage': '持久存储',
+      'console.quotaStorage': '后端存储',
       'console.appKind': '应用类型',
       'console.kindStatic': '静态站点',
       'console.kindBackend': '后端应用（容器）',
@@ -571,7 +571,7 @@
       'console.revokeFailed': 'Revocation failed',
 
       'console.quotaBackend': 'Backend apps',
-      'console.quotaStorage': 'Persistent storage',
+      'console.quotaStorage': 'Backend storage',
       'console.appKind': 'App type',
       'console.kindStatic': 'Static site',
       'console.kindBackend': 'Backend app (container)',

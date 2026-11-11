@@ -1488,8 +1488,8 @@
                 <svg viewBox="0 0 56 56"><circle class="donut-track" cx="28" cy="28" r="24"/><circle class="donut-fill" cx="28" cy="28" r="24" stroke-dasharray="0 150.8"/></svg>
                 <span class="donut-pct">0%</span>
               </div>
-              <span class="quota-label" data-i18n="console.quotaStorage">持久存储</span>
-              <span class="quota-value" id="storageQuota">0 GiB<span>/50 GiB</span></span>
+              <span class="quota-label" data-i18n="console.quotaStorage">后端存储</span>
+              <span class="quota-value" id="storageQuota">0 G<span>/50 G</span></span>
             </div>
             <div class="quota-item">
               <div class="quota-donut" id="diskDonut">
@@ -2013,7 +2013,7 @@
           const stUsed = backend.storage.used, stLimit = backend.storage.limit;
           document.getElementById('storageQuotaItem').style.display = 'flex';
           renderDonut(document.getElementById('storageDonut'), stUsed, stLimit);
-          document.getElementById('storageQuota').innerHTML = `${stUsed} GiB<span>/${stLimit} GiB</span>`;
+          document.getElementById('storageQuota').innerHTML = `${stUsed} G<span>/${stLimit} G</span>`;
         } else {
           document.getElementById('backendQuotaItem').style.display = 'none';
           document.getElementById('storageQuotaItem').style.display = 'none';
