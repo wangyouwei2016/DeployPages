@@ -513,10 +513,10 @@ export STATIC_PUBLISH_API_KEY=spk_...
 | `BACKEND_MAX_APPS_PER_USER` | `5` | 每用户最大后端应用数 |
 | `BACKEND_MAX_CPU_MILLICORES` | `2000` | 每用户 CPU 总配额（毫核） |
 | `BACKEND_MAX_MEMORY_BYTES` | `4294967296` (4GB) | 每用户内存总配额（字节） |
-| `BACKEND_MAX_STORAGE_GI_PER_USER` | `5` | 每用户持久存储总配额（Gi） |
+| `BACKEND_MAX_STORAGE_GI_PER_USER` | `50` | 每用户持久存储总配额（Gi） |
 | `BACKEND_STORAGE_ENABLED` | `false` | 是否启用 NAS 持久存储 |
 | `BACKEND_STORAGE_CLASS` | `deploypages` | PVC 使用的 StorageClass（NAS CSI） |
-| `BACKEND_STORAGE_SIZE_GI` / `BACKEND_STORAGE_MAX_GI` | `1` / `10` | 默认/最大单应用卷容量 |
+| `BACKEND_STORAGE_SIZE_GI` / `BACKEND_STORAGE_MAX_GI` | `5` / `50` | 默认/最大单应用卷容量 |
 | `BACKEND_STORAGE_MOUNT_PATH` | `/data` | 默认容器内挂载路径 |
 | `BACKEND_BUILD_ROOT` | `/var/lib/deploypages/builds` | 构建工作目录 |
 | `BACKEND_REGISTRY_USERNAME` / `BACKEND_REGISTRY_PASSWORD` | - | 镜像仓库凭据（用于构建推送与 imagePullSecret） |

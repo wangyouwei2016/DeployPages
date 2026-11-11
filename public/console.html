@@ -1715,7 +1715,7 @@
           <div class="form-row" id="projectVolumeOptions" hidden>
             <div class="form-group">
               <label for="projectVolumeSize" data-i18n="console.volumeSize">容量 (Gi)</label>
-              <input type="number" id="projectVolumeSize" min="1" max="10" value="1" required>
+              <input type="number" id="projectVolumeSize" min="1" max="50" value="5" required>
             </div>
             <div class="form-group">
               <label for="projectVolumePath" data-i18n="console.volumeMountPath">容器内挂载路径</label>
@@ -2933,7 +2933,7 @@
         const volEnabled = vol && vol.enabled === true;
         document.getElementById('projectVolumeEnabled').checked = volEnabled;
         document.getElementById('projectVolumeOptions').hidden = !volEnabled;
-        document.getElementById('projectVolumeSize').value = vol?.sizeGi || 1;
+        document.getElementById('projectVolumeSize').value = vol?.sizeGi || 5;
         document.getElementById('projectVolumePath').value = vol?.mountPath || '';
 
         projectReady = true;
@@ -3047,7 +3047,7 @@
         env,
         volume: {
           enabled: document.getElementById('projectVolumeEnabled').checked,
-          sizeGi: parseInt(document.getElementById('projectVolumeSize').value, 10) || 1,
+          sizeGi: parseInt(document.getElementById('projectVolumeSize').value, 10) || 5,
           mountPath: document.getElementById('projectVolumePath').value.trim(),
         },
       };

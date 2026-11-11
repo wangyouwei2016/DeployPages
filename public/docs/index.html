@@ -431,7 +431,7 @@
       <p class="section-desc" data-i18n="docs.backendDesc">需要运行服务端程序（API、WebSocket 等）时，创建「后端应用」类型，平台会用你的 Git 仓库构建 Docker 镜像并部署到 Kubernetes，访问地址同样是 https://&lt;slug&gt;.&lt;平台域名&gt;。</p>
       <ol class="steps">
         <li><strong data-i18n="docs.backendStep1Title">创建后端应用</strong><span data-i18n="docs.backendStep1Desc">创建应用时选择「后端应用（容器）」，并选择资源档位：小（0.25 CPU / 256Mi）、中（0.5 CPU / 512Mi）、大（1 CPU / 1Gi）。档位创建后不可更改。</span></li>
-        <li><strong data-i18n="docs.backendStep2Title">填写项目配置</strong><span data-i18n="docs.backendStep2Desc">在应用卡片打开「项目配置」：Git 仓库地址与凭据（http(s) 仓库）、分支、Dockerfile 路径、程序监听端口；按需添加环境变量（每行 KEY=VALUE）和持久化存储（NAS，容量 1–10Gi，容器内挂载路径如 /data）。</span></li>
+        <li><strong data-i18n="docs.backendStep2Title">填写项目配置</strong><span data-i18n="docs.backendStep2Desc">在应用卡片打开「项目配置」：Git 仓库地址与凭据（http(s) 仓库）、分支、Dockerfile 路径、程序监听端口；按需添加环境变量（每行 KEY=VALUE）和持久化存储（NAS，容量 5–50Gi，容器内挂载路径如 /data）。</span></li>
         <li><strong data-i18n="docs.backendStep3Title">发布</strong><span data-i18n="docs.backendStep3Desc">点击「发布」，平台展示发布预览（源码信息、资源档位、环境变量名），确认后自动执行 git clone → docker build → 部署，完成后即可访问应用域名。也可以跳过构建，直接部署批准仓库内的镜像（repo@sha256:...）。</span></li>
         <li><strong data-i18n="docs.backendStep4Title">日常运维</strong><span data-i18n="docs.backendStep4Desc">在应用卡片查看部署历史与实时日志，支持停止 / 启动 / 重启与一键回滚（用历史镜像追加一条新部署）。</span></li>
       </ol>
