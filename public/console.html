@@ -412,8 +412,9 @@
     /* Quota */
     .quota-grid {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       gap: var(--spacing-8);
+      overflow-x: auto;
     }
 
     .quota-item {
@@ -421,8 +422,9 @@
       min-width: 0;
       display: flex;
       flex-direction: column;
+      align-items: center;
       gap: var(--spacing-6);
-      padding: var(--spacing-16) var(--spacing-14);
+      padding: var(--spacing-14) var(--spacing-8);
       background: var(--color-paper-white);
       border: 1px solid var(--color-hairline);
       border-radius: var(--radius-cards);
@@ -436,25 +438,65 @@
       white-space: nowrap;
     }
 
+    .quota-donut {
+      width: 56px;
+      height: 56px;
+      position: relative;
+      flex: 0 0 auto;
+    }
+    .quota-donut svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+    .quota-donut .donut-track {
+      fill: none;
+      stroke: var(--color-hairline);
+      stroke-width: 6;
+    }
+    .quota-donut .donut-fill {
+      fill: none;
+      stroke-width: 6;
+      stroke-linecap: round;
+      transition: stroke-dasharray 0.4s ease;
+    }
+    .quota-donut .donut-pct {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-geist-mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--color-obsidian);
+    }
+    .quota-donut.donut-low .donut-fill { stroke: var(--color-terminal-green); }
+    .quota-donut.donut-mid .donut-fill { stroke: #d97706; }
+    .quota-donut.donut-high .donut-fill { stroke: #dc2626; }
+    .quota-donut.donut-zero .donut-fill { stroke: var(--color-hairline); }
+
     .quota-label {
       font-family: var(--font-geist-sans);
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 500;
       color: var(--color-stone);
+      text-align: center;
     }
 
     .quota-value {
       font-family: var(--font-geist-sans);
-      font-size: 28px;
+      font-size: 15px;
       font-weight: 600;
-      line-height: 1.1;
-      letter-spacing: -0.02em;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
       color: var(--color-obsidian);
+      white-space: nowrap;
     }
 
     .quota-value span {
       color: var(--color-graphite);
-      font-size: 15px;
+      font-size: 12px;
       font-weight: 400;
       letter-spacing: normal;
     }
@@ -1426,18 +1468,34 @@
           </div>
           <div class="quota-grid" id="quotaInfo">
             <div class="quota-item">
+              <div class="quota-donut" id="appDonut">
+                <svg viewBox="0 0 56 56"><circle class="donut-track" cx="28" cy="28" r="24"/><circle class="donut-fill" cx="28" cy="28" r="24" stroke-dasharray="0 150.8"/></svg>
+                <span class="donut-pct">0%</span>
+              </div>
               <span class="quota-label" data-i18n="console.quotaApps">应用</span>
               <span class="quota-value" id="appQuota">0<span>/10</span></span>
             </div>
             <div class="quota-item" id="backendQuotaItem" style="display:none">
+              <div class="quota-donut" id="backendDonut">
+                <svg viewBox="0 0 56 56"><circle class="donut-track" cx="28" cy="28" r="24"/><circle class="donut-fill" cx="28" cy="28" r="24" stroke-dasharray="0 150.8"/></svg>
+                <span class="donut-pct">0%</span>
+              </div>
               <span class="quota-label" data-i18n="console.quotaBackend">后端应用</span>
               <span class="quota-value" id="backendQuota">0<span>/5</span></span>
             </div>
             <div class="quota-item" id="storageQuotaItem" style="display:none">
+              <div class="quota-donut" id="storageDonut">
+                <svg viewBox="0 0 56 56"><circle class="donut-track" cx="28" cy="28" r="24"/><circle class="donut-fill" cx="28" cy="28" r="24" stroke-dasharray="0 150.8"/></svg>
+                <span class="donut-pct">0%</span>
+              </div>
               <span class="quota-label" data-i18n="console.quotaStorage">持久存储</span>
               <span class="quota-value" id="storageQuota">0 GiB<span>/50 GiB</span></span>
             </div>
-            <div class="quota-item quota-item-wide">
+            <div class="quota-item">
+              <div class="quota-donut" id="diskDonut">
+                <svg viewBox="0 0 56 56"><circle class="donut-track" cx="28" cy="28" r="24"/><circle class="donut-fill" cx="28" cy="28" r="24" stroke-dasharray="0 150.8"/></svg>
+                <span class="donut-pct">0%</span>
+              </div>
               <span class="quota-label" data-i18n="console.quotaDisk">磁盘</span>
               <span class="quota-value" id="diskQuota">0 B<span>/2 GB</span></span>
             </div>
@@ -1907,23 +1965,49 @@
       if (tierSelect) tierSelect.addEventListener('change', updateCreateTierDetail);
     }
 
+    function donutClass(pct) {
+      if (pct <= 0) return 'donut-zero';
+      if (pct < 50) return 'donut-low';
+      if (pct < 80) return 'donut-mid';
+      return 'donut-high';
+    }
+
+    // Render a donut chart into element `el` with the given percentage.
+    // circumference of r=24 circle = 2*pi*24 = 150.796
+    function renderDonut(el, used, limit) {
+      const pct = limit > 0 ? Math.min(Math.round(used / limit * 100), 100) : 0;
+      const C = 150.796;
+      const dash = (pct / 100) * C;
+      const fill = el.querySelector('.donut-fill');
+      fill.setAttribute('stroke-dasharray', `${dash} ${C - dash}`);
+      el.querySelector('.donut-pct').textContent = `${pct}%`;
+      el.className = `quota-donut ${donutClass(pct)}`;
+    }
+
     async function loadQuota() {
       try {
         const response = await fetch('/api/quota');
         const data = await response.json();
 
-        document.getElementById('appQuota').innerHTML = `${data.apps.used}<span>/${data.apps.limit}</span>`;
-        document.getElementById('diskQuota').innerHTML = `${formatSize(data.disk.used)}<span>/${formatSize(data.disk.limit)}</span>`;
+        const appUsed = data.apps.used, appLimit = data.apps.limit;
+        renderDonut(document.getElementById('appDonut'), appUsed, appLimit);
+        document.getElementById('appQuota').innerHTML = `${appUsed}<span>/${appLimit}</span>`;
+
+        const diskUsed = data.disk.used, diskLimit = data.disk.limit;
+        renderDonut(document.getElementById('diskDonut'), diskUsed, diskLimit);
+        document.getElementById('diskQuota').innerHTML = `${formatSize(diskUsed)}<span>/${formatSize(diskLimit)}</span>`;
 
         const backend = data.backend;
         if (backend && backend.enabled) {
           document.getElementById('backendQuotaItem').style.display = 'flex';
-          document.getElementById('backendQuota').innerHTML =
-            `${backend.apps.used}<span>/${backend.apps.limit}</span>`;
-          const storageLimit = backend.storage.limit;
+          const beUsed = backend.apps.used, beLimit = backend.apps.limit;
+          renderDonut(document.getElementById('backendDonut'), beUsed, beLimit);
+          document.getElementById('backendQuota').innerHTML = `${beUsed}<span>/${beLimit}</span>`;
+
+          const stUsed = backend.storage.used, stLimit = backend.storage.limit;
           document.getElementById('storageQuotaItem').style.display = 'flex';
-          document.getElementById('storageQuota').innerHTML =
-            `${backend.storage.used} GiB<span>/${storageLimit} GiB</span>`;
+          renderDonut(document.getElementById('storageDonut'), stUsed, stLimit);
+          document.getElementById('storageQuota').innerHTML = `${stUsed} GiB<span>/${stLimit} GiB</span>`;
         } else {
           document.getElementById('backendQuotaItem').style.display = 'none';
           document.getElementById('storageQuotaItem').style.display = 'none';
