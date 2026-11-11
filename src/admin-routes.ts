@@ -14,7 +14,7 @@ import {
 import { getKubeConnection, KubeConnectionError } from './k8s-connection.js';
 import { getK8sApi } from './k8s-client.js';
 import { KubeconfigError } from './kubeconfig.js';
-import { parseRuntimeConfig } from './k8s-templates.js';
+import { parseRuntimeConfig, parseVolumeConfig } from './k8s-templates.js';
 
 const router = Router();
 
@@ -50,6 +50,7 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
       a.backend_status,
       a.node_port,
       a.runtime_config,
+      a.volume_config,
       u.id as user_id,
       u.email as user_email,
       (SELECT COUNT(*) FROM versions WHERE app_id = a.id) as version_count,
@@ -64,6 +65,7 @@ router.get('/apps', requireAdmin, (req: Request, res: Response) => {
       ...a,
       created_at: toIsoUtc(a.created_at),
       runtime_config: parseRuntimeConfig(a.runtime_config),
+      volume_config: parseVolumeConfig(a.volume_config),
     })),
   });
 });

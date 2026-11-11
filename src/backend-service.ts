@@ -253,19 +253,22 @@ export interface BackendUsage {
   appCount: number;
   cpuMillicores: number;
   memoryBytes: number;
+  storageGi: number;
 }
 
 export function getBackendUsage(userId: number): BackendUsage {
   const rows = db
-    .prepare(`SELECT runtime_config FROM apps WHERE user_id = ? AND kind = 'backend'`)
-    .all(userId) as Array<{ runtime_config: string | null }>;
+    .prepare(`SELECT runtime_config, volume_config FROM apps WHERE user_id = ? AND kind = 'backend'`)
+    .all(userId) as Array<{ runtime_config: string | null; volume_config: string | null }>;
 
-  const usage: BackendUsage = { appCount: rows.length, cpuMillicores: 0, memoryBytes: 0 };
+  const usage: BackendUsage = { appCount: rows.length, cpuMillicores: 0, memoryBytes: 0, storageGi: 0 };
   for (const row of rows) {
     const runtime = parseRuntimeConfig(row.runtime_config);
     const tier = config.backend.tiers[(runtime?.tier ?? 'small') as BackendTier];
     usage.cpuMillicores += tier.cpuMillicores;
     usage.memoryBytes += tier.memoryBytes;
+    const vol = parseVolumeConfig(row.volume_config);
+    if (vol?.enabled) usage.storageGi += vol.sizeGi;
   }
   return usage;
 }

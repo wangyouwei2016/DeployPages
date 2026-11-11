@@ -48,6 +48,10 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
           used: backendUsage.memoryBytes,
           limit: config.backend.quota.maxMemoryBytes,
         },
+        storage: {
+          used: backendUsage.storageGi,
+          limit: config.backend.quota.maxStorageGiPerUser,
+        },
       },
     });
   } catch (error) {

@@ -1174,7 +1174,9 @@
                   : '—'}</td>
                 <td>${isBackend ? `<span class="code">${tierResources(runtime.tier, tiers)}</span><br><span class="badge badge-muted">${tierLabel(runtime.tier)}</span>` : '—'}</td>
                 <td>${isBackend ? '—' : app.version_count}</td>
-                <td>${formatSize(app.total_size || 0)}</td>
+                <td>${isBackend
+                  ? (app.volume_config?.enabled ? `${app.volume_config.sizeGi} GiB` : '—')
+                  : formatSize(app.total_size || 0)}</td>
                 <td>${isBackend
                   ? backendStatusBadge(app.backend_status)
                   : (app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`)}</td>

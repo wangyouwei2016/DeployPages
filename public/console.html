@@ -1433,6 +1433,10 @@
               <span class="quota-label" data-i18n="console.quotaBackend">后端应用</span>
               <span class="quota-value" id="backendQuota">0<span>/5</span></span>
             </div>
+            <div class="quota-item" id="storageQuotaItem" style="display:none">
+              <span class="quota-label" data-i18n="console.quotaStorage">持久存储</span>
+              <span class="quota-value" id="storageQuota">0 GiB<span>/50 GiB</span></span>
+            </div>
             <div class="quota-item quota-item-wide">
               <span class="quota-label" data-i18n="console.quotaDisk">磁盘</span>
               <span class="quota-value" id="diskQuota">0 B<span>/2 GB</span></span>
@@ -1916,8 +1920,13 @@
           document.getElementById('backendQuotaItem').style.display = 'flex';
           document.getElementById('backendQuota').innerHTML =
             `${backend.apps.used}<span>/${backend.apps.limit}</span>`;
+          const storageLimit = backend.storage.limit;
+          document.getElementById('storageQuotaItem').style.display = 'flex';
+          document.getElementById('storageQuota').innerHTML =
+            `${backend.storage.used} GiB<span>/${storageLimit} GiB</span>`;
         } else {
           document.getElementById('backendQuotaItem').style.display = 'none';
+          document.getElementById('storageQuotaItem').style.display = 'none';
         }
       } catch (error) {
         console.error('Load quota error:', error);
