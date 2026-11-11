@@ -1748,7 +1748,8 @@
         <div class="form-row">
           <div class="form-group">
             <label for="projectGitBranch" data-i18n="console.projectGitBranch">分支</label>
-            <input type="text" id="projectGitBranch" placeholder="main" required>
+            <input type="text" id="projectGitBranch" placeholder="main">
+            <small data-i18n="console.projectGitBranchHint">留空默认 main</small>
           </div>
           <div class="form-group">
             <label for="projectDockerfile" data-i18n="console.projectDockerfile">Dockerfile 路径</label>
@@ -1786,6 +1787,7 @@
               <small data-i18n="console.volumeMountPathHint">应用写入此路径的文件会存到 NAS 上。例如填 /data，则程序写 /data/app.db 的数据重启后仍在。</small>
             </div>
           </div>
+          <div class="error" id="projectVolumeError"></div>
         </div>
         <p class="backend-note" data-i18n="console.projectApplyNote">保存后在下次构建或部署时生效；重新部署会替换当前容器。</p>
         <div class="modal-actions">
@@ -2986,7 +2988,7 @@
       projectReady = false;
       projectSaving = false;
       document.querySelector('#projectForm button[type="submit"]').disabled = true;
-      document.getElementById('projectError').style.display = 'none';
+      clearProjectErrors();
       document.getElementById('projectForm').reset();
       document.getElementById('projectEnv').value = '';
       projectEnvNeedsConfirmation = false;
@@ -3049,6 +3051,17 @@
       errorDiv.style.display = 'block';
     }
 
+    function showProjectVolumeError(message) {
+      const errorDiv = document.getElementById('projectVolumeError');
+      errorDiv.textContent = message;
+      errorDiv.style.display = 'block';
+    }
+
+    function clearProjectErrors() {
+      clearProjectErrors();
+      document.getElementById('projectVolumeError').style.display = 'none';
+    }
+
     document.getElementById('cancelProjectBtn').addEventListener('click', closeProjectModal);
 
     document.getElementById('projectModal').addEventListener('click', (event) => {
@@ -3083,7 +3096,7 @@
         return;
       }
 
-      document.getElementById('projectError').style.display = 'none';
+      clearProjectErrors();
       statusEl.textContent = t('console.projectValidating');
       clearProjectBranches();
       try {
@@ -3119,7 +3132,7 @@
       const slug = currentProjectSlug;
       const generation = projectGeneration;
 
-      document.getElementById('projectError').style.display = 'none';
+      clearProjectErrors();
 
       const form = readProjectForm();
       if (projectEnvNeedsConfirmation && !document.getElementById('projectEnvConfirmation').checked) {
@@ -3166,7 +3179,13 @@
 
         if (generation !== projectGeneration || currentProjectSlug !== slug) return;
         if (!response.ok) {
-          showProjectError(data.error || t('console.projectSaveFailed'));
+          const errMsg = data.error || t('console.projectSaveFailed');
+          // Storage quota errors are shown inline under the volume form
+          if (response.status === 403 && typeof errMsg === 'string' && errMsg.startsWith('Storage quota exceeded')) {
+            showProjectVolumeError(errMsg);
+          } else {
+            showProjectError(errMsg);
+          }
           return;
         }
         closeProjectModal();
