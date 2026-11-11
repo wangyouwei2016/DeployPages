@@ -898,6 +898,22 @@
       return `${Math.round(millicores)} m`;
     }
 
+    // Format a used/allocatable CPU pair with a SHARED unit so the two halves
+    // are directly comparable. The unit is chosen from the larger value
+    // (allocatable), so e.g. 518m / 7910m -> "0.52 Core / 7.91 Core" instead
+    // of the mixed "518 m / 7.91 Core".
+    function formatCpuPair(usedM, allocM) {
+      const useCores = Math.max(usedM, allocM) >= 1000;
+      if (useCores) {
+        const fmt = (m) => {
+          const c = m / 1000;
+          return `${c.toFixed(c % 1 === 0 ? 0 : 2)} Core`;
+        };
+        return `${fmt(usedM)} / ${fmt(allocM)}`;
+      }
+      return `${Math.round(usedM)} m / ${Math.round(allocM)} m`;
+    }
+
     // Parse a Kubernetes resource quantity to millicores (CPU) or bytes (memory).
     function parseK8sCpu(value) {
       if (!value) return 0;
@@ -953,7 +969,7 @@
           [t('admin.clusterStatus'), statusText],
           [t('admin.clusterNamespace'), cluster.namespace || '—'],
           [t('admin.clusterNodes'), (data.nodeIps || []).join(', ') || '—'],
-          [t('admin.allocatedCpu'), `${formatCpu(allocated.runningCpuMillicores || 0)} / ${formatCpu(allocated.cpuMillicores || 0)}`],
+          [t('admin.allocatedCpu'), formatCpuPair(allocated.runningCpuMillicores || 0, allocated.cpuMillicores || 0)],
           [t('admin.allocatedMemory'), `${formatSize(allocated.runningMemoryBytes || 0)} / ${formatSize(allocated.memoryBytes || 0)}`],
         ];
         clusterTable.innerHTML = `
@@ -984,7 +1000,7 @@
             return `
               <tr>
                 <td class="code">${escapeHtml(n.internalIp || n.name || '—')}</td>
-                <td class="code">${formatCpu(usageCpuM)} / ${formatCpu(allocCpuM)}</td>
+                <td class="code">${formatCpuPair(usageCpuM, allocCpuM)}</td>
                 <td><span class="usage-badge ${usageClass(cpuPct)}"><span class="usage-bar"><span class="usage-bar-fill" style="width:${Math.min(cpuPct, 100)}%"></span></span>${cpuPct}%</span></td>
                 <td class="code">${formatSize(usageMem)} / ${formatSize(allocMem)}</td>
                 <td><span class="usage-badge ${usageClass(memPct)}"><span class="usage-bar"><span class="usage-bar-fill" style="width:${Math.min(memPct, 100)}%"></span></span>${memPct}%</span></td>
