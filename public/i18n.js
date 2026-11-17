@@ -18,9 +18,9 @@
 
       'login.title': '登录 - DeployPages',
       'login.headline': '打通 AI 应用上线的最后一公里',
-      'login.feature0': '将 AI 生成的 HTML、前端React/Vue/Nextjs 后端Python/Java/Go构建产物一键发布',
+      'login.feature0': 'HTML、前端React/Vue/Nextjs 、后端Python/Java/Go等构建产物一键发布',
       'login.feature2': '提供 Skills，AI Agent 友好',
-      'login.feature3': '新项目提供存储空间，并自动获得子域名与 HTTPS',
+      'login.feature3': '提供存储空间，并自动获得子域名与 HTTPS',
       'login.h1': '登录',
       'login.passwordPlaceholder': '输入密码',
       'login.submit': '登录',
