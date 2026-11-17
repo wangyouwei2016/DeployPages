@@ -18,3 +18,4 @@ coverage/
 *.pem
 *.key
 kubeconfig
+.archify/
