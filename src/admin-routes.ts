@@ -8,13 +8,19 @@ import { getNginxActiveConnections } from './nginx-status.js';
 import { toIsoUtc } from './time.js';
 import {
   BackendError,
+  backendEnvSecretName,
   deleteBackendApp,
   deleteBackendAppSync,
+  ensureBackendEnabled,
+  getAppBySlug,
+  getBackendEnvKeys,
+  type AppRow,
 } from './backend-service.js';
 import { getKubeConnection, KubeConnectionError } from './k8s-connection.js';
 import { getK8sApi } from './k8s-client.js';
 import { KubeconfigError } from './kubeconfig.js';
 import { parseRuntimeConfig, parseVolumeConfig } from './k8s-templates.js';
+import { buildImageRepo, isCiEnabled, readBuildConfig } from './ci-service.js';
 
 const router = Router();
 
@@ -156,6 +162,117 @@ router.get('/backend', requireAdmin, async (req: Request, res: Response) => {
     },
     nodes,
   });
+});
+
+// GET /api/admin/apps/:slug/project-config - Read-only project config for any app (admin only)
+router.get('/apps/:slug/project-config', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const { slug } = req.params;
+    if (!/^[a-z][a-z0-9-]*$/.test(slug)) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
+    const app = getAppBySlug(slug);
+    if (!app) {
+      res.status(404).json({ error: 'App not found' });
+      return;
+    }
+
+    // Static apps have no project config beyond the basic fields already in the list.
+    if (app.kind !== 'backend') {
+      res.status(200).json({
+        kind: app.kind,
+        slug: app.slug,
+        title: app.title,
+        isBackend: false,
+      });
+      return;
+    }
+
+    ensureBackendEnabled();
+    const build = readBuildConfig(app);
+    const runtime = parseRuntimeConfig(app.runtime_config);
+    if (!runtime) {
+      throw new BackendError(409, 'App runtime configuration is invalid');
+    }
+    const volume = parseVolumeConfig(app.volume_config);
+
+    // Strip any credentials embedded in the Git URL for the admin view.
+    let gitUrl = build.gitUrl;
+    if (/^[a-z]+:\/\//i.test(gitUrl)) {
+      try {
+        const url = new URL(gitUrl);
+        url.username = '';
+        url.password = '';
+        url.search = '';
+        url.hash = '';
+        gitUrl = url.toString();
+      } catch {
+        gitUrl = '[invalid repository URL]';
+      }
+    } else if (gitUrl) {
+      gitUrl = gitUrl.replace(/^[^@]+@/, '').split(/[?#]/)[0];
+    }
+
+    const envNeedsConfirmation = app.env_confirmed !== 1;
+    let envKeys: string[] = [];
+    if (!envNeedsConfirmation) {
+      try {
+        envKeys = await getBackendEnvKeys(app.id);
+      } catch {
+        envKeys = [];
+      }
+    }
+
+    const tier = config.backend.tiers[runtime.tier];
+
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({
+      kind: app.kind,
+      slug: app.slug,
+      title: app.title,
+      isBackend: true,
+      source: {
+        gitUrl,
+        gitBranch: build.gitBranch,
+        dockerfilePath: build.dockerfilePath,
+        gitUsername: app.git_username || '',
+        gitPasswordConfigured: Boolean(app.git_secret),
+      },
+      runtime: {
+        port: runtime.port,
+        healthPath: runtime.healthPath,
+        tier: runtime.tier,
+        cpu: tier.cpu,
+        memory: tier.memory,
+      },
+      env: {
+        keys: envKeys,
+        needsConfirmation: envNeedsConfirmation,
+        secretName: backendEnvSecretName(app),
+      },
+      volume,
+      build: {
+        enabled: isCiEnabled(),
+        imageRepo: buildImageRepo(app.slug),
+        ciStatus: app.ci_status,
+        ciBuildUrl: app.ci_build_url,
+        ciError: app.ci_error,
+      },
+      projectConfigRevision: app.project_config_revision ?? 0,
+    });
+  } catch (error) {
+    if (error instanceof BackendError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    if (error instanceof KubeConnectionError || error instanceof KubeconfigError) {
+      res.status(503).json({ error: error.message });
+      return;
+    }
+    console.error('Admin project config error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // DELETE /api/admin/apps/:slug - Delete any app and its site files (admin only)

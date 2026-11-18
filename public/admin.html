@@ -688,6 +688,58 @@
     @media (max-width: 480px) {
       .stats-grid { grid-template-columns: 1fr; }
     }
+
+    /* Clickable title -> view project config */
+    .link-button {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: var(--accent, #2563eb);
+      cursor: pointer;
+      text-align: left;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .link-button:hover { opacity: 0.8; }
+
+    /* Project config modal */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      align-items: flex-start;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 40px 16px;
+      overflow-y: auto;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+      background: var(--bg, #fff);
+      color: var(--fg, #171717);
+      border-radius: 12px;
+      padding: 28px;
+      width: 100%;
+      max-width: 640px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+    }
+    .modal-content h3 { margin: 0 0 4px; font-size: 18px; }
+    .modal-content .modal-sub { margin: 0 0 20px; color: var(--muted, #666); font-size: 13px; }
+    .config-grid { display: grid; gap: 14px; }
+    .config-row { display: grid; grid-template-columns: 140px 1fr; gap: 12px; align-items: baseline; }
+    .config-row .config-label { color: var(--muted, #666); font-size: 13px; }
+    .config-row .config-value { font-size: 14px; word-break: break-all; }
+    .config-section { font-size: 13px; font-weight: 600; margin: 8px 0 4px; padding-bottom: 6px; border-bottom: 1px solid var(--border, #eee); }
+    .config-env-keys { display: flex; flex-wrap: wrap; gap: 6px; }
+    .config-empty { color: var(--muted, #999); font-style: italic; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+    .modal-error { color: #dc2626; font-size: 13px; margin: 12px 0; }
+    .config-loading { color: var(--muted, #666); font-size: 14px; padding: 24px 0; text-align: center; }
+    @media (max-width: 520px) {
+      .config-row { grid-template-columns: 1fr; gap: 2px; }
+    }
   </style>
 </head>
 <body data-i18n-reload>
@@ -798,6 +850,19 @@
         <div class="empty-state" data-i18n="admin.loading">加载中...</div>
       </div>
     </section>
+  </div>
+
+  <!-- Project config view modal -->
+  <div class="modal" id="projectConfigModal">
+    <div class="modal-content">
+      <h3 id="projectConfigTitle" data-i18n="admin.configTitle">项目配置</h3>
+      <p class="modal-sub" id="projectConfigSub"></p>
+      <div class="modal-error" id="projectConfigError" style="display:none;"></div>
+      <div id="projectConfigBody"><div class="config-loading" data-i18n="admin.loading">加载中...</div></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="projectConfigCloseBtn" data-i18n="admin.configClose">关闭</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -1165,7 +1230,7 @@
               return `
               <tr>
                 <td>${siteUrl ? `<a class="slug-link" href="${siteUrl}" target="_blank" rel="noopener"><code class="code">${escapeHtml(app.slug)}</code><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h-3a2 2 0 00-2 2v6a2 2 0 002 2h6a2 2 0 002-2V9M10 3h4m0 0v4m0-4L8 9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : `<code class="code">${escapeHtml(app.slug)}</code>`}</td>
-                <td>${escapeHtml(app.title)}</td>
+                <td><button type="button" class="link-button" data-view-config="${escapeHtml(app.slug)}" title="${t('admin.configTitle')}">${escapeHtml(app.title)}</button></td>
                 <td>${isBackend ? `<span class="badge badge-outline">${t('console.kindBackend')}</span>` : `<span class="badge badge-outline">${t('console.kindStatic')}</span>`}</td>
                 <td>${escapeHtml(app.user_email)}</td>
                 <td>${isBackend
@@ -1235,6 +1300,101 @@
         await loadApps();
       }
     });
+
+    // View project config: clicking a title opens a read-only config modal
+    document.getElementById('appsTable').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-view-config]');
+      if (!btn) return;
+      const slug = btn.getAttribute('data-view-config');
+      await openProjectConfig(slug);
+    });
+
+    const projectConfigModal = document.getElementById('projectConfigModal');
+    document.getElementById('projectConfigCloseBtn').addEventListener('click', closeProjectConfig);
+    projectConfigModal.addEventListener('click', (e) => {
+      if (e.target === projectConfigModal) closeProjectConfig();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && projectConfigModal.classList.contains('active')) closeProjectConfig();
+    });
+
+    function closeProjectConfig() {
+      projectConfigModal.classList.remove('active');
+    }
+
+    async function openProjectConfig(slug) {
+      const body = document.getElementById('projectConfigBody');
+      const errorEl = document.getElementById('projectConfigError');
+      const subEl = document.getElementById('projectConfigSub');
+      errorEl.style.display = 'none';
+      errorEl.textContent = '';
+      subEl.textContent = '';
+      body.innerHTML = `<div class="config-loading">${t('admin.loading')}</div>`;
+      projectConfigModal.classList.add('active');
+
+      let data;
+      try {
+        const response = await fetch(`/api/admin/apps/${encodeURIComponent(slug)}/project-config`);
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({}));
+          throw new Error(err.error || t('admin.configLoadFailed'));
+        }
+        data = await response.json();
+      } catch (error) {
+        body.innerHTML = '';
+        errorEl.textContent = error.message || t('admin.configLoadFailed');
+        errorEl.style.display = 'block';
+        return;
+      }
+
+      subEl.textContent = `${data.slug} · ${data.title || ''}`;
+
+      if (!data.isBackend) {
+        body.innerHTML = `<p class="config-empty">${t('admin.configStaticHint')}</p>`;
+        return;
+      }
+
+      const envKeys = (data.env && data.env.keys) || [];
+      const envHtml = data.env.needsConfirmation
+        ? `<span class="config-empty">${t('admin.configEnvNeedsConfirmation')}</span>`
+        : envKeys.length === 0
+          ? `<span class="config-empty">${t('admin.configEnvNone')}</span>`
+          : `<div class="config-env-keys">${envKeys.map(k => `<span class="badge badge-muted">${escapeHtml(k)}</span>`).join('')}</div>`;
+
+      const vol = data.volume || {};
+      const volHtml = vol.enabled
+        ? `${t('admin.configVolumeEnabled')} · ${t('admin.configVolumeSize')}: ${vol.sizeGi} Gi · ${t('admin.configVolumeMountPath')}: <code class="code">${escapeHtml(vol.mountPath || '')}</code>`
+        : `<span class="config-empty">${t('admin.configVolumeDisabled')}</span>`;
+
+      const buildHtml = `${data.build.enabled ? t('admin.configBuildEnabled') : t('admin.configBuildDisabled')} · ${t('admin.configCiStatus')}: ${escapeHtml(data.build.ciStatus || '—')}`;
+
+      const row = (label, value) => `<div class="config-row"><div class="config-label">${label}</div><div class="config-value">${value}</div></div>`;
+
+      body.innerHTML = `<div class="config-grid">
+        <div class="config-section">${t('admin.configGitUrl')}</div>
+        ${row(t('admin.configGitUrl'), data.source.gitUrl ? `<code class="code">${escapeHtml(data.source.gitUrl)}</code>` : '<span class="config-empty">—</span>')}
+        ${row(t('admin.configGitBranch'), escapeHtml(data.source.gitBranch || '—'))}
+        ${row(t('admin.configDockerfile'), `<code class="code">${escapeHtml(data.source.dockerfilePath || '—')}</code>`)}
+        ${row(t('admin.configGitUsername'), data.source.gitUsername ? escapeHtml(data.source.gitUsername) : '<span class="config-empty">—</span>')}
+        ${row(t('admin.configGitCredentials'), data.source.gitPasswordConfigured ? t('admin.configGitPasswordSet') : t('admin.configGitPasswordUnset'))}
+
+        <div class="config-section">${t('admin.configPort')}</div>
+        ${row(t('admin.configPort'), `<code class="code">${escapeHtml(String(data.runtime.port || '—'))}</code>`)}
+        ${row(t('admin.configHealthPath'), `<code class="code">${escapeHtml(data.runtime.healthPath || '—')}</code>`)}
+        ${row(t('admin.configTier'), `${escapeHtml(tierLabel(data.runtime.tier))} · <code class="code">${escapeHtml(data.runtime.cpu)} / ${escapeHtml(data.runtime.memory)}</code>`)}
+
+        <div class="config-section">${t('admin.configEnvVars')}</div>
+        ${row(t('admin.configEnvKeys'), envHtml)}
+
+        <div class="config-section">${t('admin.configVolume')}</div>
+        ${row(t('admin.configVolume'), volHtml)}
+
+        <div class="config-section">${t('admin.configBuild')}</div>
+        ${row(t('admin.configBuild'), buildHtml)}
+        ${row(t('admin.configImageRepo'), data.build.imageRepo ? `<code class="code">${escapeHtml(data.build.imageRepo)}</code>` : '<span class="config-empty">—</span>')}
+        ${row(t('admin.configRevision'), escapeHtml(String(data.projectConfigRevision ?? 0)))}
+      </div>`;
+    }
 
     document.getElementById('usersTable').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-delete-user-id]');
