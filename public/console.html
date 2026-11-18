@@ -1779,11 +1779,11 @@
           <div class="form-row" id="projectVolumeOptions" hidden>
             <div class="form-group">
               <label for="projectVolumeSize" data-i18n="console.volumeSize">容量 (Gi)</label>
-              <input type="number" id="projectVolumeSize" min="1" max="50" value="5" required>
+              <input type="number" id="projectVolumeSize" min="1" max="50" value="5">
             </div>
             <div class="form-group">
               <label for="projectVolumePath" data-i18n="console.volumeMountPath">容器内挂载路径</label>
-              <input type="text" id="projectVolumePath" required placeholder="/data">
+              <input type="text" id="projectVolumePath" placeholder="/data">
               <small data-i18n="console.volumeMountPathHint">应用写入此路径的文件会存到 NAS 上。例如填 /data，则程序写 /data/app.db 的数据重启后仍在。</small>
             </div>
           </div>
@@ -3035,6 +3035,8 @@
         const volEnabled = vol && vol.enabled === true;
         document.getElementById('projectVolumeEnabled').checked = volEnabled;
         document.getElementById('projectVolumeOptions').hidden = !volEnabled;
+        document.getElementById('projectVolumeSize').required = volEnabled;
+        document.getElementById('projectVolumePath').required = volEnabled;
         document.getElementById('projectVolumeSize').value = vol?.sizeGi || 5;
         document.getElementById('projectVolumePath').value = vol?.mountPath || '';
 
@@ -3081,7 +3083,14 @@
     }
 
     document.getElementById('projectVolumeEnabled').addEventListener('change', (event) => {
-      document.getElementById('projectVolumeOptions').hidden = !event.target.checked;
+      const enabled = event.target.checked;
+      document.getElementById('projectVolumeOptions').hidden = !enabled;
+      // 仅在勾选启用持久化存储时才校验容量与挂载路径；未勾选则移除 required 并清空，避免残留值被提交
+      document.getElementById('projectVolumeSize').required = enabled;
+      document.getElementById('projectVolumePath').required = enabled;
+      if (!enabled) {
+        document.getElementById('projectVolumePath').value = '';
+      }
     });
 
     document.getElementById('validateGitBtn').addEventListener('click', async () => {
