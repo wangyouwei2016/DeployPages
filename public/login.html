@@ -498,6 +498,7 @@
 
     // SSO login option
     (async () => {
+      const errorDiv = document.getElementById('error');
       const ssoError = new URLSearchParams(window.location.search).get('sso_error');
       if (ssoError) {
         errorDiv.textContent = t('login.ssoError') + ' (' + ssoError + ')';

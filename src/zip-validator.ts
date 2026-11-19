@@ -1,7 +1,7 @@
 import AdmZip from 'adm-zip';
 import { config } from './config.js';
 import path from 'path';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, writeFileSync, rmSync } from 'fs';
 
 export interface ValidationResult {
   valid: boolean;
@@ -97,6 +97,19 @@ export function validateZip(buffer: Buffer): ValidationResult {
 }
 
 export function extractZip(buffer: Buffer, destDir: string): void {
+  try {
+    extractZipInner(buffer, destDir);
+  } catch (error) {
+    // A partial extraction (decompression failure, ENOSPC, EACCES, ...) leaves
+    // destDir half-populated. The caller created destDir fresh, so remove it to
+    // avoid leaving orphaned files that would be served or confused with a
+    // successful publish. Re-throw the original error afterwards.
+    rmSync(destDir, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function extractZipInner(buffer: Buffer, destDir: string): void {
   const zip = new AdmZip(buffer);
   const entries = zip.getEntries();
 

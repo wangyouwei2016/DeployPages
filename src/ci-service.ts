@@ -257,10 +257,22 @@ async function runBuild(job: BuildJob): Promise<void> {
     publishStep(app.id, job.runId, 'enqueue', 'running');
 
     const existing = findReadyDeploymentByDigest(app.id, result.digest);
-    const snapshot = existing ? JSON.parse(existing.config_snapshot) : null;
+    let snapshot: { envSecretName?: string; projectConfigRevision?: number; port?: number } | null = null;
+    if (existing) {
+      try {
+        const parsed = JSON.parse(existing.config_snapshot);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          snapshot = parsed as { envSecretName?: string; projectConfigRevision?: number; port?: number };
+        }
+      } catch {
+        // Malformed config_snapshot: fall through to a normal deploy instead of
+        // failing the build with a confusing JSON parse error.
+        snapshot = null;
+      }
+    }
     if (existing && existing.image_ref === result.imageRef && app.desired_state === 'running' &&
-        snapshot.envSecretName === backendEnvSecretName(app) &&
-        snapshot.projectConfigRevision === (app.project_config_revision ?? 0) &&
+        snapshot?.envSecretName === backendEnvSecretName(app) &&
+        snapshot?.projectConfigRevision === (app.project_config_revision ?? 0) &&
         JSON.stringify(parseRuntimeConfig(snapshot)) === JSON.stringify(parseRuntimeConfig(app.runtime_config))) {
       const [state, service] = await Promise.all([
         inspectApp(app.id, app.slug, existing.id), getK8sApi().getService(resourceNames(app.id, app.slug).service),

@@ -377,6 +377,9 @@ router.get(
 
     if (!follow) {
       res.type('text/plain; charset=utf-8');
+      // Clean up the upstream stream if the client disconnects mid-stream,
+      // otherwise res.write keeps piping to a dead response.
+      req.on('close', () => stream.destroy());
       stream.on('data', chunk => res.write(chunk));
       stream.on('end', () => res.end());
       stream.on('error', () => res.end());

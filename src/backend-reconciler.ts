@@ -152,7 +152,13 @@ async function reconcilePendingPublish(app: AppRow): Promise<boolean> {
         refreshPublishResult(app.id, progress.runId);
         await finishPublishRouting(app.id, progress.runId);
       }
-    } catch {
+    } catch (error) {
+      // Log transient K8s API errors so a stuck deployment leaves a diagnostic
+      // trail instead of being silently swallowed.
+      console.error(
+        `[backend] reconcile pending publish for app ${app.id} failed:`,
+        error instanceof Error ? error.message : error,
+      );
       if (expired) {
         markDeploymentFailedForReconcile(app.id, pending.id, 'Platform restarted before the target deployment could be confirmed ready');
       }
@@ -231,26 +237,40 @@ async function reconcileRunning(app: AppRow): Promise<void> {
 }
 
 let interval: NodeJS.Timeout | null = null;
+let ticking = false;
 
 export function startBackendReconciler(): void {
   if (!config.backend.enabled || interval) return;
 
+  // Recursive scheduler: only schedules the next tick after the current one
+  // completes, so a slow reconcile pass (e.g. slow K8s API) cannot overlap with
+  // a concurrent pass that would process the same apps simultaneously.
+  const scheduleNext = () => {
+    interval = setTimeout(tick, RECONCILE_INTERVAL_MS);
+    interval.unref();
+  };
   const tick = () => {
+    if (ticking) {
+      scheduleNext();
+      return;
+    }
+    ticking = true;
     reconcileBackendApps().catch(error => {
       console.error(
         '[backend] reconcile failed:',
         error instanceof Error ? error.message : error,
       );
+    }).finally(() => {
+      ticking = false;
+      scheduleNext();
     });
   };
   tick();
-  interval = setInterval(tick, RECONCILE_INTERVAL_MS);
-  interval.unref();
 }
 
 export function stopBackendReconciler(): void {
   if (interval) {
-    clearInterval(interval);
+    clearTimeout(interval);
     interval = null;
   }
 }

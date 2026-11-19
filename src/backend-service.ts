@@ -99,7 +99,13 @@ const FATAL_WAITING_REASONS = new Set([
 ]);
 const OLD_POD_TIMEOUT_MS = 60_000;
 
-const busy = new Set<number>();
+// Per-app operation lock. Each acquisition returns a generation token; release
+// only clears the lock if the caller still owns it (generation matches). This
+// prevents a forcibly-cleared lock from being re-acquired by a delete, then
+// silently dropped again when an interrupted operation's finally block runs an
+// unconditional release.
+const busy = new Map<number, number>();
+let busyGeneration = 0;
 const deleting = new Set<number>();
 const operations = new Set<Promise<void>>();
 
@@ -130,29 +136,35 @@ export async function waitForBackendOperations(): Promise<void> {
   }
 }
 
-function acquire(appId: number, runId?: string): void {
+function acquire(appId: number, runId?: string): number {
   if (busy.has(appId) || (isPublishing(appId) && getPublishProgress(appId)?.runId !== runId)) {
     throw new BackendError(409, 'Another operation is in progress for this app');
   }
-  busy.add(appId);
+  const generation = ++busyGeneration;
+  busy.set(appId, generation);
+  return generation;
 }
 
 /**
  * Forcefully acquire the app lock for a terminal operation (deletion). Unlike
  * {@link acquire}, this does not fail when another operation is in progress:
  * it simply takes the lock so the background delete can proceed without
- * waiting on a deploy/start/stop that is about to be undone anyway.
+ * waiting on a deploy/start/stop that is about to be undone anyway. Returns a
+ * generation token that release() checks, so the interrupted operation's
+ * later release() becomes a no-op rather than dropping the delete's lock.
  */
-function acquireForDelete(appId: number): void {
-  busy.add(appId);
+function acquireForDelete(appId: number): number {
+  const generation = ++busyGeneration;
+  busy.set(appId, generation);
+  return generation;
 }
 
 export async function withAppConfigurationLock<T>(appId: number, action: () => Promise<T>): Promise<T> {
-  acquire(appId);
+  const generation = acquire(appId);
   try {
     return await action();
   } finally {
-    release(appId);
+    release(appId, generation);
   }
 }
 
@@ -163,8 +175,12 @@ export function checkConfigRevision(app: AppRow, expected: unknown): void {
   }
 }
 
-function release(appId: number): void {
-  busy.delete(appId);
+function release(appId: number, generation: number): void {
+  // Only clear the lock if the caller still owns it. A newer acquisition (e.g.
+  // a delete that preempted this operation) must not be dropped here.
+  if (busy.get(appId) === generation) {
+    busy.delete(appId);
+  }
 }
 
 function track(operation: Promise<void>): void {
@@ -378,7 +394,7 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
   }
 
   requireEnvConfirmed(app);
-  acquire(app.id, params.runId);
+  const generation = acquire(app.id, params.runId);
   const progress = params.runId ? getPublishProgress(app.id)! : beginPublish(app.id, 'manual');
   params.runId = progress.runId;
   publishStep(app.id, progress.runId, 'queued', 'succeeded');
@@ -388,12 +404,18 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
   try {
     let port = app.node_port;
     if (port === null) {
-      const allocated = allocateNodePort();
-      if (allocated === null) {
-        throw new BackendError(503, 'No NodePort is available');
-      }
-      port = allocated;
-      db.prepare('UPDATE apps SET node_port = ? WHERE id = ?').run(port, app.id);
+      // Allocate and reserve the port atomically. allocateNodePort reads the
+      // set of used ports and this UPDATE writes one; without a transaction two
+      // concurrent requests could both read the same free port. Wrap in a
+      // transaction so the read + reserve are serialized.
+      port = db.transaction(() => {
+        const allocated = allocateNodePort();
+        if (allocated === null) {
+          throw new BackendError(503, 'No NodePort is available');
+        }
+        db.prepare('UPDATE apps SET node_port = ? WHERE id = ?').run(allocated, app.id);
+        return allocated;
+      })();
     }
     nodePort = port;
 
@@ -428,7 +450,7 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
     publishStep(app.id, progress.runId, 'enqueue', 'succeeded');
   } catch (error) {
     failPublish(app.id, progress.runId);
-    release(app.id);
+    release(app.id, generation);
     throw error;
   }
 
@@ -436,7 +458,7 @@ function enqueueDeployment(app: AppRow, params: EnqueueParams): { deploymentId: 
     .catch(error => {
       console.error(`[backend] deploy app ${app.id} failed:`, error instanceof Error ? error.message : error);
     })
-    .finally(() => release(app.id));
+    .finally(() => release(app.id, generation));
   track(operation);
 
   return { deploymentId, nodePort };
@@ -821,7 +843,7 @@ async function waitForPodsGone(appId: number, timeoutMs: number): Promise<void> 
 export function requestStop(appId: number): void {
   ensureBackendEnabled();
   const app = requireBackendApp(appId);
-  acquire(appId);
+  const generation = acquire(appId);
 
   const operation = (async () => {
     db.prepare(
@@ -845,7 +867,7 @@ export function requestStop(appId: number): void {
     .catch(error => {
       console.error(`[backend] stop app ${appId} failed:`, error instanceof Error ? error.message : error);
     })
-    .finally(() => release(appId));
+    .finally(() => release(appId, generation));
   track(operation);
 }
 
@@ -857,7 +879,7 @@ export function requestStart(appId: number): void {
     throw new BackendError(409, 'App has no successful deployment to start');
   }
   deploymentEnvSecretName(app, active);
-  acquire(appId);
+  const generation = acquire(appId);
 
   const operation = (async () => {
     db.prepare(
@@ -875,7 +897,7 @@ export function requestStart(appId: number): void {
     .catch(error => {
       console.error(`[backend] start app ${appId} failed:`, error instanceof Error ? error.message : error);
     })
-    .finally(() => release(appId));
+    .finally(() => release(appId, generation));
   track(operation);
 }
 
@@ -890,7 +912,7 @@ export function requestRestart(appId: number): void {
   }
 
   deploymentEnvSecretName(app, active);
-  acquire(appId);
+  const generation = acquire(appId);
   const operation = (async () => {
     await requireBackendSecret(app);
     db.prepare(`UPDATE apps SET backend_status = 'deploying' WHERE id = ?`).run(appId);
@@ -913,7 +935,7 @@ export function requestRestart(appId: number): void {
         error instanceof Error ? error.message : error,
       );
     })
-    .finally(() => release(appId));
+    .finally(() => release(appId, generation));
   track(operation);
 }
 
@@ -1059,18 +1081,18 @@ export function deleteBackendApp(appId: number): void {
   ).run(appId);
 
   // If another operation currently holds the lock, we still want deletion to
-  // proceed. Clear the busy flag so the background delete below can acquire it;
-  // the in-flight deploy/start/stop will simply complete against a DB row that
-  // is already marked deleting and its effects will be cleaned up right after.
-  busy.delete(appId);
+  // proceed. Preempt it by acquiring the delete lock directly (a new
+  // generation); the in-flight deploy/start/stop will complete against a DB row
+  // that is already marked deleting, and its release() will be a no-op because
+  // its generation no longer matches — so it cannot drop the delete's lock.
+  const deleteGeneration = acquireForDelete(appId);
   deleting.add(appId);
 
   const operation = (async () => {
-    acquireForDelete(appId);
     try {
       await performDelete(app);
     } finally {
-      release(appId);
+      release(appId, deleteGeneration);
       deleting.delete(appId);
     }
   })()
@@ -1099,13 +1121,12 @@ export async function deleteBackendAppSync(appId: number): Promise<void> {
   db.prepare(
     `UPDATE apps SET desired_state = 'deleted', backend_status = 'deleting' WHERE id = ?`,
   ).run(appId);
-  busy.delete(appId);
+  const deleteGeneration = acquireForDelete(appId);
   deleting.add(appId);
-  acquireForDelete(appId);
   try {
     await performDelete(app);
   } finally {
-    release(appId);
+    release(appId, deleteGeneration);
     deleting.delete(appId);
   }
 }

@@ -167,7 +167,18 @@ export function scheduleRouteSync(): void {
 
 export async function syncRoutesNow(): Promise<void> {
   if (!config.backend.enabled) return;
-  while (inFlight) await inFlight.catch(() => undefined);
+  // Deduplicate concurrent callers by having everyone await the same in-flight
+  // promise. The previous "while (inFlight) await" loop had an async gap after
+  // the loop exited and before `inFlight = operation` was assigned, allowing
+  // two callers to both pass the loop and call runSync() concurrently.
+  if (inFlight) {
+    await inFlight.catch(() => undefined);
+    // A concurrent caller may have started another sync while we awaited; if so
+    // await that one too rather than starting a third.
+    if (inFlight) {
+      return inFlight.catch(() => undefined);
+    }
+  }
   const operation = runSync();
   inFlight = operation;
   try {

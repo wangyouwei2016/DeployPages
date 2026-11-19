@@ -125,18 +125,28 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
       return;
     }
 
-    // Create app
-    const result = db
-      .prepare('INSERT INTO apps (user_id, slug, title, kind, runtime_config, app_identity, env_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(
-        req.user!.userId,
-        slug,
-        title,
-        kind,
-        runtimeConfig ? JSON.stringify(runtimeConfig) : null,
-        kind === 'backend' ? randomUUID() : null,
-        kind === 'backend' ? 1 : 0,
-      );
+    // Create app. The pre-check for slug uniqueness is a TOCTOU race; rely on
+    // the UNIQUE constraint and translate a constraint violation into 409.
+    let result;
+    try {
+      result = db
+        .prepare('INSERT INTO apps (user_id, slug, title, kind, runtime_config, app_identity, env_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          req.user!.userId,
+          slug,
+          title,
+          kind,
+          runtimeConfig ? JSON.stringify(runtimeConfig) : null,
+          kind === 'backend' ? randomUUID() : null,
+          kind === 'backend' ? 1 : 0,
+        );
+    } catch (e: any) {
+      if (e && (e.code === 'SQLITE_CONSTRAINT' || /UNIQUE constraint failed: apps\.slug/i.test(e.message))) {
+        res.status(409).json({ error: 'Slug already taken' });
+        return;
+      }
+      throw e;
+    }
 
     const appId = result.lastInsertRowid as number;
     const app = db.prepare('SELECT * FROM apps WHERE id = ?').get(appId) as any;
@@ -204,6 +214,7 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
     const updates: string[] = [];
     const params: unknown[] = [];
     let movedDir = false;
+    let rollbackRename: (() => void) | null = null;
     const oldDir = path.resolve(config.sites.root, app.slug);
 
     if (newSlug !== undefined) {
@@ -233,16 +244,35 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
             movedDir = true;
 
             // The current symlink is absolute and points into the old path; retarget it.
+            // Capture the previous target so the rollback path can restore it.
             const currentLink = path.join(newDir, 'current');
+            let previousTarget: string | null = null;
+            let retargeted = false;
             try {
-              const target = fs.readlinkSync(currentLink);
-              if (target.startsWith(oldDir + path.sep)) {
+              previousTarget = fs.readlinkSync(currentLink);
+              if (previousTarget.startsWith(oldDir + path.sep)) {
                 fs.unlinkSync(currentLink);
-                fs.symlinkSync(newDir + target.slice(oldDir.length), currentLink, 'dir');
+                fs.symlinkSync(newDir + previousTarget.slice(oldDir.length), currentLink, 'dir');
+                retargeted = true;
               }
             } catch (e) {
               // No current link (app never published)
             }
+
+            // Rollback helper: undo both the rename and the symlink retarget
+            // so a DB failure doesn't leave a broken symlink pointing into the
+            // (restored) old directory path.
+            rollbackRename = () => {
+              try {
+                if (retargeted && previousTarget !== null) {
+                  fs.unlinkSync(currentLink);
+                  fs.symlinkSync(previousTarget, currentLink, 'dir');
+                }
+              } catch (e) {
+                // best-effort
+              }
+              fs.renameSync(newDir, oldDir);
+            };
           }
         }
 
@@ -253,9 +283,8 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
 
     if (newTitle !== undefined) {
       if (typeof newTitle !== 'string' || !newTitle.trim()) {
-        if (movedDir) {
-          fs.renameSync(path.resolve(config.sites.root, newSlug as string), oldDir);
-        }
+        if (rollbackRename) rollbackRename();
+        movedDir = false;
         res.status(400).json({ error: 'Title is required' });
         return;
       }
@@ -271,9 +300,11 @@ router.patch('/:slug', requireAuth, (req: Request, res: Response) => {
     params.push(app.id);
     try {
       db.prepare(`UPDATE apps SET ${updates.join(', ')} WHERE id = ?`).run(...params);
-    } catch (e) {
-      if (movedDir) {
-        fs.renameSync(path.resolve(config.sites.root, newSlug as string), oldDir);
+    } catch (e: any) {
+      if (rollbackRename) rollbackRename();
+      if (e && (e.code === 'SQLITE_CONSTRAINT' || /UNIQUE constraint failed: apps\.slug/i.test(e.message))) {
+        res.status(409).json({ error: 'Slug already taken' });
+        return;
       }
       throw e;
     }

@@ -105,14 +105,25 @@ class HttpK8sApi implements K8sApi {
     }
     const name = (manifest.metadata as { name?: string } | undefined)?.name;
     if (!name) throw new Error('manifest metadata.name is required');
+    // Merge the manifest's intended data with keys to remove (set to null so
+    // merge-patch deletes them). The previous `{ ...manifest, data: removed }`
+    // discarded the manifest's data entirely, wiping any new values the caller
+    // intended to set.
+    const manifestData = (manifest.data && typeof manifest.data === 'object' && !Array.isArray(manifest.data))
+      ? manifest.data as Record<string, unknown>
+      : {};
     const removed = Object.fromEntries(removeKeys.map(key => [key, null]));
+    const mergedData = { ...manifestData, ...removed };
     const patch = await this.json(
       'PATCH',
       `${corePath(this.namespace, 'secrets')}/${name}`,
-      { ...manifest, data: removed },
+      { ...manifest, data: mergedData },
       'application/merge-patch+json',
     );
     if (patch.status === 404) {
+      // Secret does not exist yet: create it with the manifest's data. The
+      // removeKeys are a no-op here (nothing to remove), so drop them and use
+      // the manifest as-is to avoid creating a secret populated with null keys.
       const create = await this.json('POST', corePath(this.namespace, 'secrets'), manifest);
       this.ensureOk(create, `create ${name}`);
       return;

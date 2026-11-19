@@ -76,18 +76,21 @@ router.post('/:slug/versions', requireAuth, (req: Request, res: Response) => {
         return;
       }
 
-      // Check disk quota
+      // Check disk quota. Sum bundle_size across ALL versions belonging to the
+      // user's apps (not just the active one) so historical versions stored on
+      // disk are counted — otherwise users could upload unlimited non-active
+      // versions without hitting the quota.
       const userDisk = db
         .prepare(
           `SELECT COALESCE(SUM(v.bundle_size), 0) as total
-           FROM apps a JOIN versions v ON v.id = a.active_version_id
+           FROM apps a JOIN versions v ON v.app_id = a.id
            WHERE a.user_id = ?`
         )
         .get(req.user!.userId) as any;
       const totalDisk = db
         .prepare(
           `SELECT COALESCE(SUM(v.bundle_size), 0) as total
-           FROM apps a JOIN versions v ON v.id = a.active_version_id`
+           FROM apps a JOIN versions v ON v.app_id = a.id`
         )
         .get() as any;
       const replacedSize = app.active_version_id
@@ -111,27 +114,30 @@ router.post('/:slug/versions', requireAuth, (req: Request, res: Response) => {
       const versionDir = path.resolve(config.sites.root, slug, 'versions', String(nextVersion));
       fs.mkdirSync(versionDir, { recursive: true });
 
-      // Extract zip to version directory
+      // Extract zip to version directory. On failure extractZip cleans up the
+      // directory it was given, so no orphaned partial files are left behind.
       extractZip(req.file.buffer, versionDir);
 
-      // Create symlink for current version
+      // Persist the DB state (version INSERT + active_version_id UPDATE) in a
+      // single transaction BEFORE swapping the symlink. If the transaction
+      // fails, the extracted directory is orphaned but the DB and symlink
+      // remain consistent with the previous active version.
+      const versionId = db.transaction(() => {
+        const result = db
+          .prepare('INSERT INTO versions (app_id, version_number, bundle_size) VALUES (?, ?, ?)')
+          .run(app.id, nextVersion, validationResult.totalSize);
+        const id = result.lastInsertRowid as number;
+        db.prepare('UPDATE apps SET active_version_id = ? WHERE id = ?').run(id, app.id);
+        return id;
+      })();
+
+      // Atomic symlink swap: create the new link under a temp name, then rename
+      // over the 'current' link. rename is atomic on POSIX, so the app never
+      // has a missing current symlink even if the process crashes mid-swap.
       const currentLink = path.resolve(config.sites.root, slug, 'current');
-      try {
-        fs.unlinkSync(currentLink);
-      } catch (e) {
-        // Ignore if doesn't exist
-      }
-      fs.symlinkSync(versionDir, currentLink, 'dir');
-
-      // Insert version record
-      const result = db
-        .prepare('INSERT INTO versions (app_id, version_number, bundle_size) VALUES (?, ?, ?)')
-        .run(app.id, nextVersion, validationResult.totalSize);
-
-      const versionId = result.lastInsertRowid as number;
-
-      // Update app's active version
-      db.prepare('UPDATE apps SET active_version_id = ? WHERE id = ?').run(versionId, app.id);
+      const tmpLink = `${currentLink}.tmp-${process.pid}-${Date.now()}`;
+      fs.symlinkSync(versionDir, tmpLink, 'dir');
+      fs.renameSync(tmpLink, currentLink);
 
       // Read back the stored timestamp so the response matches the DB value.
       const stored = db.prepare('SELECT created_at FROM versions WHERE id = ?').get(versionId) as
@@ -261,15 +267,27 @@ router.post('/:slug/rollback', requireAuth, (req: Request, res: Response) => {
     // Update current symlink
     const versionDir = path.resolve(config.sites.root, slug, 'versions', String(versionNumber));
     const currentLink = path.resolve(config.sites.root, slug, 'current');
-    
-    try {
-      fs.unlinkSync(currentLink);
-    } catch (e) {
-      // Ignore if doesn't exist
-    }
-    fs.symlinkSync(versionDir, currentLink, 'dir');
 
-    // Update app's active version
+    // Verify the version's files still exist on disk. A GC pass or manual
+    // deletion could have removed them; creating a symlink to a missing
+    // directory would produce a dangling link and 404s for the app.
+    if (!fs.existsSync(versionDir)) {
+      res.status(409).json({ error: 'Version files no longer exist on disk' });
+      return;
+    }
+
+    // Atomic symlink swap: create the new link under a temp name, then rename
+    // over the current link. rename is atomic on POSIX, so the app never has a
+    // missing 'current' symlink even if the process crashes mid-swap.
+    const tmpLink = `${currentLink}.tmp-${process.pid}-${Date.now()}`;
+    fs.symlinkSync(versionDir, tmpLink, 'dir');
+    fs.renameSync(tmpLink, currentLink);
+
+    // Update app's active version AFTER the symlink swap succeeds. If the DB
+    // update throws, the symlink points at the new version but the DB still
+    // references the old one — a degraded but recoverable state (re-running
+    // rollback fixes it). Doing the DB first would risk a broken symlink on a
+    // crash between the UPDATE and the swap.
     db.prepare('UPDATE apps SET active_version_id = ? WHERE id = ?').run(version.id, app.id);
 
     res.status(200).json({

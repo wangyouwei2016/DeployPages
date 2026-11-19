@@ -11,9 +11,20 @@ function parseList(value: string | undefined): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Parse an integer environment variable, falling back to `fallback` when the
+ * value is missing or non-numeric. Prevents NaN from silently propagating into
+ * config (e.g. `Math.max(1, NaN) === NaN`, which defeats minimum guards).
+ */
+function parseIntEnv(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === '') return fallback;
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
-  port: parseInt(process.env.PORT || '3000', 10),
+  port: parseIntEnv(process.env.PORT, 3000),
   database: {
     path: process.env.DATABASE_PATH || './data/platform.db',
   },
@@ -29,9 +40,9 @@ export const config = {
     maxAge: 24 * 60 * 60 * 1000, // 24 hours
   },
   quota: {
-    maxAppsPerUser: parseInt(process.env.MAX_APPS_PER_USER || '10', 10),
-    maxDiskBytesPerUser: parseInt(process.env.MAX_DISK_BYTES_PER_USER || String(2 * 1024 * 1024 * 1024), 10), // 2GB
-    maxDiskBytesTotal: parseInt(process.env.MAX_DISK_BYTES_TOTAL || String(30 * 1024 * 1024 * 1024), 10), // 30GB
+    maxAppsPerUser: parseIntEnv(process.env.MAX_APPS_PER_USER, 10),
+    maxDiskBytesPerUser: parseIntEnv(process.env.MAX_DISK_BYTES_PER_USER, 2 * 1024 * 1024 * 1024), // 2GB
+    maxDiskBytesTotal: parseIntEnv(process.env.MAX_DISK_BYTES_TOTAL, 30 * 1024 * 1024 * 1024), // 30GB
   },
   backend: {
     enabled: (process.env.BACKEND_ENABLED || 'false') === 'true',
@@ -47,8 +58,8 @@ export const config = {
     nodeIps: parseList(process.env.K8S_NODE_IPS),
     imagePullSecret: process.env.K8S_IMAGE_PULL_SECRET || 'deploypages-registry',
     nodePort: {
-      min: parseInt(process.env.K8S_NODEPORT_MIN || '30000', 10),
-      max: parseInt(process.env.K8S_NODEPORT_MAX || '30999', 10),
+      min: parseIntEnv(process.env.K8S_NODEPORT_MIN, 30000),
+      max: parseIntEnv(process.env.K8S_NODEPORT_MAX, 30999),
     },
     registryPrefixes: parseList(process.env.BACKEND_REGISTRY_PREFIXES),
     tiers: {
@@ -57,20 +68,20 @@ export const config = {
       large: { cpu: '1', memory: '1Gi', cpuMillicores: 1000, memoryBytes: 1024 * 1024 * 1024 },
     } as Record<BackendTier, { cpu: string; memory: string; cpuMillicores: number; memoryBytes: number }>,
     quota: {
-      maxAppsPerUser: parseInt(process.env.BACKEND_MAX_APPS_PER_USER || '5', 10),
-      maxCpuMillicores: parseInt(process.env.BACKEND_MAX_CPU_MILLICORES || '2000', 10),
-      maxMemoryBytes: parseInt(process.env.BACKEND_MAX_MEMORY_BYTES || String(4 * 1024 * 1024 * 1024), 10),
-      maxStorageGiPerUser: parseInt(process.env.BACKEND_MAX_STORAGE_GI_PER_USER || '50', 10),
+      maxAppsPerUser: parseIntEnv(process.env.BACKEND_MAX_APPS_PER_USER, 5),
+      maxCpuMillicores: parseIntEnv(process.env.BACKEND_MAX_CPU_MILLICORES, 2000),
+      maxMemoryBytes: parseIntEnv(process.env.BACKEND_MAX_MEMORY_BYTES, 4 * 1024 * 1024 * 1024),
+      maxStorageGiPerUser: parseIntEnv(process.env.BACKEND_MAX_STORAGE_GI_PER_USER, 50),
     },
-    deployTimeoutMs: parseInt(process.env.BACKEND_DEPLOY_TIMEOUT_MS || '120000', 10),
-    pollIntervalMs: parseInt(process.env.BACKEND_POLL_INTERVAL_MS || '2000', 10),
+    deployTimeoutMs: parseIntEnv(process.env.BACKEND_DEPLOY_TIMEOUT_MS, 120000),
+    pollIntervalMs: parseIntEnv(process.env.BACKEND_POLL_INTERVAL_MS, 2000),
     storage: {
       enabled: (process.env.BACKEND_STORAGE_ENABLED || 'false') === 'true',
       storageClassName: process.env.BACKEND_STORAGE_CLASS || 'deploypages',
-      defaultSizeGi: parseInt(process.env.BACKEND_STORAGE_SIZE_GI || '5', 10),
-      maxSizeGi: parseInt(process.env.BACKEND_STORAGE_MAX_GI || '50', 10),
+      defaultSizeGi: parseIntEnv(process.env.BACKEND_STORAGE_SIZE_GI, 5),
+      maxSizeGi: parseIntEnv(process.env.BACKEND_STORAGE_MAX_GI, 50),
       defaultMountPath: process.env.BACKEND_STORAGE_MOUNT_PATH || '/data',
-      bindTimeoutMs: parseInt(process.env.BACKEND_STORAGE_BIND_TIMEOUT_MS || '60000', 10),
+      bindTimeoutMs: parseIntEnv(process.env.BACKEND_STORAGE_BIND_TIMEOUT_MS, 60000),
     },
     build: {
       root: process.env.BACKEND_BUILD_ROOT || '/var/lib/deploypages/builds',
@@ -78,10 +89,10 @@ export const config = {
       gitBin: process.env.BACKEND_GIT_BIN || 'git',
       registryUsername: process.env.BACKEND_REGISTRY_USERNAME || '',
       registryPassword: process.env.BACKEND_REGISTRY_PASSWORD || '',
-      timeoutMs: parseInt(process.env.BACKEND_BUILD_TIMEOUT_MS || '900000', 10),
-      concurrency: Math.max(1, parseInt(process.env.BACKEND_BUILD_CONCURRENCY || '1', 10)),
+      timeoutMs: parseIntEnv(process.env.BACKEND_BUILD_TIMEOUT_MS, 900000),
+      concurrency: Math.max(1, parseIntEnv(process.env.BACKEND_BUILD_CONCURRENCY, 1)),
       credentialKey: process.env.BACKEND_CREDENTIAL_KEY || '',
-      gitValidateTimeoutMs: parseInt(process.env.BACKEND_GIT_VALIDATE_TIMEOUT_MS || '10000', 10),
+      gitValidateTimeoutMs: parseIntEnv(process.env.BACKEND_GIT_VALIDATE_TIMEOUT_MS, 10000),
     },
     nginxRouter: {
       socketPath: process.env.NGINX_ROUTER_SOCKET || '/run/deploypages/nginx-router.sock',

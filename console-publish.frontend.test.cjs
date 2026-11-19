@@ -9,7 +9,16 @@ const { test } = require('node:test');
 const html = fs.readFileSync(path.join(__dirname, 'public/console.html'), 'utf8');
 const js = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 const translations = fs.readFileSync(path.join(__dirname, 'public/i18n.js'), 'utf8');
-const section = (start, end) => js.slice(js.indexOf(start), js.indexOf(end));
+const section = (start, end) => {
+  const startIdx = js.indexOf(start);
+  const endIdx = js.indexOf(end);
+  // Fail loudly if a marker moved/renamed so tests don't silently pass on an
+  // empty source (indexOf returns -1, slice(-1,-1) === '').
+  assert.notStrictEqual(startIdx, -1, `test marker not found in console.html: ${JSON.stringify(start)}`);
+  assert.notStrictEqual(endIdx, -1, `test marker not found in console.html: ${JSON.stringify(end)}`);
+  assert.ok(endIdx > startIdx, `test markers out of order: ${JSON.stringify(start)} / ${JSON.stringify(end)}`);
+  return js.slice(startIdx, endIdx);
+};
 const source = section('    let appsLoadPromise', '    window.toggleVersions') +
   section('    function escapeHtml', '    // ---- Backend app actions') +
   section('    // ---- Backend app actions', '    window.backendAction');

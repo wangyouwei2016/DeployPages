@@ -27,7 +27,16 @@ const buildSteps = ['clone', 'commit', 'registry', 'build', 'push', 'digest'];
 const deploySteps = ['enqueue', 'stop', 'secret', 'service', 'volume', 'workload', 'ready', 'route'];
 
 export function parsePublishProgress(raw: string | null | undefined): PublishProgress | null {
-  return raw ? JSON.parse(raw) as PublishProgress : null;
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as PublishProgress)
+      : null;
+  } catch {
+    // Corrupt JSON in the DB should never abort the restart-recovery loop.
+    return null;
+  }
 }
 
 export function getPublishProgress(appId: number): PublishProgress | null {
@@ -74,11 +83,16 @@ export function beginPublish(appId: number, mode: PublishMode): PublishProgress 
 }
 
 export function updatePublish(appId: number, runId: string, update: (progress: PublishProgress) => void): void {
-  const progress = getPublishProgress(appId);
-  if (!progress || progress.runId !== runId) return;
-  update(progress);
-  progress.updatedAt = new Date().toISOString();
-  db.prepare('UPDATE apps SET publish_progress = ? WHERE id = ?').run(JSON.stringify(progress), appId);
+  // Wrap the read-modify-write in a transaction so concurrent callers (e.g.
+  // recordBuildLog + publishStep firing together) cannot interleave and clobber
+  // each other. better-sqlite3 transactions are synchronous and atomic.
+  db.transaction(() => {
+    const progress = getPublishProgress(appId);
+    if (!progress || progress.runId !== runId) return;
+    update(progress);
+    progress.updatedAt = new Date().toISOString();
+    db.prepare('UPDATE apps SET publish_progress = ? WHERE id = ?').run(JSON.stringify(progress), appId);
+  })();
 }
 
 export function publishStep(appId: number, runId: string, id: string, status: StepStatus): void {
@@ -121,7 +135,10 @@ export function recordStepLog(appId: number, runId: string, stepId: string, log:
 
 export function failPublish(appId: number, runId: string, code = 'stage_failed'): void {
   updatePublish(appId, runId, progress => {
-    if (progress.status === 'succeeded' || progress.status === 'failed') return;
+    // Guard against re-entry once a run has reached a terminal state. 'warning'
+    // is also terminal (route sync partial success), so include it here to
+    // avoid overwriting a finalized state on a later failPublish call.
+    if (progress.status === 'succeeded' || progress.status === 'failed' || progress.status === 'warning') return;
     const step = progress.steps.find(step => step.status === 'running' || step.status === 'failed');
     const stage = step?.id ?? 'enqueue';
     const now = new Date().toISOString();
@@ -155,11 +172,16 @@ export function failPublish(appId: number, runId: string, code = 'stage_failed')
 }
 
 export function attachPublishDeployment(appId: number, runId: string, deploymentId: number, reused = false): void {
-  updatePublish(appId, runId, progress => {
-    progress.deploymentId = deploymentId;
-    progress.reusedDeployment = reused;
-  });
-  refreshPublishResult(appId, runId);
+  // Combine the attach + result refresh into a single transaction so a
+  // concurrent updatePublish (e.g. publishStep) cannot interleave between the
+  // two writes and get clobbered by refreshPublishResult's second write.
+  db.transaction(() => {
+    updatePublish(appId, runId, progress => {
+      progress.deploymentId = deploymentId;
+      progress.reusedDeployment = reused;
+    });
+    refreshPublishResult(appId, runId);
+  })();
 }
 
 export function refreshPublishResult(appId: number, runId: string): void {
@@ -209,7 +231,11 @@ export function interruptUnsubmittedPublishes(): void {
   const rows = db.prepare("SELECT id FROM apps WHERE kind = 'backend' AND publish_progress IS NOT NULL")
     .all() as Array<{ id: number }>;
   for (const { id } of rows) {
-    const progress = getPublishProgress(id)!;
+    // Defensive: parsePublishProgress now returns null on corrupt JSON, and a
+    // concurrent clear between the SELECT and the read is handled gracefully
+    // rather than throwing and aborting the whole recovery loop.
+    const progress = getPublishProgress(id);
+    if (!progress) continue;
     if (['queued', 'running'].includes(progress.status) && progress.deploymentId === null) {
       failPublish(id, progress.runId, 'platform_restarted');
     }

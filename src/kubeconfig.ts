@@ -217,8 +217,17 @@ function readFile(filePath: string, label: string): Buffer {
 }
 
 function decodeBase64(value: string, label: string): Buffer {
-  const decoded = Buffer.from(value, 'base64');
-  if (decoded.length === 0) {
+  // Buffer.from(value, 'base64') silently ignores invalid characters and
+  // decodes whatever it can, so corrupted data passes validation as long as it
+  // yields at least one byte. Validate against a strict base64 pattern and
+  // require round-trip equality so garbage is rejected up front with a clear
+  // error instead of producing cryptic TLS failures downstream.
+  const trimmed = value.trim();
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(trimmed) || trimmed.length % 4 !== 0) {
+    throw new KubeconfigError(`${label} is not valid base64`);
+  }
+  const decoded = Buffer.from(trimmed, 'base64');
+  if (decoded.length === 0 || decoded.toString('base64') !== trimmed) {
     throw new KubeconfigError(`${label} is empty or not valid base64`);
   }
   return decoded;

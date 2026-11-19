@@ -175,19 +175,32 @@ async function applySnapshot(snapshot) {
   const next = render(snapshot);
 
   writeAtomic(CONF_PATH, next);
+  let restored = previous === null ? null : previous;
   try {
     await nginxTest();
     await nginxReload();
   } catch (error) {
-    if (previous === null) {
-      fs.rmSync(CONF_PATH, { force: true });
-    } else {
-      writeAtomic(CONF_PATH, previous);
+    // Roll back to the previous config. If the rollback write itself fails we
+    // cannot claim "previous config restored" — record the real state so
+    // operators know nginx may be in a broken state.
+    try {
+      if (previous === null) {
+        fs.rmSync(CONF_PATH, { force: true });
+      } else {
+        writeAtomic(CONF_PATH, previous);
+      }
+      await nginxTest().catch(() => undefined);
+      await nginxReload().catch(() => undefined);
+      restored = previous;
+    } catch (rollbackError) {
+      console.error('[nginx-router] CRITICAL: rollback failed, nginx config may be broken:', rollbackError instanceof Error ? rollbackError.message : rollbackError);
+      restored = null;
     }
-    await nginxTest().catch(() => undefined);
-    await nginxReload().catch(() => undefined);
     const detail = error && error.stderr ? String(error.stderr) : String(error);
-    throw new Error(`nginx validation failed, previous config restored: ${detail}`);
+    const stateMsg = restored === null && previous !== null
+      ? 'rollback FAILED — nginx config may be broken'
+      : 'previous config restored';
+    throw new Error(`nginx validation failed, ${stateMsg}: ${detail}`);
   }
 
   return { revision: snapshot.revision, routes: snapshot.routes.length };
@@ -247,6 +260,11 @@ const server = http.createServer((req, res) => {
           console.error(`[nginx-router] sync failed: ${error.message}`);
           respond(res, 500, { ok: false, error: error.message });
         }
+      }).catch(() => {
+        // The queue must never stay rejected: an unexpected throw here (e.g.
+        // client already disconnected while respond() was running) would
+        // otherwise break every subsequent sync until restart. Swallow so the
+        // chain resolves; the per-request error has already been handled above.
       });
       return queue;
     })

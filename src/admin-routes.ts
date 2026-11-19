@@ -335,20 +335,37 @@ router.delete('/users/:id', requireAdmin, async (req: Request, res: Response) =>
 
     const apps = db.prepare('SELECT id, slug, kind FROM apps WHERE user_id = ?').all(userId) as any[];
 
-    // Backend apps must release their Kubernetes resources before the rows disappear.
+    // Backend apps must release their Kubernetes resources before the rows
+    // disappear (deleteBackendAppSync reads the app row). Wrap each cleanup so
+    // one failure doesn't abort the rest or leave the user undeletable.
     for (const app of apps.filter(item => item.kind === 'backend')) {
-      await deleteBackendAppSync(app.id);
+      try {
+        await deleteBackendAppSync(app.id);
+      } catch (error) {
+        console.error(`Admin delete user: K8s cleanup for app ${app.id} failed:`, error);
+      }
     }
 
     const staticApps = db
       .prepare(`SELECT slug FROM apps WHERE user_id = ? AND kind = 'static'`)
       .all(userId) as any[];
 
-    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    // Delete the user (apps/versions cascade) in a transaction. If this throws,
+    // K8s resources are already gone but DB rows remain — the least-bad
+    // inconsistency, and surfaced to the caller as a 500.
+    db.transaction(() => {
+      db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    })();
 
-    // Apps and versions cascade via foreign keys; remove each static app's site files.
+    // Apps and versions cascade via foreign keys; remove each static app's site
+    // files. Wrap each so a permission/IO error on one directory doesn't leave
+    // the response as a 500 after the user was already deleted.
     for (const app of staticApps) {
-      fs.rmSync(path.resolve(config.sites.root, app.slug), { recursive: true, force: true });
+      try {
+        fs.rmSync(path.resolve(config.sites.root, app.slug), { recursive: true, force: true });
+      } catch (error) {
+        console.error(`Admin delete user: site cleanup for ${app.slug} failed:`, error);
+      }
     }
 
     res.status(200).json({ message: 'User deleted successfully' });
@@ -364,26 +381,31 @@ router.delete('/users/:id', requireAdmin, async (req: Request, res: Response) =>
 
 // GET /api/admin/stats - Get system statistics (admin only)
 router.get('/stats', requireAdmin, async (req: Request, res: Response) => {
-  const userCount = (db.prepare('SELECT COUNT(*) as count FROM users').get() as any).count;
-  const appCount = (db.prepare('SELECT COUNT(*) as count FROM apps').get() as any).count;
-  const versionCount = (db.prepare('SELECT COUNT(*) as count FROM versions').get() as any).count;
-  const totalDiskUsage = (db
-    .prepare(
-      `SELECT COALESCE(SUM(v.bundle_size), 0) as total
-       FROM apps a JOIN versions v ON v.id = a.active_version_id`
-    )
-    .get() as any).total;
-  const nginxActive = await getNginxActiveConnections(config.nginx.statusUrl);
+  try {
+    const userCount = (db.prepare('SELECT COUNT(*) as count FROM users').get() as any).count;
+    const appCount = (db.prepare('SELECT COUNT(*) as count FROM apps').get() as any).count;
+    const versionCount = (db.prepare('SELECT COUNT(*) as count FROM versions').get() as any).count;
+    const totalDiskUsage = (db
+      .prepare(
+        `SELECT COALESCE(SUM(v.bundle_size), 0) as total
+         FROM apps a JOIN versions v ON v.app_id = a.id`
+      )
+      .get() as any).total;
+    const nginxActive = await getNginxActiveConnections(config.nginx.statusUrl);
 
-  res.status(200).json({
-    users: userCount,
-    apps: appCount,
-    versions: versionCount,
-    totalDiskUsage,
-    diskQuotaTotal: config.quota.maxDiskBytesTotal,
-    diskQuotaPerUser: config.quota.maxDiskBytesPerUser,
-    nginxActive,
-  });
+    res.status(200).json({
+      users: userCount,
+      apps: appCount,
+      versions: versionCount,
+      totalDiskUsage,
+      diskQuotaTotal: config.quota.maxDiskBytesTotal,
+      diskQuotaPerUser: config.quota.maxDiskBytesPerUser,
+      nginxActive,
+    });
+  } catch (error) {
+    console.error('Admin stats error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 export { router as adminRouter };

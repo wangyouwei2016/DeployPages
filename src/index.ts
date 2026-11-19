@@ -92,6 +92,16 @@ app.get('/admin', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/admin.html'));
 });
 
+// Global error-handling middleware. Must be registered AFTER all routes and
+// route-level middleware so it catches synchronous throws (e.g. res.sendFile
+// missing file) and forwarded errors. Returns a consistent JSON error and
+// avoids leaking stack traces to clients.
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('Unhandled route error:', err);
+  if (res.headersSent) return;
+  res.status(500).json({ error: 'Internal server error' });
+});
+
 // Start server only when run directly (not during tests)
 const isMainModule = import.meta.url.endsWith(process.argv[1]) ||
                      process.argv[1]?.includes('dist/index.js') ||

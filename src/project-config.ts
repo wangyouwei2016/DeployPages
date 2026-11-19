@@ -127,6 +127,37 @@ function assertStorageQuota(userId: number, excludeAppId: number, volume: Volume
   }
 }
 
+// Per-user mutex for storage quota checks. assertStorageQuota sums volume_config
+// across ALL of a user's apps, but withAppConfigurationLock is per-app, so two
+// concurrent saves on different apps for the same user could both pass the
+// quota check. This lock serializes quota-sensitive saves per user.
+const userStorageLocks = new Map<number, Promise<void>>();
+
+async function withUserStorageLock<T>(userId: number, action: () => Promise<T>): Promise<T> {
+  const prev = userStorageLocks.get(userId) ?? Promise.resolve();
+  let result!: T;
+  let error: unknown;
+  let stored!: Promise<void>;
+  // The guard runs the action after prev settles, and never rejects so a
+  // failure cannot poison the chain for later callers. The stored promise is
+  // the guard itself (a void, never-rejecting view) for cleanup comparison.
+  const guard = prev.then(async () => {
+    try {
+      result = await action();
+    } catch (e) {
+      error = e;
+    }
+  });
+  stored = guard.then(() => undefined, () => undefined);
+  userStorageLocks.set(userId, stored);
+  await stored;
+  if (userStorageLocks.get(userId) === stored) {
+    userStorageLocks.delete(userId);
+  }
+  if (error !== undefined) throw error;
+  return result;
+}
+
 function optionalString(
   value: unknown,
   field: string,
@@ -206,10 +237,18 @@ async function replaceEnv(app: AppRow, env: Record<string, string>): Promise<voi
 }
 
 export async function saveProjectConfig(app: AppRow, input: unknown): Promise<ProjectConfigView> {
-  return withAppConfigurationLock(app.id, () => {
-    const latest = db.prepare('SELECT * FROM apps WHERE id = ?').get(app.id) as AppRow;
-    return saveProjectConfigLocked(latest, input);
-  });
+  // Determine whether this save touches volume configuration, because the
+  // storage-quota check sums volume across ALL of the user's apps and must be
+  // serialized per user (not just per app) to avoid two concurrent saves on
+  // different apps both passing the quota check.
+  const touchesVolume = input && typeof input === 'object' && !Array.isArray(input)
+    && (input as Record<string, unknown>).volume !== undefined;
+  const run = () =>
+    withAppConfigurationLock(app.id, () => {
+      const latest = db.prepare('SELECT * FROM apps WHERE id = ?').get(app.id) as AppRow;
+      return saveProjectConfigLocked(latest, input);
+    });
+  return touchesVolume ? withUserStorageLock(app.user_id, run) : run();
 }
 
 async function saveProjectConfigLocked(
@@ -227,8 +266,10 @@ async function saveProjectConfigLocked(
 
   const build = validateBuildConfig({
     gitUrl: raw.gitUrl,
-    gitBranch: raw.gitBranch,
-    dockerfilePath: raw.dockerfilePath,
+    // Use the previously stored values as defaults so a partial save (e.g. only
+    // env) does not silently reset a customized branch/path back to 'main'/'Dockerfile'.
+    gitBranch: raw.gitBranch ?? app.git_branch ?? undefined,
+    dockerfilePath: raw.dockerfilePath ?? app.dockerfile_path ?? undefined,
   });
   const runtime = runtimeOf(app);
   const port = validatePort(raw.port ?? runtime.port);

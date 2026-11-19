@@ -914,9 +914,23 @@
       }
     }
 
+    // Shared helper: validate a fetch response, redirecting to login on auth
+    // failure so an expired admin session shows login instead of a blank page.
+    async function adminFetch(url, options) {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          window.location.href = '/login.html';
+          throw new Error('Session expired');
+        }
+        throw new Error(`Request failed: ${response.status}`);
+      }
+      return response;
+    }
+
     async function loadStats() {
       try {
-        const response = await fetch('/api/admin/stats');
+        const response = await adminFetch('/api/admin/stats');
         const data = await response.json();
 
         document.getElementById('statUsers').textContent = data.users;
@@ -1097,7 +1111,7 @@
 
     async function loadUsers() {
       try {
-        const response = await fetch('/api/admin/users');
+        const response = await adminFetch('/api/admin/users');
         const data = await response.json();
         allUsers = data.users || [];
         renderUsers();
@@ -1166,7 +1180,7 @@
 
     async function loadApps() {
       try {
-        const response = await fetch('/api/admin/apps');
+        const response = await adminFetch('/api/admin/apps');
         const data = await response.json();
         allApps = data.apps || [];
         renderApps();
