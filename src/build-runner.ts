@@ -192,17 +192,32 @@ class LocalDockerBuildRunner implements BuildRunner {
 
     const workspace = fs.mkdtempSync(path.join(workspaceRoot, `app-${request.appId}-`));
     const dockerConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'deploypages-docker-'));
-    const env: NodeJS.ProcessEnv = {
+    const baseEnv: NodeJS.ProcessEnv = {
       ...process.env,
       GIT_TERMINAL_PROMPT: '0',
       DOCKER_CONFIG: dockerConfig,
       DOCKER_CLI_HINTS: 'false',
     };
+
+    // Validate git inputs to prevent argument injection: a branch or URL
+    // beginning with "-" could inject extra git options (e.g. --upload-pack).
+    if (request.gitBranch.startsWith('-')) {
+      throw new BuildError('Invalid git branch: must not start with "-"');
+    }
+    if (!/^(https:\/\/|http:\/\/|ssh:\/\/|git@)/i.test(request.gitUrl)) {
+      throw new BuildError('Invalid git URL: must use http(s)://, ssh://, or git@ scheme');
+    }
+
+    // Scope git credentials to git commands only. The docker build/push/inspect
+    // commands use dockerEnv, which does NOT carry DEPLOYPAGES_GIT_* or
+    // GIT_ASKPASS*, so a malicious Dockerfile's RUN steps cannot exfiltrate them.
+    const gitEnv: NodeJS.ProcessEnv = { ...baseEnv };
+    const dockerEnv: NodeJS.ProcessEnv = { ...baseEnv };
     if (request.gitCredentials) {
-      env.GIT_ASKPASS = ensureGitAskpass();
-      env.GIT_ASKPASS_REQUIRE = 'force';
-      env.DEPLOYPAGES_GIT_USERNAME = request.gitCredentials.username;
-      env.DEPLOYPAGES_GIT_PASSWORD = request.gitCredentials.password;
+      gitEnv.GIT_ASKPASS = ensureGitAskpass();
+      gitEnv.GIT_ASKPASS_REQUIRE = 'force';
+      gitEnv.DEPLOYPAGES_GIT_USERNAME = request.gitCredentials.username;
+      gitEnv.DEPLOYPAGES_GIT_PASSWORD = request.gitCredentials.password;
     }
 
     const deadline = Date.now() + build.timeoutMs;
@@ -229,10 +244,11 @@ class LocalDockerBuildRunner implements BuildRunner {
           '--single-branch',
           '--branch',
           request.gitBranch,
+          '--',
           request.gitUrl,
           workspace,
         ],
-        { label: 'git clone', env, timeoutMs: remaining() },
+        { label: 'git clone', env: gitEnv, timeoutMs: remaining() },
         step,
         onOutput,
       );
@@ -243,7 +259,7 @@ class LocalDockerBuildRunner implements BuildRunner {
       onStep?.(step, 'running');
       const commitResult = await runCommand(build.gitBin, ['rev-parse', 'HEAD'], {
         label: 'git rev-parse',
-        env,
+        env: gitEnv,
         cwd: workspace,
         timeoutMs: remaining(),
       }, step, onOutput);
@@ -263,7 +279,7 @@ class LocalDockerBuildRunner implements BuildRunner {
         ['login', registry, '-u', build.registryUsername, '--password-stdin'],
         {
           label: 'docker login',
-          env,
+          env: dockerEnv,
           timeoutMs: remaining(),
           stdin: `${build.registryPassword}\n`,
         },
@@ -277,7 +293,7 @@ class LocalDockerBuildRunner implements BuildRunner {
       const buildResult = await runCommand(
         build.dockerBin,
         ['build', '-f', request.dockerfilePath, '-t', tagged, workspace],
-        { label: 'docker build', env, cwd: workspace, timeoutMs: remaining() },
+        { label: 'docker build', env: dockerEnv, cwd: workspace, timeoutMs: remaining() },
         step,
         onOutput,
       );
@@ -288,7 +304,7 @@ class LocalDockerBuildRunner implements BuildRunner {
       onStep?.(step, 'running');
       const push = await runCommand(build.dockerBin, ['push', tagged], {
         label: 'docker push',
-        env,
+        env: dockerEnv,
         timeoutMs: remaining(),
       }, step, onOutput);
       onStep?.(step, 'succeeded');
@@ -299,7 +315,7 @@ class LocalDockerBuildRunner implements BuildRunner {
       const inspect = await runCommand(
         build.dockerBin,
         ['image', 'inspect', '--format', '{{json .RepoDigests}}', tagged],
-        { label: 'docker inspect', env, timeoutMs: remaining() },
+        { label: 'docker inspect', env: dockerEnv, timeoutMs: remaining() },
         step,
         onOutput,
       );
@@ -320,7 +336,7 @@ class LocalDockerBuildRunner implements BuildRunner {
       if (tagged) {
         await runCommand(build.dockerBin, ['image', 'rm', '-f', tagged], {
           label: 'docker image rm',
-          env,
+          env: dockerEnv,
           timeoutMs: 30000,
         }, step).catch(() => undefined);
       }

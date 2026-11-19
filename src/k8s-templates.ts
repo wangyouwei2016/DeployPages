@@ -244,6 +244,8 @@ export function deploymentManifest(params: {
               },
               securityContext: {
                 allowPrivilegeEscalation: false,
+                runAsNonRoot: true,
+                readOnlyRootFilesystem: true,
               },
               volumeMounts,
             },

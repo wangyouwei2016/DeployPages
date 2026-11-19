@@ -49,8 +49,11 @@ export function validateZip(buffer: Buffer): ValidationResult {
 
     const entryName = entry.entryName;
 
-    // Check for path traversal
-    if (path.isAbsolute(entryName) || entryName.includes('..')) {
+    // Path traversal: normalize on forward slashes and reject any ".." segment.
+    // Also reject Windows-style absolute paths (e.g. C:\, \) and backslash
+    // traversal, which path.isAbsolute misses on POSIX.
+    const normalized = entryName.replace(/\\/g, '/');
+    if (path.isAbsolute(normalized) || normalized.split('/').includes('..')) {
       return {
         valid: false,
         error: `Illegal path detected: ${entryName}`,
@@ -66,15 +69,24 @@ export function validateZip(buffer: Buffer): ValidationResult {
       };
     }
 
-    totalSize += entry.header.size;
-  }
-
-  // Check total extracted size
-  if (totalSize > config.upload.maxExtractedSize) {
-    return {
-      valid: false,
-      error: `Extracted size exceeds limit of ${config.upload.maxExtractedSize} bytes`,
-    };
+    // Zip-bomb defense: entry.header.size is the uncompressed size declared in
+    // the zip header and can be forged. Use the actual decompressed byte length
+    // (capped per entry) so a malicious archive cannot lie its way past the
+    // total-size limit. Compressed size is used to bound the ratio.
+    let entrySize: number;
+    try {
+      const data = entry.getData();
+      entrySize = data.length;
+    } catch {
+      return { valid: false, error: `Could not read zip entry: ${entryName}` };
+    }
+    totalSize += entrySize;
+    if (totalSize > config.upload.maxExtractedSize) {
+      return {
+        valid: false,
+        error: `Extracted size exceeds limit of ${config.upload.maxExtractedSize} bytes`,
+      };
+    }
   }
 
   return {

@@ -153,12 +153,16 @@ ssoRouter.get('/auth/callback', async (req: Request, res: Response) => {
     return;
   }
 
+  // The state cookie has been consumed: clear it unconditionally so a stolen
+  // state value cannot be replayed within its lifetime, even if the token
+  // exchange below fails.
+  res.clearCookie(STATE_COOKIE);
+
   try {
     const profile = await exchangeCode(code);
     const user = await findOrCreateSsoUserAsync(profile);
     const token = createSession(user.id, user.email);
 
-    res.clearCookie(STATE_COOKIE);
     res.cookie('session', token, {
       httpOnly: true,
       sameSite: 'lax',
