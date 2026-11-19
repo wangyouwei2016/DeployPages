@@ -1858,6 +1858,20 @@
     </div>
   </div>
 
+  <div class="modal" id="apiKeyOnceModal">
+    <div class="modal-content">
+      <h3 data-i18n="console.keyCreatedTitle">API Key 已创建</h3>
+      <p class="backend-note" data-i18n="console.keyOnceWarning">请立即复制并妥善保管。出于安全原因，此 Key 不会再次显示。</p>
+      <div class="form-group">
+        <textarea id="apiKeyOnceValue" rows="3" readonly style="font-family: var(--font-geist-mono, monospace);"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="copyApiKeyOnceBtn" data-i18n="common.copy">复制</button>
+        <button type="button" class="btn" id="closeApiKeyOnceBtn" data-i18n="common.done">完成</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/vendor/jszip.min.js"></script>
   <script>
     let currentDeleteSlug = null;
@@ -4230,7 +4244,6 @@
               <span>${escapeHtml(key.key_prefix)}</span>
             </div>
             <div class="key-item-actions">
-              <button class="btn btn-ghost btn-sm" onclick="copyApiKey('${escapeHtml(key.key_value)}', this)">${t('common.copy')}</button>
               <button class="btn btn-danger btn-sm" onclick="showRevokeKeyModal(${key.id}, '${escapeHtml(key.name)}')">${t('console.revoke')}</button>
             </div>
           </div>
@@ -4247,6 +4260,31 @@
         setTimeout(() => btn.textContent = original, 1500);
       });
     };
+
+    function showApiKeyOnce(rawKey, name) {
+      const modal = document.getElementById('apiKeyOnceModal');
+      const valueEl = document.getElementById('apiKeyOnceValue');
+      valueEl.value = rawKey;
+      modal.classList.add('active');
+      valueEl.focus();
+      valueEl.select();
+    }
+
+    document.getElementById('copyApiKeyOnceBtn').addEventListener('click', () => {
+      const valueEl = document.getElementById('apiKeyOnceValue');
+      navigator.clipboard.writeText(valueEl.value).then(() => {
+        const btn = document.getElementById('copyApiKeyOnceBtn');
+        const original = btn.textContent;
+        btn.textContent = t('common.copied');
+        setTimeout(() => btn.textContent = original, 1500);
+      });
+    });
+
+    document.getElementById('closeApiKeyOnceBtn').addEventListener('click', () => {
+      const modal = document.getElementById('apiKeyOnceModal');
+      modal.classList.remove('active');
+      document.getElementById('apiKeyOnceValue').value = '';
+    });
 
     window.showRevokeKeyModal = function(id, name) {
       currentRevokeKeyId = id;
@@ -4304,8 +4342,10 @@
         const data = await response.json();
 
         if (response.ok) {
+          // Show the raw key exactly once; it is never retrievable again.
           document.getElementById('createKeyModal').classList.remove('active');
           await loadApiKeys();
+          showApiKeyOnce(data.key, data.name);
         } else {
           errorDiv.textContent = data.error || t('console.createFailed');
           errorDiv.style.display = 'block';

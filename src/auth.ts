@@ -31,7 +31,7 @@ export function createSession(userId: number, email: string): string {
 
 export function getSession(token: string): { userId: number; email: string; isAdmin: boolean } | null {
   const session = db.prepare(`
-    SELECT s.user_id, s.email, u.is_admin 
+    SELECT s.user_id, s.email, s.expires_at, u.is_admin 
     FROM sessions s 
     JOIN users u ON u.id = s.user_id 
     WHERE s.token = ?

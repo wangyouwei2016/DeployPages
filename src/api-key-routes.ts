@@ -7,7 +7,7 @@ const router = Router();
 
 router.get('/', requireAuth, (req: Request, res: Response) => {
   const keys = db.prepare(
-    'SELECT id, key_prefix, key_value, name, created_at, last_used_at FROM api_keys WHERE user_id = ? ORDER BY created_at DESC'
+    'SELECT id, key_prefix, name, created_at, last_used_at FROM api_keys WHERE user_id = ? ORDER BY created_at DESC'
   ).all(req.user!.userId) as any[];
 
   res.status(200).json({
@@ -29,9 +29,10 @@ router.post('/', requireAuth, (req: Request, res: Response) => {
 
   const { rawKey, keyHash, keyPrefix } = generateApiKey();
 
+  // Only store the hash and a non-secret prefix; never persist the raw key.
   db.prepare(
-    'INSERT INTO api_keys (user_id, key_hash, key_prefix, key_value, name) VALUES (?, ?, ?, ?, ?)'
-  ).run(req.user!.userId, keyHash, keyPrefix, rawKey, name.trim());
+    'INSERT INTO api_keys (user_id, key_hash, key_prefix, name) VALUES (?, ?, ?, ?)'
+  ).run(req.user!.userId, keyHash, keyPrefix, name.trim());
 
   res.status(201).json({
     key: rawKey,

@@ -88,6 +88,21 @@ export function extractZip(buffer: Buffer, destDir: string): void {
   const zip = new AdmZip(buffer);
   const entries = zip.getEntries();
 
+  // Defense against path traversal: validate every entry resolves inside destDir.
+  // This is enforced for both extraction branches below.
+  const resolvedDest = path.resolve(destDir);
+  for (const entry of entries) {
+    if (entry.isDirectory) continue;
+    const entryName = entry.entryName;
+    if (path.isAbsolute(entryName) || entryName.includes('..')) {
+      throw new Error(`Illegal path detected in zip entry: ${entryName}`);
+    }
+    const resolved = path.resolve(destDir, entryName);
+    if (resolved !== resolvedDest && !resolved.startsWith(resolvedDest + path.sep)) {
+      throw new Error(`Zip entry escapes destination directory: ${entryName}`);
+    }
+  }
+
   const fileEntries = entries.filter(e => !e.isDirectory);
   if (fileEntries.length === 0) {
     zip.extractAllTo(destDir, true);
@@ -111,7 +126,15 @@ export function extractZip(buffer: Buffer, destDir: string): void {
       if (!entry.entryName.startsWith(prefix)) continue;
       const relativePath = entry.entryName.slice(prefix.length);
       if (!relativePath) continue;
+      if (path.isAbsolute(relativePath) || relativePath.includes('..')) {
+        throw new Error(`Illegal path detected in zip entry: ${entry.entryName}`);
+      }
       const targetPath = path.join(destDir, relativePath);
+      // Re-confirm the resolved target stays inside destDir.
+      const resolved = path.resolve(targetPath);
+      if (resolved !== resolvedDest && !resolved.startsWith(resolvedDest + path.sep)) {
+        throw new Error(`Zip entry escapes destination directory: ${entry.entryName}`);
+      }
       if (entry.isDirectory) {
         mkdirSync(targetPath, { recursive: true });
       } else {

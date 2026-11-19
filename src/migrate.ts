@@ -2,6 +2,7 @@ import { db } from './db.js';
 import bcrypt from 'bcryptjs';
 import { randomUUID } from 'crypto';
 import type { Database } from 'better-sqlite3';
+import { config } from './config.js';
 
 // Create users table
 db.exec(`
@@ -152,14 +153,15 @@ db.exec(`
   )
 `);
 
-// Create api_keys table
+// Create api_keys table. Note: key_value is intentionally NOT stored — only the
+// hash (key_hash) and a non-secret prefix (key_prefix) are persisted. The raw key
+// is returned to the user exactly once at creation time and never retrievable.
 db.exec(`
   CREATE TABLE IF NOT EXISTS api_keys (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     key_hash TEXT UNIQUE NOT NULL,
     key_prefix TEXT NOT NULL,
-    key_value TEXT NOT NULL,
     name TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     last_used_at TEXT,
@@ -167,7 +169,8 @@ db.exec(`
   )
 `);
 
-// Add key_value column if it doesn't exist (for existing databases)
+// Legacy column from older schemas; kept only so existing databases keep loading.
+// New writes never populate it. Safe to drop manually once all environments are upgraded.
 try {
   db.exec(`ALTER TABLE api_keys ADD COLUMN key_value TEXT NOT NULL DEFAULT ''`);
 } catch (e: any) {
@@ -179,21 +182,29 @@ try {
 db.exec(`CREATE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)`);
 db.exec(`CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id)`);
 
-// Create default admin user if no admin exists
+// Create default admin user if no admin exists.
+// In production the password must be provided via ADMIN_PASSWORD; in development
+// a weak default is used only for local convenience. The password is never logged.
 const adminExists = db.prepare('SELECT COUNT(*) as count FROM users WHERE is_admin = 1').get() as any;
 if (adminExists.count === 0) {
-  const passwordHash = bcrypt.hashSync('admin123', 10);
-  try {
-    db.prepare('INSERT INTO users (email, password_hash, is_admin) VALUES (?, ?, 1)')
-      .run('admin@example.com', passwordHash);
-    console.log('Default admin user created: admin@example.com / admin123');
-  } catch (e: any) {
-    // User might already exist without is_admin flag
-    if (e.message.includes('UNIQUE constraint failed')) {
-      db.prepare('UPDATE users SET is_admin = 1 WHERE email = ?').run('admin@example.com');
-      console.log('Existing user admin@example.com promoted to admin');
-    } else {
-      throw e;
+  const adminEmail = process.env.ADMIN_EMAIL || 'admin@example.com';
+  const adminPassword = process.env.ADMIN_PASSWORD || (config.env === 'production' ? '' : 'admin123');
+  if (config.env === 'production' && !adminPassword) {
+    console.error('No admin user exists and ADMIN_PASSWORD is not set. Skipping default admin creation.');
+  } else {
+    const passwordHash = bcrypt.hashSync(adminPassword, 10);
+    try {
+      db.prepare('INSERT INTO users (email, password_hash, is_admin) VALUES (?, ?, 1)')
+        .run(adminEmail, passwordHash);
+      console.log(`Default admin user created: ${adminEmail}. Set ADMIN_PASSWORD env to change the password.`);
+    } catch (e: any) {
+      // User might already exist without is_admin flag
+      if (e.message.includes('UNIQUE constraint failed')) {
+        db.prepare('UPDATE users SET is_admin = 1 WHERE email = ?').run(adminEmail);
+        console.log(`Existing user ${adminEmail} promoted to admin`);
+      } else {
+        throw e;
+      }
     }
   }
 }

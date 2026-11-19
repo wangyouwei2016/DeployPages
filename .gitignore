@@ -19,3 +19,4 @@ coverage/
 *.key
 kubeconfig
 .archify/
+kubectl

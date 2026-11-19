@@ -116,3 +116,16 @@ export const config = {
     ],
   },
 };
+
+// Fail fast in production when security-critical secrets are missing or still set
+// to their insecure placeholder defaults. Development keeps the placeholders so a
+// fresh checkout runs without configuration.
+const isProduction = config.env === 'production';
+const INSECURE_SESSION_SECRET = 'change-this-in-production';
+if (isProduction && (!config.session.secret || config.session.secret === INSECURE_SESSION_SECRET)) {
+  throw new Error('SESSION_SECRET must be set to a strong value in production (do not use the default placeholder).');
+}
+if (isProduction && config.sso.enabled && !config.sso.clientSecret) {
+  throw new Error('SSO_CLIENT_SECRET must be set when SSO is enabled in production.');
+}
+
