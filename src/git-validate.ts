@@ -22,22 +22,29 @@ let askpassPath: string | null = null;
 export function ensureGitAskpass(): string {
   if (askpassPath && fs.existsSync(askpassPath)) return askpassPath;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploypages-git-'));
-  const file = path.join(dir, 'askpass.sh');
-  fs.writeFileSync(
-    file,
-    [
-      '#!/bin/sh',
-      'case "$1" in',
-      '  *Username*) printf \'%s\\n\' "$DEPLOYPAGES_GIT_USERNAME" ;;',
-      '  *Password*) printf \'%s\\n\' "$DEPLOYPAGES_GIT_PASSWORD" ;;',
-      '  *) printf \'\\n\' ;;',
-      'esac',
-      '',
-    ].join('\n'),
-    { mode: 0o700 },
-  );
-  askpassPath = file;
-  return file;
+  try {
+    const file = path.join(dir, 'askpass.sh');
+    fs.writeFileSync(
+      file,
+      [
+        '#!/bin/sh',
+        'case "$1" in',
+        '  *Username*) printf \'%s\\n\' "$DEPLOYPAGES_GIT_USERNAME" ;;',
+        '  *Password*) printf \'%s\\n\' "$DEPLOYPAGES_GIT_PASSWORD" ;;',
+        '  *) printf \'\\n\' ;;',
+        'esac',
+        '',
+      ].join('\n'),
+      { mode: 0o700 },
+    );
+    askpassPath = file;
+    return file;
+  } catch (e) {
+    // Clean up the temp dir if writing the askpass script failed, so we don't
+    // leak an empty directory on disk.
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
 }
 
 process.once('exit', () => {
@@ -62,6 +69,13 @@ function failureMessage(error: any): string {
 
 const cliValidator: GitValidator = {
   async validate(url, auth) {
+    // Restrict the URL scheme: git can interpret file://, ext:: and other
+    // schemes in ways that reach the local filesystem or run arbitrary
+    // commands. Only http(s), ssh, and git@ are permitted (consistent with the
+    // build runner and project-config validation).
+    if (!/^(https:\/\/|http:\/\/|ssh:\/\/|git@)/i.test(url)) {
+      throw new BackendError(400, 'Git URL must start with http://, https://, ssh:// or git@');
+    }
     const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
     if (auth.username) {
       env.GIT_ASKPASS = ensureGitAskpass();

@@ -127,7 +127,11 @@ async function reconcilePendingPublish(app: AppRow): Promise<boolean> {
   if (pending) {
     try {
       deploymentEnvSecretName(app, pending);
-    } catch {
+    } catch (error) {
+      console.warn(
+        `[backend] app ${app.id} deployment ${pending.id} has a legacy env identity; marking failed:`,
+        error instanceof Error ? error.message : error,
+      );
       markDeploymentFailedForReconcile(app.id, pending.id, 'Deployment environment identity requires a new explicit publish');
       return true;
     }
@@ -189,8 +193,12 @@ async function reconcileRunning(app: AppRow): Promise<void> {
 
   try {
     deploymentEnvSecretName(app, active);
-  } catch {
+  } catch (error) {
     // Legacy workloads may keep running, but must never be recreated with a new empty env.
+    console.warn(
+      `[backend] app ${app.id} active deployment has a legacy env identity; skipping recreate:`,
+      error instanceof Error ? error.message : error,
+    );
     return;
   }
 

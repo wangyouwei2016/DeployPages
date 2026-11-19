@@ -140,3 +140,18 @@ if (isProduction && config.sso.enabled && !config.sso.clientSecret) {
   throw new Error('SSO_CLIENT_SECRET must be set when SSO is enabled in production.');
 }
 
+// When the backend (K8s hosting) is enabled, the platform needs either a
+// kubeconfig path or an API URL + token to talk to the cluster, plus registry
+// credentials to push built images. Fail fast in production rather than
+// failing at first deploy with a confusing error.
+if (isProduction && config.backend.enabled) {
+  const hasKubeconfig = !!config.backend.kubernetes.kubeconfigPath;
+  const hasApiUrl = !!config.backend.kubernetes.apiUrl;
+  if (!hasKubeconfig && !hasApiUrl) {
+    throw new Error('K8S_KUBECONFIG or K8S_API_URL must be set when backend hosting is enabled in production.');
+  }
+  if (!config.backend.build.registryUsername || !config.backend.build.registryPassword) {
+    throw new Error('BACKEND_REGISTRY_USERNAME and BACKEND_REGISTRY_PASSWORD must be set when backend hosting is enabled in production.');
+  }
+}
+

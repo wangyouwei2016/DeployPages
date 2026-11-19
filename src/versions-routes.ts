@@ -242,9 +242,9 @@ router.post('/:slug/rollback', requireAuth, (req: Request, res: Response) => {
       return;
     }
 
-    const { versionNumber } = req.body;
-    if (!versionNumber) {
-      res.status(400).json({ error: 'Version number is required' });
+    const { versionNumber } = req.body ?? {};
+    if (!Number.isInteger(versionNumber) || versionNumber <= 0) {
+      res.status(400).json({ error: 'A valid version number is required' });
       return;
     }
 

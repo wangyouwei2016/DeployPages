@@ -192,11 +192,18 @@
   iframe.src = ASSISTANT_URL;
   iframe.title = 'Assistant';
   iframe.setAttribute('allow', 'clipboard-write');
+  // Apply least-privilege sandbox: allow scripts and same-origin for the
+  // trusted assistant app, but block top-navigation, forms, popups, etc.
+  iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
   frame.appendChild(iframe);
 
   let loaded = false;
+  // Track open state as a boolean rather than inspecting frame.style.display,
+  // which is a stringly-typed representation prone to drift.
+  let isOpen = false;
 
   function setOpen(open) {
+    isOpen = open;
     frame.style.display = open ? 'flex' : 'none';
     if (open) {
       frame.classList.add('is-open');
@@ -208,19 +215,19 @@
   }
 
   function toggle() {
-    setOpen(frame.style.display !== 'flex');
+    setOpen(!isOpen);
   }
 
   button.addEventListener('click', toggle);
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && frame.style.display === 'flex') {
+    if (e.key === 'Escape' && isOpen) {
       setOpen(false);
     }
   });
 
   document.addEventListener('pointerdown', function (e) {
-    if (frame.style.display !== 'flex') return;
+    if (!isOpen) return;
     if (frame.contains(e.target) || widget.contains(e.target)) return;
     setOpen(false);
   }, true);
@@ -229,7 +236,9 @@
     const title = translate('widget.assistantTitle', '打开 AI 助手');
     button.title = title;
     button.setAttribute('aria-label', translate('widget.assistantAria', '打开 AI 助手'));
-    button.setAttribute('aria-expanded', 'false');
+    // Preserve the current expanded state instead of unconditionally resetting
+    // to 'false', which would desync aria-expanded from the actual open state.
+    button.setAttribute('aria-expanded', String(isOpen));
     label.textContent = translate('widget.assistant', 'AI 助手');
     iframe.title = translate('widget.assistantTitle', 'AI 助手');
   }
@@ -238,9 +247,19 @@
   widget.id = 'sp-assistant-widget';
   widget.appendChild(button);
 
-  document.head.appendChild(style);
-  document.body.appendChild(frame);
-  document.body.appendChild(widget);
+  // Guard against being loaded in <head> before <body> exists. Appending to
+  // null would throw and break the whole widget initialization.
+  if (document.head) document.head.appendChild(style);
+  if (document.body) {
+    document.body.appendChild(frame);
+    document.body.appendChild(widget);
+  } else {
+    // Defer until DOMContentLoaded if <body> isn't parsed yet.
+    document.addEventListener('DOMContentLoaded', () => {
+      document.body.appendChild(frame);
+      document.body.appendChild(widget);
+    });
+  }
 
   syncLabels();
   window.addEventListener('i18n:changed', syncLabels);

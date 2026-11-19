@@ -342,8 +342,17 @@ router.delete('/:slug', requireAuth, async (req: Request, res: Response) => {
       return;
     }
 
-    // Delete app
+    // Delete app (versions cascade via foreign key)
     db.prepare('DELETE FROM apps WHERE id = ?').run(app.id);
+
+    // Remove the static site directory (versions + current symlink) so the
+    // files don't linger on disk after the DB row is gone. Best-effort: a
+    // failure here shouldn't block the deletion response.
+    try {
+      fs.rmSync(path.resolve(config.sites.root, slug), { recursive: true, force: true });
+    } catch (error) {
+      console.error(`Delete app: site cleanup for ${slug} failed:`, error);
+    }
 
     res.status(200).json({ message: 'App deleted successfully' });
   } catch (error) {

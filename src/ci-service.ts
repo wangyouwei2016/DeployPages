@@ -209,6 +209,9 @@ async function runBuild(job: BuildJob): Promise<void> {
     lastFlush = now;
     if (buildLogLines.length === 0) return;
     recordStepLog(app.id, job.runId, 'build', buildLogLines.join('\n'));
+    // Clear the buffer so each flush only emits new lines. Without this the
+    // array grows unboundedly and every flush re-emits all previous lines.
+    buildLogLines.length = 0;
   };
 
   try {

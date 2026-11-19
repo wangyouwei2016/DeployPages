@@ -4,7 +4,14 @@ import { BackendError } from './backend-service.js';
 
 const FORMAT_VERSION = 'v1';
 
+// Cache the derived key: it comes from static config and never changes at
+// runtime, so re-deriving it (regex test + Buffer allocation) on every
+// encrypt/decrypt call is wasted work under load.
+let cachedKey: Buffer | null = null;
+let keyChecked = false;
+
 function loadKey(): Buffer {
+  if (cachedKey) return cachedKey;
   const raw = config.backend.build.credentialKey.trim();
   if (!raw) {
     throw new BackendError(503, 'BACKEND_CREDENTIAL_KEY is not configured');
@@ -16,10 +23,13 @@ function loadKey(): Buffer {
       'BACKEND_CREDENTIAL_KEY must be 32 bytes (64 hex characters or base64)',
     );
   }
+  cachedKey = key;
   return key;
 }
 
 export function isCredentialEncryptionConfigured(): boolean {
+  if (keyChecked) return cachedKey !== null;
+  keyChecked = true;
   try {
     loadKey();
     return true;
@@ -44,6 +54,12 @@ export function encryptPassword(plain: string): string {
 
 export function decryptPassword(payload: string): string {
   const key = loadKey();
+  // Guard against empty/whitespace payloads: split(':') on '' yields [''],
+  // which would produce a misleading version mismatch. Validate the input shape
+  // first so callers get a clear error.
+  if (typeof payload !== 'string' || payload.trim() === '') {
+    throw new BackendError(409, 'Saved Git credential is unreadable; re-enter the password');
+  }
   const [version, ivText, tagText, dataText] = payload.split(':');
   if (version !== FORMAT_VERSION || !ivText || !tagText || !dataText) {
     throw new BackendError(409, 'Saved Git credential is unreadable; re-enter the password');

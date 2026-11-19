@@ -191,7 +191,14 @@ class LocalDockerBuildRunner implements BuildRunner {
     fs.mkdirSync(workspaceRoot, { recursive: true, mode: 0o700 });
 
     const workspace = fs.mkdtempSync(path.join(workspaceRoot, `app-${request.appId}-`));
-    const dockerConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'deploypages-docker-'));
+    let dockerConfig: string;
+    try {
+      dockerConfig = fs.mkdtempSync(path.join(os.tmpdir(), 'deploypages-docker-'));
+    } catch (e) {
+      // Don't leak the workspace dir if the docker config dir couldn't be created.
+      fs.rmSync(workspace, { recursive: true, force: true });
+      throw e;
+    }
     const baseEnv: NodeJS.ProcessEnv = {
       ...process.env,
       GIT_TERMINAL_PROMPT: '0',

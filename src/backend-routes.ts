@@ -275,6 +275,7 @@ router.post(
   '/:slug/builds',
   requireAuth,
   guard(async (req, res) => {
+    ensureBackendEnabled();
     const app = loadOwnedApp(req, res);
     if (!app) return;
     const result = triggerBuild(app, req.body?.expectedConfigRevision);
@@ -403,7 +404,13 @@ router.get(
         res.write(`data: ${JSON.stringify(line)}\n\n`);
       }
     });
+    // Guard against double-finish: Node streams can emit 'error' after 'end'
+    // in edge cases, and calling res.end() twice on an already-finished
+    // response emits write errors.
+    let finished = false;
     const finish = () => {
+      if (finished) return;
+      finished = true;
       if (buffer) res.write(`data: ${JSON.stringify(buffer)}\n\n`);
       res.end();
     };

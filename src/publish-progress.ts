@@ -215,7 +215,7 @@ export function confirmPublishRoutes(routes: Array<{ appId: number; nodePort: nu
     const step = progress.steps.find(step => step.id === 'route');
     if (!step || !['running', 'failed'].includes(step.status)) continue;
     const app = db.prepare('SELECT active_deployment_id, node_port, backend_status FROM apps WHERE id = ?')
-      .get(route.appId) as { active_deployment_id: number; node_port: number; backend_status: string };
+      .get(route.appId) as { active_deployment_id: number; node_port: number | null; backend_status: string };
     if (app.active_deployment_id !== progress.deploymentId || app.node_port !== route.nodePort ||
         app.backend_status !== 'running' || route.status !== 'running') continue;
     updatePublish(route.appId, progress.runId, next => {

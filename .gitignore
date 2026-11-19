@@ -17,6 +17,13 @@ coverage/
 *.sqlite3
 *.pem
 *.key
+*.crt
+*.cer
+*.p12
+*.pfx
 kubeconfig
+kubeconfig.*
+*.kubeconfig
+.kube/config
 .archify/
 kubectl

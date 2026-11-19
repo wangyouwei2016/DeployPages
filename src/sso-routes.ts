@@ -51,6 +51,12 @@ export async function exchangeCode(code: string, fetchImpl: typeof fetch = fetch
 
   const tokens = (await tokenResponse.json()) as OidcTokenResponse;
 
+  // Validate the IdP actually returned an access token before using it; some
+  // providers return 200 with an error body instead of a non-2xx status.
+  if (!tokens?.access_token || typeof tokens.access_token !== 'string') {
+    throw new Error('Token exchange succeeded but no access_token was returned');
+  }
+
   const userinfoResponse = await fetchImpl(userinfoUrl, {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   });

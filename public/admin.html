@@ -955,7 +955,7 @@
         none: 'badge-outline',
       };
       const cls = variants[status] || 'badge-outline';
-      return `<span class="badge ${cls}">${t(`console.backendStatus.${status}`)}</span>`;
+      return `<span class="badge ${cls}">${escapeHtml(t(`console.backendStatus.${status}`))}</span>`;
     }
 
     function tierLabel(tier) {
@@ -995,24 +995,34 @@
 
     // Parse a Kubernetes resource quantity to millicores (CPU) or bytes (memory).
     function parseK8sCpu(value) {
-      if (!value) return 0;
+      if (value == null) return 0;
       const s = String(value);
-      if (s.endsWith('n')) return Math.round(Number(s.slice(0, -1)) / 1e6); // nanocores -> millicores
-      if (s.endsWith('u')) return Math.round(Number(s.slice(0, -1)) / 1e3); // microcores -> millicores
-      if (s.endsWith('m')) return Number(s.slice(0, -1)); // millicores
-      return Math.round(Number(s) * 1000); // cores -> millicores
+      if (s.endsWith('n')) return Math.round(Number(s.slice(0, -1)) / 1e6) || 0; // nanocores -> millicores
+      if (s.endsWith('u')) return Math.round(Number(s.slice(0, -1)) / 1e3) || 0; // microcores -> millicores
+      if (s.endsWith('m')) return Number(s.slice(0, -1)) || 0; // millicores
+      return Math.round(Number(s) * 1000) || 0; // cores -> millicores
     }
 
     function parseK8sMemory(value) {
-      if (!value) return 0;
+      if (value == null) return 0;
       const s = String(value);
-      if (s.endsWith('Ki')) return Number(s.slice(0, -2)) * 1024;
-      if (s.endsWith('Mi')) return Number(s.slice(0, -2)) * 1024 * 1024;
-      if (s.endsWith('Gi')) return Number(s.slice(0, -2)) * 1024 * 1024 * 1024;
-      if (s.endsWith('K')) return Number(s.slice(0, -1)) * 1000;
-      if (s.endsWith('M')) return Number(s.slice(0, -1)) * 1e6;
-      if (s.endsWith('G')) return Number(s.slice(0, -1)) * 1e9;
-      return Number(s);
+      const units = {
+        Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, Ti: 1024 ** 4, Pi: 1024 ** 5, Ei: 1024 ** 6,
+        K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18,
+      };
+      for (const [suffix, mult] of Object.entries(units)) {
+        if (s.endsWith(suffix)) {
+          const n = Number(s.slice(0, -suffix.length));
+          return Number.isFinite(n) ? n * mult : 0;
+        }
+      }
+      // 'm' is milli-bytes (rare but valid in Kubernetes quantity API).
+      if (s.endsWith('m')) {
+        const n = Number(s.slice(0, -1));
+        return Number.isFinite(n) ? n / 1000 : 0;
+      }
+      const n = Number(s);
+      return Number.isFinite(n) ? n : 0;
     }
 
     function usageClass(pct) {
@@ -1438,11 +1448,13 @@
     });
 
     function formatSize(bytes) {
-      if (bytes < 1024) return bytes + ' B';
-      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KiB';
-      if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
-      if (bytes < 1024 * 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GiB';
-      return (bytes / (1024 * 1024 * 1024 * 1024)).toFixed(2) + ' TiB';
+      const n = Number(bytes);
+      if (!Number.isFinite(n) || n < 0) return '—';
+      if (n < 1024) return n + ' B';
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KiB';
+      if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MiB';
+      if (n < 1024 * 1024 * 1024 * 1024) return (n / (1024 * 1024 * 1024)).toFixed(1) + ' GiB';
+      return (n / (1024 * 1024 * 1024 * 1024)).toFixed(2) + ' TiB';
     }
 
     function escapeHtml(text) {

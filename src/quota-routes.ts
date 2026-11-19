@@ -12,7 +12,7 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
     // Get app count for current user
     const appCount = db
       .prepare('SELECT COUNT(*) as count FROM apps WHERE user_id = ?')
-      .get(req.user!.userId) as any;
+      .get(req.user!.userId) as { count: number };
 
     // Get disk usage of this user's current app versions
     const diskUsage = db
@@ -21,7 +21,7 @@ router.get('/', requireAuth, (req: Request, res: Response) => {
          FROM apps a JOIN versions v ON v.id = a.active_version_id
          WHERE a.user_id = ?`
       )
-      .get(req.user!.userId) as any;
+      .get(req.user!.userId) as { total: number };
 
     const backendUsage = getBackendUsage(req.user!.userId);
 

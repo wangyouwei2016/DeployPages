@@ -11,9 +11,18 @@ export async function getNginxActiveConnections(
 ): Promise<number | null> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[nginx-status] non-OK response from ${url}: ${res.status}`);
+      return null;
+    }
     return parseNginxActiveConnections(await res.text());
-  } catch {
+  } catch (error) {
+    // Log so operators can distinguish 'Nginx is down' from 'Nginx returned no
+    // active connections', instead of silently returning null for both.
+    console.warn(
+      '[nginx-status] could not read active connections:',
+      error instanceof Error ? error.message : error,
+    );
     return null;
   }
 }

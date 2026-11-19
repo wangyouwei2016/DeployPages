@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
+import { promises as fsPromises } from 'fs';
 import { db } from './db.js';
 import { requireAdmin } from './auth.js';
 import { config, type BackendTier } from './config.js';
@@ -120,7 +121,10 @@ router.get('/backend', requireAdmin, async (req: Request, res: Response) => {
   let runningMemoryBytes = 0;
   for (const row of backendApps) {
     const runtime = parseRuntimeConfig(row.runtime_config);
-    const tier = config.backend.tiers[(runtime?.tier ?? 'small') as BackendTier];
+    const tierName = (runtime?.tier ?? 'small') as BackendTier;
+    // Guard against an unknown/corrupt tier: fall back to 'small' so a bad
+    // config value doesn't crash the admin overview with a TypeError.
+    const tier = config.backend.tiers[tierName] ?? config.backend.tiers.small;
     allocatedCpuMillicores += tier.cpuMillicores;
     allocatedMemoryBytes += tier.memoryBytes;
     if (row.backend_status === 'running') {
@@ -336,15 +340,15 @@ router.delete('/users/:id', requireAdmin, async (req: Request, res: Response) =>
     const apps = db.prepare('SELECT id, slug, kind FROM apps WHERE user_id = ?').all(userId) as any[];
 
     // Backend apps must release their Kubernetes resources before the rows
-    // disappear (deleteBackendAppSync reads the app row). Wrap each cleanup so
-    // one failure doesn't abort the rest or leave the user undeletable.
-    for (const app of apps.filter(item => item.kind === 'backend')) {
-      try {
-        await deleteBackendAppSync(app.id);
-      } catch (error) {
+    // disappear (deleteBackendAppSync reads the app row). Run the independent
+    // cleanups in parallel and wrap each so one failure doesn't abort the rest
+    // or leave the user undeletable.
+    const backendApps = apps.filter(item => item.kind === 'backend');
+    await Promise.all(backendApps.map(app =>
+      deleteBackendAppSync(app.id).catch(error => {
         console.error(`Admin delete user: K8s cleanup for app ${app.id} failed:`, error);
-      }
-    }
+      }),
+    ));
 
     const staticApps = db
       .prepare(`SELECT slug FROM apps WHERE user_id = ? AND kind = 'static'`)
@@ -358,15 +362,13 @@ router.delete('/users/:id', requireAdmin, async (req: Request, res: Response) =>
     })();
 
     // Apps and versions cascade via foreign keys; remove each static app's site
-    // files. Wrap each so a permission/IO error on one directory doesn't leave
-    // the response as a 500 after the user was already deleted.
-    for (const app of staticApps) {
-      try {
-        fs.rmSync(path.resolve(config.sites.root, app.slug), { recursive: true, force: true });
-      } catch (error) {
-        console.error(`Admin delete user: site cleanup for ${app.slug} failed:`, error);
-      }
-    }
+    // files. Use async rm to avoid blocking the event loop on large dirs.
+    await Promise.all(staticApps.map(app =>
+      fsPromises.rm(path.resolve(config.sites.root, app.slug), { recursive: true, force: true })
+        .catch(error => {
+          console.error(`Admin delete user: site cleanup for ${app.slug} failed:`, error);
+        }),
+    ));
 
     res.status(200).json({ message: 'User deleted successfully' });
   } catch (error) {

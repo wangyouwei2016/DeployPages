@@ -125,6 +125,10 @@ async function runSync(): Promise<void> {
   const publishRoutes = snapshot.routes.map(route => ({ ...route, runId: getPublishProgress(route.appId)?.runId }));
   if (snapshot.revision === lastRevision) {
     confirmPublishRoutes(publishRoutes);
+    // The current revision is already applied, so any prior failures are
+    // resolved — reset the backoff so the next real change doesn't inherit a
+    // stale, large retry delay.
+    failedAttempts = 0;
     return;
   }
 

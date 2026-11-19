@@ -117,5 +117,7 @@ export function isValidEmail(email: string): boolean {
 }
 
 export function isValidPassword(password: string): boolean {
-  return password.length >= 6;
+  // NIST/modern baselines recommend at least 8 characters. Combined with the
+  // lack of complexity requirements this is a minimal strength floor.
+  return password.length >= 8;
 }

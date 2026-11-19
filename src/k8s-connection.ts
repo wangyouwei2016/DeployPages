@@ -31,6 +31,19 @@ export function getKubeConnection(): KubeConnection {
     );
   }
 
+  // Validate the API URL uses http/https, mirroring the check done for
+  // kubeconfig server URLs. A malformed or non-http(s) URL would otherwise
+  // produce a cryptic TLS/transport error downstream.
+  let apiUrl: URL;
+  try {
+    apiUrl = new URL(k8s.apiUrl);
+  } catch {
+    throw new KubeConnectionError(`K8S_API_URL is not a valid URL: ${k8s.apiUrl}`);
+  }
+  if (apiUrl.protocol !== 'https:' && apiUrl.protocol !== 'http:') {
+    throw new KubeConnectionError(`K8S_API_URL must use http or https: ${k8s.apiUrl}`);
+  }
+
   const connection: KubeConnection = { server: k8s.apiUrl };
   if (k8s.token) connection.token = k8s.token;
   if (k8s.caCertPath) {
@@ -41,6 +54,10 @@ export function getKubeConnection(): KubeConnection {
         `cannot read K8S_CA_CERT_PATH at ${k8s.caCertPath}: ${(err as Error).message}`,
       );
     }
+  } else if (process.env.K8S_INSECURE_SKIP_TLS_VERIFY === 'true') {
+    // Opt-in insecure TLS for dev clusters with self-signed certs. Production
+    // should always provide K8S_CA_CERT_PATH instead.
+    connection.insecureSkipTlsVerify = true;
   }
   cached = connection;
   return cached;

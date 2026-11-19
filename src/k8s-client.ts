@@ -284,6 +284,20 @@ class HttpK8sApi implements K8sApi {
     );
     if (patch.status === 404) {
       const create = await this.json('POST', collectionPath, manifest);
+      // A concurrent apply() may have created the resource between our PATCH
+      // 404 and this POST, surfacing as HTTP 409 Conflict. Retry the PATCH once
+      // so the manifest is applied to the now-existing resource instead of
+      // failing the whole operation.
+      if (create.status === 409) {
+        const retry = await this.json(
+          'PATCH',
+          `${collectionPath}/${name}`,
+          manifest,
+          'application/merge-patch+json',
+        );
+        this.ensureOk(retry, `update ${name} (after 409)`);
+        return;
+      }
       this.ensureOk(create, `create ${name}`);
       return;
     }
@@ -330,7 +344,19 @@ class HttpK8sApi implements K8sApi {
       const request = this.createRequest(method, path, contentType, payload);
       request.on('response', response => {
         const chunks: Buffer[] = [];
-        response.on('data', chunk => chunks.push(Buffer.from(chunk)));
+        let total = 0;
+        // Cap the buffered response so a huge list response (e.g. all pods in a
+        // big cluster) can't exhaust memory. 16 MiB is far above any expected
+        // JSON payload from the K8s API for this app's usage.
+        const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
+        response.on('data', chunk => {
+          total += chunk.length;
+          if (total > MAX_RESPONSE_BYTES) {
+            request.destroy(new Error(`K8s API response exceeded ${MAX_RESPONSE_BYTES} bytes at ${path}`));
+            return;
+          }
+          chunks.push(Buffer.from(chunk));
+        });
         response.on('end', () => {
           resolve({
             status: response.statusCode || 0,
@@ -350,8 +376,21 @@ class HttpK8sApi implements K8sApi {
       request.on('response', response => {
         const status = response.statusCode || 0;
         if (status >= 400) {
-          response.resume();
-          reject(new K8sApiError(status, `stream ${path}: HTTP ${status}`));
+          // Capture the error body so the rejected error includes the K8s API
+          // message (e.g. {"message":"..."}), not just the status code.
+          const chunks: Buffer[] = [];
+          response.on('data', chunk => chunks.push(Buffer.from(chunk)));
+          response.on('end', () => {
+            const text = Buffer.concat(chunks).toString('utf8');
+            let detail = '';
+            try {
+              const parsed = JSON.parse(text);
+              detail = parsed?.message ? `: ${parsed.message}` : '';
+            } catch {
+              detail = text ? `: ${text.slice(0, 500)}` : '';
+            }
+            reject(new K8sApiError(status, `stream ${path}: HTTP ${status}${detail}`));
+          });
           return;
         }
         resolve(response);

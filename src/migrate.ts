@@ -4,6 +4,19 @@ import { randomUUID } from 'crypto';
 import type { Database } from 'better-sqlite3';
 import { config } from './config.js';
 
+// Add a column to a table, ignoring the "duplicate column name" error that
+// SQLite returns when the column already exists. Match on both the SQLite
+// error code (when available) and a substring of the message so the migration
+// is robust across SQLite versions/locales rather than relying on exact text.
+function addColumnIfMissing(table: string, column: string, definition: string): void {
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  } catch (e: any) {
+    const isDuplicate = e?.code === 'SQLITE_ERROR' && /duplicate column name/i.test(e.message ?? '');
+    if (!isDuplicate) throw e;
+  }
+}
+
 // Create users table
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
@@ -15,14 +28,7 @@ db.exec(`
 `);
 
 // Add is_admin column if it doesn't exist
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0`);
-} catch (e: any) {
-  // Column already exists, ignore the error
-  if (!e.message.includes('duplicate column name')) {
-    throw e;
-  }
-}
+addColumnIfMissing('users', 'is_admin', 'INTEGER DEFAULT 0');
 
 // Create apps table
 db.exec(`
@@ -78,13 +84,7 @@ const appColumns: Array<[string, string]> = [
   ['volume_config', 'TEXT'], // JSON: { enabled, sizeGi, mountPath }; null = storage disabled
 ];
 for (const [column, definition] of appColumns) {
-  try {
-    db.exec(`ALTER TABLE apps ADD COLUMN ${column} ${definition}`);
-  } catch (e: any) {
-    if (!e.message.includes('duplicate column name')) {
-      throw e;
-    }
-  }
+  addColumnIfMissing('apps', column, definition);
 }
 
 // Never infer ownership of legacy numeric-ID Secrets. Existing apps must confirm env anew.
@@ -171,13 +171,7 @@ db.exec(`
 
 // Legacy column from older schemas; kept only so existing databases keep loading.
 // New writes never populate it. Safe to drop manually once all environments are upgraded.
-try {
-  db.exec(`ALTER TABLE api_keys ADD COLUMN key_value TEXT NOT NULL DEFAULT ''`);
-} catch (e: any) {
-  if (!e.message.includes('duplicate column name')) {
-    throw e;
-  }
-}
+addColumnIfMissing('api_keys', 'key_value', "TEXT NOT NULL DEFAULT ''");
 
 db.exec(`CREATE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)`);
 db.exec(`CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id)`);

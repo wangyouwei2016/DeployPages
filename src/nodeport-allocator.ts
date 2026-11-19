@@ -13,7 +13,10 @@ export function isNodePortFree(port: number, exclude: Iterable<number> = []): bo
   if (!Number.isInteger(port) || port < min || port > max) return false;
   const excluded = new Set(exclude);
   if (excluded.has(port)) return false;
-  return !usedNodePorts().has(port);
+  // Check this single port against the DB rather than scanning all rows and
+  // building a full Set. A targeted EXISTS query is cheaper for the common case.
+  const row = db.prepare('SELECT 1 FROM apps WHERE node_port = ? LIMIT 1').get(port);
+  return !row;
 }
 
 export function allocateNodePort(exclude: Iterable<number> = []): number | null {

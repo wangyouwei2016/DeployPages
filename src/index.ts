@@ -102,7 +102,12 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// Start server only when run directly (not during tests)
+// Start server only when run directly (not when imported by tests or another
+// module). pm2 fork mode sets process.argv[1] to its own ProcessContainerFork
+// shim rather than dist/index.js, so we additionally fall back to NODE_ENV in
+// production: importing this module in production (e.g. by another module)
+// never happens in this deployment, so that's a safe signal that we should
+// listen.
 const isMainModule = import.meta.url.endsWith(process.argv[1]) ||
                      process.argv[1]?.includes('dist/index.js') ||
                      process.env.NODE_ENV === 'production';
@@ -116,24 +121,25 @@ if (isMainModule) {
     startBackendReconciler();
   });
 
-  // Graceful shutdown
-  process.on('SIGTERM', () => {
-    console.log('SIGTERM received, shutting down gracefully');
+  // Graceful shutdown. Shared handler for SIGTERM/SIGINT: stop accepting new
+  // connections, then close the DB. server.close only waits for in-flight
+  // connections; add a hard timeout so a hanging connection can't block
+  // shutdown indefinitely.
+  const shutdown = (signal: string) => {
+    console.log(`${signal} received, shutting down gracefully`);
+    const forceExit = setTimeout(() => {
+      console.error(`${signal}: forcing exit after shutdown timeout`);
+      process.exit(1);
+    }, 10000);
+    forceExit.unref();
     server.close(() => {
       db.close();
       console.log('Server closed');
       process.exit(0);
     });
-  });
-
-  process.on('SIGINT', () => {
-    console.log('SIGINT received, shutting down gracefully');
-    server.close(() => {
-      db.close();
-      console.log('Server closed');
-      process.exit(0);
-    });
-  });
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 export { app };
