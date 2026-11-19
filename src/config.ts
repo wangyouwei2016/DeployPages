@@ -150,6 +150,11 @@ if (isProduction && config.backend.enabled) {
   if (!hasKubeconfig && !hasApiUrl) {
     throw new Error('K8S_KUBECONFIG or K8S_API_URL must be set when backend hosting is enabled in production.');
   }
+  // When using the API URL path (not a kubeconfig, which embeds its own
+  // credentials), a service-account token is required to authenticate.
+  if (!hasKubeconfig && hasApiUrl && !config.backend.kubernetes.token) {
+    throw new Error('K8S_TOKEN must be set when using K8S_API_URL (without kubeconfig) in production.');
+  }
   if (!config.backend.build.registryUsername || !config.backend.build.registryPassword) {
     throw new Error('BACKEND_REGISTRY_USERNAME and BACKEND_REGISTRY_PASSWORD must be set when backend hosting is enabled in production.');
   }

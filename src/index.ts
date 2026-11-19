@@ -22,8 +22,9 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
-// Middleware
-app.use(express.json());
+// Middleware. Cap JSON body size to protect against oversized request bodies
+// (DoS via memory exhaustion). 1 MiB is well above any legitimate payload here.
+app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use(sessionMiddleware);
 

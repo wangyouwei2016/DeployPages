@@ -127,13 +127,7 @@ const deploymentColumns: Array<[string, string]> = [
   ['build_url', 'TEXT'],
 ];
 for (const [column, definition] of deploymentColumns) {
-  try {
-    db.exec(`ALTER TABLE deployments ADD COLUMN ${column} ${definition}`);
-  } catch (e: any) {
-    if (!e.message.includes('duplicate column name')) {
-      throw e;
-    }
-  }
+  addColumnIfMissing('deployments', column, definition);
 }
 
 
