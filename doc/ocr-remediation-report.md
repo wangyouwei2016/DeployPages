@@ -798,6 +798,18 @@
    - 残留 Medium/Low 多为可维护性改进，可排入技术债。
    - 后续可针对 `backend-service.ts`、`config.ts`、`k8s-templates.ts` 等高频文件做专项重构。
 
+## 6.1 扫描后立即修复（commit `6046b03`）
+
+复核本次重新扫描的新增 High 发现后，已立即修复 3 条：
+
+| 文件 | 问题 | 修复 |
+|---|---|---|
+| `src/migrate.ts` L129 | deployments 的 ALTER 循环未使用 `addColumnIfMissing`，仍用脆弱的字符串匹配 | 改用 `addColumnIfMissing` helper |
+| `src/index.ts` L26 | `express.json()` 无 body 大小限制，可被超大请求体耗尽内存 | 限制为 `1mb` |
+| `src/config.ts` L150 | 使用 K8S_API_URL 路径时未校验 K8S_TOKEN | 增加 token 必填校验（kubeconfig 路径不受影响） |
+
+> 注：以上 3 条修复在重新扫描之后提交，未反映在 `ocr-scan-result-after.json` 中。预计再次扫描时这 3 条将不再出现。
+
 ## 7. 扫描元数据
 
 | 项 | 修复前 | 修复后 |
