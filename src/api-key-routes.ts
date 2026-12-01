@@ -2,21 +2,40 @@ import { Router, Request, Response } from 'express';
 import { db } from './db.js';
 import { generateApiKey, requireAuth } from './auth.js';
 import { toIsoUtc } from './time.js';
+import { encryptPassword, decryptPassword, isCredentialEncryptionConfigured } from './credential-crypto.js';
 
 const router = Router();
 
 router.get('/', requireAuth, (req: Request, res: Response) => {
   try {
     const keys = db.prepare(
-      'SELECT id, key_prefix, name, created_at, last_used_at FROM api_keys WHERE user_id = ? ORDER BY created_at DESC'
-    ).all(req.user!.userId) as any[];
+      'SELECT id, key_prefix, key_encrypted, name, created_at, last_used_at FROM api_keys WHERE user_id = ? ORDER BY created_at DESC'
+    ).all(req.user!.userId) as Array<{ id: number; key_prefix: string; key_encrypted: string | null; name: string; created_at: string; last_used_at: string | null }>;
+
+    // Only attempt decryption when the credential key is configured. Keys
+    // created without an encryption key configured remain unrecoverable; in
+    // that case the list still shows the prefix so the user can identify keys.
+    const canDecrypt = isCredentialEncryptionConfigured();
 
     res.status(200).json({
-      keys: keys.map(k => ({
-        ...k,
-        created_at: toIsoUtc(k.created_at),
-        last_used_at: toIsoUtc(k.last_used_at),
-      })),
+      keys: keys.map(k => {
+        let keyValue: string | null = null;
+        if (canDecrypt && k.key_encrypted) {
+          try {
+            keyValue = decryptPassword(k.key_encrypted);
+          } catch {
+            keyValue = null;
+          }
+        }
+        return {
+          id: k.id,
+          key_prefix: k.key_prefix,
+          key_value: keyValue,
+          name: k.name,
+          created_at: toIsoUtc(k.created_at),
+          last_used_at: toIsoUtc(k.last_used_at),
+        };
+      }),
     });
   } catch (error) {
     console.error('List API keys error:', error);
@@ -35,10 +54,13 @@ router.post('/', requireAuth, (req: Request, res: Response) => {
 
     const { rawKey, keyHash, keyPrefix } = generateApiKey();
 
-    // Only store the hash and a non-secret prefix; never persist the raw key.
+    // Store the hash for auth lookup, plus an AES-256-GCM encryption of the raw
+    // key so it can be shown again later without keeping it in plaintext.
+    const keyEncrypted = isCredentialEncryptionConfigured() ? encryptPassword(rawKey) : null;
+
     db.prepare(
-      'INSERT INTO api_keys (user_id, key_hash, key_prefix, name) VALUES (?, ?, ?, ?)'
-    ).run(req.user!.userId, keyHash, keyPrefix, name.trim());
+      'INSERT INTO api_keys (user_id, key_hash, key_prefix, key_encrypted, name) VALUES (?, ?, ?, ?, ?)'
+    ).run(req.user!.userId, keyHash, keyPrefix, keyEncrypted, name.trim());
 
     res.status(201).json({
       key: rawKey,

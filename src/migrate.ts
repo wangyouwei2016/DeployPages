@@ -147,15 +147,16 @@ db.exec(`
   )
 `);
 
-// Create api_keys table. Note: key_value is intentionally NOT stored — only the
-// hash (key_hash) and a non-secret prefix (key_prefix) are persisted. The raw key
-// is returned to the user exactly once at creation time and never retrievable.
+// Create api_keys table. The raw key is stored encrypted (key_encrypted) using
+// AES-256-GCM with BACKEND_CREDENTIAL_KEY, so it can be recovered for display
+// without keeping it in plaintext. key_hash (SHA-256) is used for auth lookup.
 db.exec(`
   CREATE TABLE IF NOT EXISTS api_keys (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     key_hash TEXT UNIQUE NOT NULL,
     key_prefix TEXT NOT NULL,
+    key_encrypted TEXT,
     name TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     last_used_at TEXT,
@@ -163,8 +164,10 @@ db.exec(`
   )
 `);
 
-// Legacy column from older schemas; kept only so existing databases keep loading.
-// New writes never populate it. Safe to drop manually once all environments are upgraded.
+// key_encrypted column for databases created before this change.
+addColumnIfMissing('api_keys', 'key_encrypted', 'TEXT');
+// Legacy key_value column from older plaintext schemas; kept only so existing
+// databases keep loading. New writes never populate it.
 addColumnIfMissing('api_keys', 'key_value', "TEXT NOT NULL DEFAULT ''");
 
 db.exec(`CREATE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)`);

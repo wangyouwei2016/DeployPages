@@ -768,9 +768,9 @@ sudo certbot certonly --manual --preferred-challenges dns \
 |------|------|------|
 | id | INTEGER PK | 自增主键 |
 | user_id | INTEGER FK | 所属用户 |
-| key_hash | TEXT UNIQUE | SHA-256 哈希 |
+| key_hash | TEXT UNIQUE | SHA-256 哈希（认证查询用） |
 | key_prefix | TEXT | 前缀（显示用） |
-| key_value | TEXT | 完整 Key 值 |
+| key_encrypted | TEXT | 完整 Key 的 AES-256-GCM 密文（可解密回显） |
 | name | TEXT | 用户命名 |
 | created_at | TEXT | 创建时间 |
 | last_used_at | TEXT | 最后使用时间 |
