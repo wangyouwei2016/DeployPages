@@ -372,7 +372,7 @@ ln -s ../../skills/static-publish .qoder/skills/static-publish
 
 首次使用时会提示：
 
-1. 打开控制台 `https://deploypages.agentic-ai.ali.bba.cloud.bmw/`；
+1. 打开控制台 `https://deploypage.weigeai.com/`；
 2. 登录后进入「配额与 API Keys」，点击「创建 API Key」；
 3. 将 Key 粘贴到对话中。
 
@@ -380,7 +380,7 @@ ln -s ../../skills/static-publish .qoder/skills/static-publish
 
 ```json
 {
-  "apiUrl": "https://deploypages.agentic-ai.ali.bba.cloud.bmw",
+  "apiUrl": "https://deploypage.weigeai.com",
   "apiKey": "spk_..."
 }
 ```
@@ -407,7 +407,7 @@ ln -s ../../skills/static-publish .qoder/skills/static-publish
 2. 输入应用 slug（如 `my-site`）；
 3. 标题可选，默认与 slug 相同；
 4. skill 自动检测构建输出目录（`dist`/`build`/`out` 或框架默认值），生成 zip 并上传；
-5. 返回版本号和访问地址，例如 `https://my-site.agentic-ai.ali.bba.cloud.bmw`。
+5. 返回版本号和访问地址，例如 `https://my-site.weigeai.com`。
 
 #### 4. 常用示例
 
@@ -454,7 +454,7 @@ skill 会直接打包当前目录。
 如果不使用交互式配置，也可以直接设置环境变量：
 
 ```bash
-export STATIC_PUBLISH_API_URL=https://deploypages.agentic-ai.ali.bba.cloud.bmw
+export STATIC_PUBLISH_API_URL=https://deploypage.weigeai.com
 export STATIC_PUBLISH_API_KEY=spk_...
 /static-publish --app my-site
 ```
@@ -463,7 +463,7 @@ export STATIC_PUBLISH_API_KEY=spk_...
 
 ```json
 {
-  "apiUrl": "https://deploypages.agentic-ai.ali.bba.cloud.bmw",
+  "apiUrl": "https://deploypage.weigeai.com",
   "apiKey": "spk_..."
 }
 ```

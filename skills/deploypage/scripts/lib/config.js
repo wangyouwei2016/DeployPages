@@ -44,6 +44,8 @@ function findConfigFile(startDir) {
   return null;
 }
 
+const DEFAULT_API_URL = 'https://deploypage.weigeai.com';
+
 export function loadConfig({ cwd = process.cwd(), apiUrl: apiUrlArg, apiKey: apiKeyArg, insecure = false } = {}) {
   const shouldDisableTls = insecure || process.env.STATIC_PUBLISH_INSECURE === '1' || process.env.STATIC_PUBLISH_INSECURE === 'true';
   if (shouldDisableTls) {
@@ -70,10 +72,8 @@ export function loadConfig({ cwd = process.cwd(), apiUrl: apiUrlArg, apiKey: api
   }
 
   if (!apiUrl) {
-    throw configError(
-      'MISSING_CONFIG',
-      'Missing Static Publish Platform API URL. Set STATIC_PUBLISH_API_URL, or add "apiUrl" to .static-publish.json.'
-    );
+    apiUrl = DEFAULT_API_URL;
+    source = source === 'config-file' ? 'config-file+default' : 'default';
   }
 
   if (!apiKey) {

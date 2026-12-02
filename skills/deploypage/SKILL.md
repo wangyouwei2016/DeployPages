@@ -7,7 +7,7 @@ description: Publish local static websites to a self-hosted Static Publish Platf
 
 把本地前端/静态项目发布到 Static Publish Platform（识别技术栈 → 构建 → 打包 → 上传 zip → 发布）。也支持列出应用、列出历史版本、回滚和验证 API Key。
 
-> 控制台地址（`apiUrl`）需由用户在 `.static-publish.json`、环境变量 `STATIC_PUBLISH_API_URL` 或 `--api-url` 参数中配置（例如 `https://console.example.com`）。如果平台使用自签名 HTTPS 证书，所有脚本调用可加上 `--insecure` 或设置 `STATIC_PUBLISH_INSECURE=1`。
+> 默认控制台地址：`https://deploypage.weigeai.com`。可通过 `.static-publish.json`、环境变量 `STATIC_PUBLISH_API_URL` 或 `--api-url` 参数覆盖。如果平台使用自签名 HTTPS 证书，所有脚本调用可加上 `--insecure` 或设置 `STATIC_PUBLISH_INSECURE=1`。
 
 ## 🚨 强制交互规则（每次触发必读）
 
@@ -64,15 +64,15 @@ echo "STATIC_PUBLISH_API_KEY=${STATIC_PUBLISH_API_KEY:+SET} STATIC_PUBLISH_API_U
 
 | 状态 | 情况 | 判定 |
 |------|------|------|
-| **A 完整** | 文件存在，且 `apiUrl` 与 `apiKey` 均合法存在 | ✅ 进入主菜单 |
-| **B 文件存在但配置不完整** | 文件存在，但缺 `apiUrl` 或 `apiKey`（为空或仍是占位符）、或 JSON 解析失败 | ⚠️ 引导交互式补全 |
-| **C 文件不存在，但有环境变量** | 无文件，但 `STATIC_PUBLISH_API_URL` 与 `STATIC_PUBLISH_API_KEY` 均已设置 | ✅ 视为可用；询问是否**持久化**到 `.static-publish.json` |
-| **D 文件不存在，且环境变量不完整** | 无文件且缺少 `STATIC_PUBLISH_API_URL` 或 `STATIC_PUBLISH_API_KEY` | ⚠️ 首次配置引导 |
+| **A 完整** | 文件存在，且 `apiKey` 合法存在（`apiUrl` 可缺省，缺省时默认使用 `https://deploypage.weigeai.com`） | ✅ 进入主菜单 |
+| **B 文件存在但配置不完整** | 文件存在，但缺 `apiKey`（为空或仍是占位符）、或 JSON 解析失败 | ⚠️ 引导交互式补全 |
+| **C 文件不存在，但有环境变量** | 无文件，但 `STATIC_PUBLISH_API_KEY` 已设置（`STATIC_PUBLISH_API_URL` 可选） | ✅ 视为可用；询问是否**持久化**到 `.static-publish.json` |
+| **D 文件不存在，也无环境变量** | 无文件且无 `STATIC_PUBLISH_API_KEY` | ⚠️ 首次配置引导 |
 
 字段校验规则：
 
-- `apiUrl`：必填，必须是以 `http://` 或 `https://` 开头的合法控制台地址（例如 `https://console.example.com` 或 `http://localhost:3000`）。
 - `apiKey`：必填，非空字符串，不能包含空白；不应是占位符（如 `spk_...`、`YOUR_KEY`、`<api-key>`）。
+- `apiUrl`：可选，缺省时默认使用 `https://deploypage.weigeai.com`；若存在则必须是以 `http://` 或 `https://` 开头的合法 URL。
 - 文件必须是合法 JSON，且是对象（不能是数组/字符串）。
 - 兼容字段：`url` 等同 `apiUrl`，`key` 等同 `apiKey`（只看不改，不主动迁移）。
 
@@ -86,16 +86,16 @@ echo "STATIC_PUBLISH_API_KEY=${STATIC_PUBLISH_API_KEY:+SET} STATIC_PUBLISH_API_U
    - 选项 1：现在配置控制台地址和 API Key（推荐）
    - 选项 2：我有现成的控制台地址和 API Key，直接填写
    - 选项 3：稍后再说（本次跳过配置，仅查看帮助/菜单）
-2. 选 1 或 2 → 引导用户输入控制台地址 `apiUrl` 并获取 API Key：
-   > 请提供你的 DeployPages 控制台地址（例如 `https://console.example.com`），并在控制台登录后进入「配额与 API Keys」→「创建 API Key」，复制完整 Key 一并粘贴给我。
-3. 用户提供 `apiUrl` 和 `apiKey` 后：
-   - 先执行 `node scripts/verify.js --api-url <url> --api-key <key> [--insecure]` 校验。
-   - **校验失败**：提示具体错误，提供「重新输入 / 检查自签名证书 (`--insecure`) / 跳过」选项，不要直接写坏配置。
+2. 选 1 或 2 → 输出获取 Key 的步骤：
+   > 打开 `https://deploypage.weigeai.com/`（若使用自建域名则替换为对应控制台地址）→ 登录 → 进入「配额与 API Keys」→「创建 API Key」→ 复制完整 Key 并粘贴到对话。
+3. 用户提供 `apiKey`（以及可选自定义 `apiUrl`）后：
+   - 先执行 `node scripts/verify.js --api-key <key> [--api-url <url>] [--insecure]` 校验。
+   - **校验失败**：提示具体错误，提供「重新输入 / 检查控制台地址 / 检查自签名证书 (`--insecure`) / 跳过」选项，不要直接写坏配置。
    - **校验成功**：直接落盘到项目根目录 `.static-publish.json`（仅在用户明确表示「不要写入磁盘」时才仅会话使用）。
 4. 落盘时写入项目根目录 `.static-publish.json`：
 
    ```json
-   { "apiUrl": "https://console.example.com", "apiKey": "spk_..." }
+   { "apiUrl": "https://deploypage.weigeai.com", "apiKey": "spk_..." }
    ```
 
    写入后提醒：该文件应在 `.gitignore` 中，切勿提交到仓库；并复查一次确认状态变为 A。
@@ -127,7 +127,7 @@ echo "STATIC_PUBLISH_API_KEY=${STATIC_PUBLISH_API_KEY:+SET} STATIC_PUBLISH_API_U
 
 完成体检后，用一行简短状态告知用户，再进入菜单，例如：
 
-- ✅ `已读取配置：./.static-publish.json（apiUrl: https://console.example.com）` → 进入主菜单
+- ✅ `已读取配置：./.static-publish.json（apiUrl: https://deploypage.weigeai.com）` → 进入主菜单
 - ⚠️ `配置不完整：缺少 apiKey，已进入补全流程`
 - 🆕 `未找到配置，进入首次配置引导`
 
@@ -189,10 +189,12 @@ echo "STATIC_PUBLISH_API_KEY=${STATIC_PUBLISH_API_KEY:+SET} STATIC_PUBLISH_API_U
 
    ```json
    {
-     "apiUrl": "https://console.example.com",
+     "apiUrl": "https://deploypage.weigeai.com",
      "apiKey": "spk_..."
    }
    ```
+
+如未设置 `apiUrl`，skill 会默认使用 `https://deploypage.weigeai.com`。
 
 ## 自签名证书
 
