@@ -278,88 +278,6 @@
       box-shadow: var(--shadow-ghost);
     }
 
-    .sso-divider {
-      display: none;
-      align-items: center;
-      gap: 12px;
-      margin: 16px 0 24px;
-      color: var(--color-smoke);
-      font-size: 12px;
-    }
-
-    .sso-divider::before,
-    .sso-divider::after {
-      content: "";
-      flex: 1;
-      height: 1px;
-      background: var(--color-hairline);
-    }
-
-    .sso-button {
-      display: none;
-      width: 100%;
-      padding: 10px 16px;
-      background: #000000;
-      color: var(--color-pure-white);
-      border: none;
-      border-radius: var(--radius-buttons);
-      font-family: var(--font-geist-sans);
-      font-size: 14px;
-      font-weight: 500;
-      margin-bottom: 0;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-
-    .sso-button:hover {
-      background: #2b2b2b;
-    }
-
-    .local-login > summary {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      padding: 10px 40px;
-      background: #000000;
-      color: var(--color-pure-white);
-      border-radius: var(--radius-buttons);
-      font-family: var(--font-geist-sans);
-      font-size: 14px;
-      font-weight: 500;
-      list-style: none;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-
-    .local-login > summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .local-login > summary:hover {
-      background: #2b2b2b;
-    }
-
-    .local-login-chevron {
-      position: absolute;
-      right: 16px;
-      top: 50%;
-      width: 16px;
-      height: 16px;
-      flex: none;
-      transform: translateY(-50%);
-      transition: transform 0.15s ease;
-    }
-
-    .local-login[open] .local-login-chevron {
-      transform: translateY(-50%) rotate(180deg);
-    }
-
-    .local-login > form {
-      padding-top: 20px;
-    }
-
     .top-actions {
       position: fixed;
       top: 20px;
@@ -445,25 +363,17 @@
         <div class="eyebrow eyebrow-en">Sign In</div>
         <h1 data-i18n="login.h1">登录</h1>
         <div class="error" id="error"></div>
-        <button type="button" class="sso-button" id="ssoButton"></button>
-        <div class="sso-divider" id="ssoDivider"><span data-i18n="login.ssoDivider">或</span></div>
-        <details class="local-login" id="localLogin">
-          <summary>
-            <span data-i18n="login.localToggle">使用本地账号登录</span>
-            <svg class="local-login-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </summary>
-          <form id="loginForm">
-            <div class="form-group">
-              <label for="email" data-i18n="common.email">邮箱</label>
-              <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
-            </div>
-            <div class="form-group">
-              <label for="password" data-i18n="common.password">密码</label>
-              <input type="password" id="password" name="password" placeholder="输入密码" data-i18n-placeholder="login.passwordPlaceholder" autocomplete="current-password" required>
-            </div>
-            <button type="submit" data-i18n="login.submit">登录</button>
-          </form>
-        </details>
+        <form id="loginForm">
+          <div class="form-group">
+            <label for="email" data-i18n="common.email">邮箱</label>
+            <input type="email" id="email" name="email" placeholder="name@example.com" autocomplete="email" required>
+          </div>
+          <div class="form-group">
+            <label for="password" data-i18n="common.password">密码</label>
+            <input type="password" id="password" name="password" placeholder="输入密码" data-i18n-placeholder="login.passwordPlaceholder" autocomplete="current-password" required>
+          </div>
+          <button type="submit" data-i18n="login.submit">登录</button>
+        </form>
       </div>
     </main>
   </div>
@@ -495,32 +405,6 @@
         errorDiv.style.display = 'block';
       }
     });
-
-    // SSO login option
-    (async () => {
-      const errorDiv = document.getElementById('error');
-      const ssoError = new URLSearchParams(window.location.search).get('sso_error');
-      if (ssoError) {
-        errorDiv.textContent = t('login.ssoError') + ' (' + ssoError + ')';
-        errorDiv.style.display = 'block';
-      }
-
-      try {
-        const res = await fetch('/api/auth/sso/config');
-        const data = await res.json();
-        if (data.enabled) {
-          const btn = document.getElementById('ssoButton');
-          btn.textContent = t('login.ssoButton');
-          btn.style.display = 'block';
-          document.getElementById('ssoDivider').style.display = 'flex';
-          btn.addEventListener('click', () => {
-            window.location.href = '/api/auth/sso/login';
-          });
-        }
-      } catch (e) {
-        // SSO config unavailable; keep the button hidden
-      }
-    })();
   </script>
   <script src="/support-widget.js" defer></script>
 </body>

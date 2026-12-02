@@ -1,0 +1,9 @@
+{
+  "name": "deploypage-skill",
+  "private": true,
+  "type": "module",
+  "description": "Static Publish Platform skill scripts (ES modules).",
+  "engines": {
+    "node": ">=20.15"
+  }
+}

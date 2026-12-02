@@ -129,11 +129,11 @@ describe('API Keys API', () => {
     expect(listResponse.body.keys).toHaveLength(0);
   });
 
-  // Guard the encryption-key-configured path. When BACKEND_CREDENTIAL_KEY is
+  // Guard the encryption-key-configured path. When CREDENTIAL_KEY is
   // absent, keys are still created and usable for auth, but the raw key cannot
   // be recovered for the copy button — the UI disables the button in that case.
   it('returns null key_value when encryption is not configured', async () => {
-    const original = config.backend.build.credentialKey;
+    const original = config.security.credentialKey;
     // Mutate the in-memory config. credential-crypto caches the key after first
     // use, so we must reload the module's cache by re-importing isCredentialEncryptionConfigured
     // — but the cache is process-global. Instead, verify behavior with the key

@@ -794,23 +794,6 @@
       </div>
     </div>
 
-    <section class="section" id="backendSection" style="display:none">
-      <div class="section-header">
-        <div>
-          <div class="eyebrow eyebrow-en">Cluster</div>
-          <h2 data-i18n="admin.clusterTitle">集群与资源监控</h2>
-        </div>
-      </div>
-      <div class="cluster-grid">
-        <div class="data-table" id="clusterInfoTable">
-          <div class="empty-state" data-i18n="admin.loading">加载中...</div>
-        </div>
-        <div class="data-table" id="nodeInfoTable">
-          <div class="empty-state" data-i18n="admin.loading">加载中...</div>
-        </div>
-      </div>
-    </section>
-
     <section class="section">
       <div class="section-header">
         <div>
@@ -819,11 +802,6 @@
         </div>
       </div>
       <div class="toolbar" id="appsToolbar">
-        <div class="filter-group" role="group" aria-label="filter">
-          <button type="button" class="filter-chip is-active" data-app-filter="all" data-i18n="admin.filterAll">全部</button>
-          <button type="button" class="filter-chip" data-app-filter="static" data-i18n="admin.filterStatic">静态站点</button>
-          <button type="button" class="filter-chip" data-app-filter="backend" data-i18n="admin.filterBackend">后端应用</button>
-        </div>
         <div class="search-box">
           <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3 3" stroke-linecap="round"/></svg>
           <input type="search" id="appsSearch" class="search-input" data-i18n-placeholder="admin.searchPlaceholder" placeholder="搜索 Slug、标题或所有者" autocomplete="off">
@@ -853,26 +831,11 @@
     </section>
   </div>
 
-  <!-- Project config view modal -->
-  <div class="modal" id="projectConfigModal">
-    <div class="modal-content">
-      <h3 id="projectConfigTitle" data-i18n="admin.configTitle">项目配置</h3>
-      <p class="modal-sub" id="projectConfigSub"></p>
-      <div class="modal-error" id="projectConfigError" style="display:none;"></div>
-      <div id="projectConfigBody"><div class="config-loading" data-i18n="admin.loading">加载中...</div></div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" id="projectConfigCloseBtn" data-i18n="admin.configClose">关闭</button>
-      </div>
-    </div>
-  </div>
-
   <script>
     let siteDomain = '';
     let adminEmail = '';
     let adminId = null;
-    let backendState = null;
     let allApps = [];
-    let appsFilter = 'all';
     let appsSearch = '';
     let allUsers = [];
     let usersSearch = '';
@@ -906,7 +869,6 @@
         }
 
         await loadStats();
-        await loadBackend();
         await loadApps();
         await loadUsers();
       } catch (error) {
@@ -942,180 +904,6 @@
           data.nginxActive == null ? '—' : data.nginxActive;
       } catch (error) {
         console.error('Load stats error:', error);
-      }
-    }
-
-    function backendStatusBadge(status) {
-      const variants = {
-        running: 'badge-ok',
-        deploying: 'badge-warn',
-        deleting: 'badge-warn',
-        failed: 'badge-danger',
-        stopped: 'badge-muted',
-        none: 'badge-outline',
-      };
-      const cls = variants[status] || 'badge-outline';
-      return `<span class="badge ${cls}">${escapeHtml(t(`console.backendStatus.${status}`))}</span>`;
-    }
-
-    function tierLabel(tier) {
-      const suffix = String(tier || 'small');
-      return t(`console.tier${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}`);
-    }
-
-    function tierResources(tier, tiers) {
-      const t2 = tiers?.[tier] || tiers?.small;
-      if (!t2) return '—';
-      return `${formatCpu(t2.cpuMillicores)} / ${formatSize(t2.memoryBytes)}`;
-    }
-
-    function formatCpu(millicores) {
-      if (millicores >= 1000) {
-        const cores = millicores / 1000;
-        return `${cores.toFixed(cores % 1 === 0 ? 0 : 2)} Core`;
-      }
-      return `${Math.round(millicores)} m`;
-    }
-
-    // Format a used/allocatable CPU pair with a SHARED unit so the two halves
-    // are directly comparable. The unit is chosen from the larger value
-    // (allocatable), so e.g. 518m / 7910m -> "0.52 Core / 7.91 Core" instead
-    // of the mixed "518 m / 7.91 Core".
-    function formatCpuPair(usedM, allocM) {
-      const useCores = Math.max(usedM, allocM) >= 1000;
-      if (useCores) {
-        const fmt = (m) => {
-          const c = m / 1000;
-          return `${c.toFixed(c % 1 === 0 ? 0 : 2)} Core`;
-        };
-        return `${fmt(usedM)} / ${fmt(allocM)}`;
-      }
-      return `${Math.round(usedM)} m / ${Math.round(allocM)} m`;
-    }
-
-    // Parse a Kubernetes resource quantity to millicores (CPU) or bytes (memory).
-    function parseK8sCpu(value) {
-      if (value == null) return 0;
-      const s = String(value);
-      if (s.endsWith('n')) return Math.round(Number(s.slice(0, -1)) / 1e6) || 0; // nanocores -> millicores
-      if (s.endsWith('u')) return Math.round(Number(s.slice(0, -1)) / 1e3) || 0; // microcores -> millicores
-      if (s.endsWith('m')) return Number(s.slice(0, -1)) || 0; // millicores
-      return Math.round(Number(s) * 1000) || 0; // cores -> millicores
-    }
-
-    function parseK8sMemory(value) {
-      if (value == null) return 0;
-      const s = String(value);
-      const units = {
-        Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, Ti: 1024 ** 4, Pi: 1024 ** 5, Ei: 1024 ** 6,
-        K: 1e3, M: 1e6, G: 1e9, T: 1e12, P: 1e15, E: 1e18,
-      };
-      for (const [suffix, mult] of Object.entries(units)) {
-        if (s.endsWith(suffix)) {
-          const n = Number(s.slice(0, -suffix.length));
-          return Number.isFinite(n) ? n * mult : 0;
-        }
-      }
-      // 'm' is milli-bytes (rare but valid in Kubernetes quantity API).
-      if (s.endsWith('m')) {
-        const n = Number(s.slice(0, -1));
-        return Number.isFinite(n) ? n / 1000 : 0;
-      }
-      const n = Number(s);
-      return Number.isFinite(n) ? n : 0;
-    }
-
-    function usageClass(pct) {
-      if (pct >= 80) return 'usage-high';
-      if (pct >= 50) return 'usage-mid';
-      return 'usage-low';
-    }
-
-    async function loadBackend() {
-      const section = document.getElementById('backendSection');
-      const clusterTable = document.getElementById('clusterInfoTable');
-      const nodeTable = document.getElementById('nodeInfoTable');
-      try {
-        const response = await fetch('/api/admin/backend');
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        backendState = data;
-
-        if (!data.enabled) {
-          section.style.display = 'none';
-          return;
-        }
-        section.style.display = 'block';
-
-        const cluster = data.cluster || {};
-        const allocated = data.allocated || {};
-        const statusText = cluster.connected
-          ? t('admin.clusterConnected')
-          : `${t('admin.clusterDisconnected')}${cluster.error ? ` · ${cluster.error}` : ''}`;
-
-        // Cluster overview table
-        const rows = [
-          [t('admin.clusterStatus'), statusText],
-          [t('admin.clusterNamespace'), cluster.namespace || '—'],
-          [t('admin.clusterNodes'), (data.nodeIps || []).join(', ') || '—'],
-          [t('admin.allocatedCpu'), formatCpuPair(allocated.runningCpuMillicores || 0, allocated.cpuMillicores || 0)],
-          [t('admin.allocatedMemory'), `${formatSize(allocated.runningMemoryBytes || 0)} / ${formatSize(allocated.memoryBytes || 0)}`],
-        ];
-        clusterTable.innerHTML = `
-          <table>
-            <tbody>
-              ${rows.map(([label, value]) => `
-                <tr>
-                  <td class="overview-label">${escapeHtml(label)}</td>
-                  <td class="overview-value">${escapeHtml(String(value))}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        `;
-
-        // Node resource usage table
-        const nodeList = data.nodes || [];
-        if (nodeList.length === 0) {
-          nodeTable.innerHTML = `<div class="empty-state">${t('admin.nodeNoData')}</div>`;
-        } else {
-          const nodeRows = nodeList.map(n => {
-            const usageCpuM = parseK8sCpu(n.usageCpu);
-            const allocCpuM = parseK8sCpu(n.allocatableCpu);
-            const usageMem = parseK8sMemory(n.usageMemory);
-            const allocMem = parseK8sMemory(n.allocatableMemory);
-            const cpuPct = allocCpuM > 0 ? Math.round(usageCpuM / allocCpuM * 100) : 0;
-            const memPct = allocMem > 0 ? Math.round(usageMem / allocMem * 100) : 0;
-            return `
-              <tr>
-                <td class="code">${escapeHtml(n.internalIp || n.name || '—')}</td>
-                <td class="code">${formatCpuPair(usageCpuM, allocCpuM)}</td>
-                <td><span class="usage-badge ${usageClass(cpuPct)}"><span class="usage-bar"><span class="usage-bar-fill" style="width:${Math.min(cpuPct, 100)}%"></span></span>${cpuPct}%</span></td>
-                <td class="code">${formatSize(usageMem)} / ${formatSize(allocMem)}</td>
-                <td><span class="usage-badge ${usageClass(memPct)}"><span class="usage-bar"><span class="usage-bar-fill" style="width:${Math.min(memPct, 100)}%"></span></span>${memPct}%</span></td>
-              </tr>
-            `;
-          }).join('');
-          nodeTable.innerHTML = `
-            <table>
-              <thead>
-                <tr>
-                  <th>${t('admin.nodeIp')}</th>
-                  <th>${t('admin.cpuUsage')}</th>
-                  <th>${t('admin.cpuPercent')}</th>
-                  <th>${t('admin.memoryUsage')}</th>
-                  <th>${t('admin.memoryPercent')}</th>
-                </tr>
-              </thead>
-              <tbody>${nodeRows}</tbody>
-            </table>
-          `;
-        }
-      } catch (error) {
-        console.error('Load backend error:', error);
-        section.style.display = 'block';
-        clusterTable.innerHTML = `<div class="empty-state">${t('admin.loadFailed')}</div>`;
-        nodeTable.innerHTML = '';
       }
     }
 
@@ -1158,7 +946,6 @@
               <th>${t('admin.thEmail')}</th>
               <th>${t('admin.thRole')}</th>
               <th>${t('admin.thApps')}</th>
-              <th>${t('admin.thBackendApps')}</th>
               <th>${t('admin.thDisk')}</th>
               <th>${t('admin.thRegistered')}</th>
               <th>${t('admin.thActions')}</th>
@@ -1171,7 +958,6 @@
                 <td>${escapeHtml(user.email)}</td>
                 <td>${user.is_admin ? `<span class="badge">${t('admin.roleAdmin')}</span>` : `<span class="badge badge-outline">${t('admin.roleUser')}</span>`}</td>
                 <td>${user.app_count}</td>
-                <td>${user.backend_app_count || 0}</td>
                 <td>${formatSize(user.disk_usage)}</td>
                 <td>${new Date(user.created_at).toLocaleString(i18n.locale())}</td>
                 <td>
@@ -1204,7 +990,6 @@
     function filteredApps() {
       const query = appsSearch.trim().toLowerCase();
       return allApps.filter(app => {
-        if (appsFilter !== 'all' && app.kind !== appsFilter) return false;
         if (!query) return true;
         const haystack = [
           app.slug || '',
@@ -1234,10 +1019,7 @@
             <tr>
               <th>Slug</th>
               <th>${t('admin.thTitle')}</th>
-              <th>${t('admin.thKind')}</th>
               <th>${t('admin.thOwner')}</th>
-              <th>${t('admin.thPort')}</th>
-              <th>${t('admin.thResource')}</th>
               <th>${t('admin.thVersions')}</th>
               <th>${t('admin.thSize')}</th>
               <th>${t('admin.thStatus')}</th>
@@ -1247,48 +1029,23 @@
           </thead>
           <tbody>
             ${apps.map(app => {
-              const isBackend = app.kind === 'backend';
-              const isLive = isBackend ? app.active_deployment_id : app.active_version_id;
-              const siteUrl = isLive && siteDomain ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}` : '';
-              const runtime = isBackend ? (app.runtime_config || {}) : {};
-              const tiers = backendState?.tiers;
+              const siteUrl = app.active_version_id && siteDomain ? `https://${escapeHtml(app.slug)}.${escapeHtml(siteDomain)}` : '';
               return `
               <tr>
                 <td>${siteUrl ? `<a class="slug-link" href="${siteUrl}" target="_blank" rel="noopener"><code class="code">${escapeHtml(app.slug)}</code><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h-3a2 2 0 00-2 2v6a2 2 0 002 2h6a2 2 0 002-2V9M10 3h4m0 0v4m0-4L8 9" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : `<code class="code">${escapeHtml(app.slug)}</code>`}</td>
-                <td><button type="button" class="link-button" data-view-config="${escapeHtml(app.slug)}" title="${t('admin.configTitle')}">${escapeHtml(app.title)}</button></td>
-                <td>${isBackend ? `<span class="badge badge-outline">${t('console.kindBackend')}</span>` : `<span class="badge badge-outline">${t('console.kindStatic')}</span>`}</td>
+                <td>${escapeHtml(app.title)}</td>
                 <td>${escapeHtml(app.user_email)}</td>
-                <td>${isBackend
-                  ? `<span class="code">${runtime.port || '—'}</span>${app.node_port ? ` <span class="badge badge-muted">NP ${app.node_port}</span>` : ''}`
-                  : '—'}</td>
-                <td>${isBackend ? `<span class="code">${tierResources(runtime.tier, tiers)}</span><br><span class="badge badge-muted">${tierLabel(runtime.tier)}</span>` : '—'}</td>
-                <td>${isBackend ? (app.deployment_count || 0) : app.version_count}</td>
-                <td>${isBackend
-                  ? (app.volume_config?.enabled ? `${app.volume_config.sizeGi} GiB` : '—')
-                  : formatSize(app.total_size || 0)}</td>
-                <td>${isBackend
-                  ? backendStatusBadge(app.backend_status)
-                  : (app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`)}</td>
+                <td>${app.version_count}</td>
+                <td>${formatSize(app.total_size || 0)}</td>
+                <td>${app.active_version_id ? `<span class="badge">${t('admin.published')}</span>` : `<span class="badge badge-outline">${t('admin.unpublished')}</span>`}</td>
                 <td>${new Date(app.created_at).toLocaleString(i18n.locale())}</td>
-                <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}" data-delete-kind="${isBackend ? 'backend' : 'static'}">${t('admin.deleteApp')}</button></td>
+                <td><button type="button" class="btn btn-sm btn-delete" data-delete-slug="${escapeHtml(app.slug)}">${t('admin.deleteApp')}</button></td>
               </tr>
             `;}).join('')}
           </tbody>
         </table>
       `;
     }
-
-    document.getElementById('appsToolbar').addEventListener('click', (e) => {
-      const chip = e.target.closest('[data-app-filter]');
-      if (!chip) return;
-      const filter = chip.getAttribute('data-app-filter');
-      if (filter === appsFilter) return;
-      appsFilter = filter;
-      document.querySelectorAll('[data-app-filter]').forEach(c => {
-        c.classList.toggle('is-active', c.getAttribute('data-app-filter') === filter);
-      });
-      renderApps();
-    });
 
     document.getElementById('appsSearch').addEventListener('input', (e) => {
       appsSearch = e.target.value || '';
@@ -1305,9 +1062,7 @@
       if (!btn) return;
 
       const slug = btn.getAttribute('data-delete-slug');
-      const kind = btn.getAttribute('data-delete-kind');
-      const confirmKey = kind === 'backend' ? 'admin.deleteBackendAppConfirm' : 'admin.deleteAppConfirm';
-      if (!confirm(t(confirmKey).replace('{slug}', slug))) return;
+      if (!confirm(t('admin.deleteAppConfirm').replace('{slug}', slug))) return;
 
       btn.disabled = true;
       try {
@@ -1321,105 +1076,9 @@
       } finally {
         btn.disabled = false;
         await loadStats();
-        await loadBackend();
         await loadApps();
       }
     });
-
-    // View project config: clicking a title opens a read-only config modal
-    document.getElementById('appsTable').addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-view-config]');
-      if (!btn) return;
-      const slug = btn.getAttribute('data-view-config');
-      await openProjectConfig(slug);
-    });
-
-    const projectConfigModal = document.getElementById('projectConfigModal');
-    document.getElementById('projectConfigCloseBtn').addEventListener('click', closeProjectConfig);
-    projectConfigModal.addEventListener('click', (e) => {
-      if (e.target === projectConfigModal) closeProjectConfig();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && projectConfigModal.classList.contains('active')) closeProjectConfig();
-    });
-
-    function closeProjectConfig() {
-      projectConfigModal.classList.remove('active');
-    }
-
-    async function openProjectConfig(slug) {
-      const body = document.getElementById('projectConfigBody');
-      const errorEl = document.getElementById('projectConfigError');
-      const subEl = document.getElementById('projectConfigSub');
-      errorEl.style.display = 'none';
-      errorEl.textContent = '';
-      subEl.textContent = '';
-      body.innerHTML = `<div class="config-loading">${t('admin.loading')}</div>`;
-      projectConfigModal.classList.add('active');
-
-      let data;
-      try {
-        const response = await fetch(`/api/admin/apps/${encodeURIComponent(slug)}/project-config`);
-        if (!response.ok) {
-          const err = await response.json().catch(() => ({}));
-          throw new Error(err.error || t('admin.configLoadFailed'));
-        }
-        data = await response.json();
-      } catch (error) {
-        body.innerHTML = '';
-        errorEl.textContent = error.message || t('admin.configLoadFailed');
-        errorEl.style.display = 'block';
-        return;
-      }
-
-      subEl.textContent = `${data.slug} · ${data.title || ''}`;
-
-      if (!data.isBackend) {
-        body.innerHTML = `<p class="config-empty">${t('admin.configStaticHint')}</p>`;
-        return;
-      }
-
-      const envKeys = (data.env && data.env.keys) || [];
-      const envHtml = data.env.needsConfirmation
-        ? `<span class="config-empty">${t('admin.configEnvNeedsConfirmation')}</span>`
-        : envKeys.length === 0
-          ? `<span class="config-empty">${t('admin.configEnvNone')}</span>`
-          : `<div class="config-env-keys">${envKeys.map(k => `<span class="badge badge-muted">${escapeHtml(k)}</span>`).join('')}</div>`;
-
-      const vol = data.volume || {};
-      const volHtml = vol.enabled
-        ? `${t('admin.configVolumeEnabled')} · ${t('admin.configVolumeSize')}: ${vol.sizeGi} Gi · ${t('admin.configVolumeMountPath')}: <code class="code">${escapeHtml(vol.mountPath || '')}</code>`
-        : `<span class="config-empty">${t('admin.configVolumeDisabled')}</span>`;
-
-      const buildHtml = `${data.build.enabled ? t('admin.configBuildEnabled') : t('admin.configBuildDisabled')} · ${t('admin.configCiStatus')}: ${escapeHtml(data.build.ciStatus || '—')}`;
-
-      const row = (label, value) => `<div class="config-row"><div class="config-label">${label}</div><div class="config-value">${value}</div></div>`;
-
-      body.innerHTML = `<div class="config-grid">
-        <div class="config-section">${t('admin.configGitUrl')}</div>
-        ${row(t('admin.configGitUrl'), data.source.gitUrl ? `<code class="code">${escapeHtml(data.source.gitUrl)}</code>` : '<span class="config-empty">—</span>')}
-        ${row(t('admin.configGitBranch'), escapeHtml(data.source.gitBranch || '—'))}
-        ${row(t('admin.configDockerfile'), `<code class="code">${escapeHtml(data.source.dockerfilePath || '—')}</code>`)}
-        ${row(t('admin.configGitUsername'), data.source.gitUsername ? escapeHtml(data.source.gitUsername) : '<span class="config-empty">—</span>')}
-        ${row(t('admin.configGitCredentials'), data.source.gitPasswordConfigured ? t('admin.configGitPasswordSet') : t('admin.configGitPasswordUnset'))}
-
-        <div class="config-section">${t('admin.configPort')}</div>
-        ${row(t('admin.configPort'), `<code class="code">${escapeHtml(String(data.runtime.port || '—'))}</code>`)}
-        ${row(t('admin.configHealthPath'), `<code class="code">${escapeHtml(data.runtime.healthPath || '—')}</code>`)}
-        ${row(t('admin.configTier'), `${escapeHtml(tierLabel(data.runtime.tier))} · <code class="code">${escapeHtml(data.runtime.cpu)} / ${escapeHtml(data.runtime.memory)}</code>`)}
-
-        <div class="config-section">${t('admin.configEnvVars')}</div>
-        ${row(t('admin.configEnvKeys'), envHtml)}
-
-        <div class="config-section">${t('admin.configVolume')}</div>
-        ${row(t('admin.configVolume'), volHtml)}
-
-        <div class="config-section">${t('admin.configBuild')}</div>
-        ${row(t('admin.configBuild'), buildHtml)}
-        ${row(t('admin.configImageRepo'), data.build.imageRepo ? `<code class="code">${escapeHtml(data.build.imageRepo)}</code>` : '<span class="config-empty">—</span>')}
-        ${row(t('admin.configRevision'), escapeHtml(String(data.projectConfigRevision ?? 0)))}
-      </div>`;
-    }
 
     document.getElementById('usersTable').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-delete-user-id]');
@@ -1441,7 +1100,6 @@
       } finally {
         btn.disabled = false;
         await loadStats();
-        await loadBackend();
         await loadUsers();
         await loadApps();
       }

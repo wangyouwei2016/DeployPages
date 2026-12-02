@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import { config } from './config.js';
-import { BackendError } from './backend-service.js';
 
 const FORMAT_VERSION = 'v1';
 
@@ -12,16 +11,13 @@ let keyChecked = false;
 
 function loadKey(): Buffer {
   if (cachedKey) return cachedKey;
-  const raw = config.backend.build.credentialKey.trim();
+  const raw = config.security.credentialKey.trim();
   if (!raw) {
-    throw new BackendError(503, 'BACKEND_CREDENTIAL_KEY is not configured');
+    throw new Error('CREDENTIAL_KEY is not configured');
   }
   const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
   if (key.length !== 32) {
-    throw new BackendError(
-      503,
-      'BACKEND_CREDENTIAL_KEY must be 32 bytes (64 hex characters or base64)',
-    );
+    throw new Error('CREDENTIAL_KEY must be 32 bytes (64 hex characters or base64)');
   }
   cachedKey = key;
   return key;
@@ -58,11 +54,11 @@ export function decryptPassword(payload: string): string {
   // which would produce a misleading version mismatch. Validate the input shape
   // first so callers get a clear error.
   if (typeof payload !== 'string' || payload.trim() === '') {
-    throw new BackendError(409, 'Saved Git credential is unreadable; re-enter the password');
+    throw new Error('Encrypted credential payload is unreadable');
   }
   const [version, ivText, tagText, dataText] = payload.split(':');
   if (version !== FORMAT_VERSION || !ivText || !tagText || !dataText) {
-    throw new BackendError(409, 'Saved Git credential is unreadable; re-enter the password');
+    throw new Error('Encrypted credential payload is unreadable');
   }
   try {
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivText, 'base64'));
@@ -72,6 +68,6 @@ export function decryptPassword(payload: string): string {
       decipher.final(),
     ]).toString('utf8');
   } catch {
-    throw new BackendError(409, 'Saved Git credential is unreadable; re-enter the password');
+    throw new Error('Encrypted credential payload is unreadable');
   }
 }

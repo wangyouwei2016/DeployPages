@@ -7,7 +7,6 @@ import { requireAuth } from './auth.js';
 import { validateZip, extractZip } from './zip-validator.js';
 import { config } from './config.js';
 import { toIsoUtc } from './time.js';
-import { BackendError, requestRollback } from './backend-service.js';
 
 const router = Router();
 
@@ -61,11 +60,6 @@ router.post('/:slug/versions', requireAuth, (req: Request, res: Response) => {
       // Check ownership
       if (app.user_id !== req.user!.userId) {
         res.status(403).json({ error: 'Forbidden' });
-        return;
-      }
-
-      if (app.kind === 'backend') {
-        res.status(409).json({ error: 'Static versions are not available for backend apps' });
         return;
       }
 
@@ -179,11 +173,6 @@ router.get('/:slug/versions', requireAuth, (req: Request, res: Response) => {
       return;
     }
 
-    if (app.kind === 'backend') {
-      res.status(409).json({ error: 'Static versions are not available for backend apps' });
-      return;
-    }
-
     // Get versions
     const versions = db
       .prepare('SELECT * FROM versions WHERE app_id = ? ORDER BY version_number DESC')
@@ -204,7 +193,7 @@ router.get('/:slug/versions', requireAuth, (req: Request, res: Response) => {
   }
 });
 
-// POST /api/apps/:slug/rollback - Rollback a static version or a backend deployment
+// POST /api/apps/:slug/rollback - Rollback a static version
 router.post('/:slug/rollback', requireAuth, (req: Request, res: Response) => {
   try {
     const { slug } = req.params;
@@ -220,25 +209,6 @@ router.post('/:slug/rollback', requireAuth, (req: Request, res: Response) => {
     // Check ownership
     if (app.user_id !== req.user!.userId) {
       res.status(403).json({ error: 'Forbidden' });
-      return;
-    }
-
-    if (app.kind === 'backend') {
-      const deploymentNumber = Number(req.body?.deploymentNumber);
-      if (!Number.isInteger(deploymentNumber) || deploymentNumber <= 0) {
-        res.status(400).json({ error: 'deploymentNumber is required for backend apps' });
-        return;
-      }
-      try {
-        const result = requestRollback(app.id, deploymentNumber, req.user!.userId);
-        res.status(202).json({ deploymentId: result.deploymentId });
-      } catch (error) {
-        if (error instanceof BackendError) {
-          res.status(error.status).json({ error: error.message });
-          return;
-        }
-        throw error;
-      }
       return;
     }
 

@@ -9,13 +9,9 @@ import { sessionMiddleware } from './auth.js';
 import { authRouter } from './auth-routes.js';
 import { appsRouter } from './apps-routes.js';
 import { versionsRouter } from './versions-routes.js';
-import { backendRouter } from './backend-routes.js';
 import { quotaRouter } from './quota-routes.js';
 import { apiKeyRouter } from './api-key-routes.js';
 import { adminRouter } from './admin-routes.js';
-import { ssoRouter } from './sso-routes.js';
-import { startBackendReconciler } from './backend-reconciler.js';
-import { resetStaleBuilds } from './ci-service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -37,9 +33,6 @@ app.use('/api/apps', appsRouter);
 // Versions routes
 app.use('/api/apps', versionsRouter);
 
-// Backend app routes
-app.use('/api/apps', backendRouter);
-
 // Quota routes
 app.use('/api/quota', quotaRouter);
 
@@ -48,9 +41,6 @@ app.use('/api/api-keys', apiKeyRouter);
 
 // Admin routes
 app.use('/api/admin', adminRouter);
-
-// SSO routes (/api/auth/sso/* and /auth/callback)
-app.use(ssoRouter);
 
 // Serve static files (disable caching for HTML so admin/console updates are picked up immediately)
 app.use(express.static(path.join(__dirname, '../public'), {
@@ -113,13 +103,11 @@ const isMainModule = import.meta.url.endsWith(process.argv[1]) ||
                      process.argv[1]?.includes('dist/index.js') ||
                      process.env.NODE_ENV === 'production';
 if (isMainModule) {
-  resetStaleBuilds();
   const server = app.listen(config.port, () => {
     console.log(`Server running on port ${config.port}`);
     console.log(`Environment: ${config.env}`);
     console.log(`Database: ${config.database.path}`);
     console.log(`Sites root: ${config.sites.root}`);
-    startBackendReconciler();
   });
 
   // Graceful shutdown. Shared handler for SIGTERM/SIGINT: stop accepting new

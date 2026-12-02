@@ -344,7 +344,7 @@ describe('Versions API', () => {
         .send({});
 
       expect(response.status).toBe(400);
-      expect(response.body).toHaveProperty('error', 'Version number is required');
+      expect(response.body).toHaveProperty('error', 'A valid version number is required');
     });
 
     it('should return 403 when rolling back another user app', async () => {
